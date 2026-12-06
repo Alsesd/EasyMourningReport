@@ -82,12 +82,24 @@ func endSession(tx *sql.Tx, token string) error {
 	return err
 }
 
-// endUserSessions deletes every session of the user (password reset, account disabled or deleted).
+// endUserSessions deletes every session of the user (password reset or change, account disabled or deleted, an
+// administrator's «вийти з усіх пристроїв») and their push subscriptions.
 func endUserSessions(tx *sql.Tx, uid int64) error {
 	if _, err := tx.Exec("DELETE FROM session_devices WHERE token_hash IN (SELECT token_hash FROM user_sessions WHERE user_id = ?)", uid); err != nil {
 		return err
 	}
-	_, err := tx.Exec("DELETE FROM user_sessions WHERE user_id = ?", uid)
+	if _, err := tx.Exec("DELETE FROM user_sessions WHERE user_id = ?", uid); err != nil {
+		return err
+	}
+	return dropPushSubscriptions(tx, uid)
+}
+
+// dropPushSubscriptions forgets every browser the user's notifications are pushed to. A forced sign-out (a lost
+// phone, a hijacked session) must also stop the notification contents reaching that device's lock screen.
+// Subscriptions are not tied to a session, so all of them go; the browsers still signed in send theirs again on
+// their next load.
+func dropPushSubscriptions(tx *sql.Tx, uid int64) error {
+	_, err := tx.Exec("DELETE FROM push_subscriptions WHERE user_id = ?", uid)
 	return err
 }
 
@@ -155,5 +167,19 @@ func (a *App) checkDevice(ctx context.Context, token, presented string) (ok bool
 
 // revokeSession ends a session whose device token did not match: the cookie was copied or replayed.
 func (a *App) revokeSession(ctx context.Context, token string) {
-	_ = a.write(ctx, func(tx *sql.Tx) error { return endSession(tx, token) })
+	_ = a.write(ctx, func(tx *sql.Tx) error {
+		// A replayed or stolen token: the device it came from may be the one receiving the user's notifications.
+		var uid int64
+		err := tx.QueryRow("SELECT user_id FROM user_sessions WHERE token_hash = ?", hashToken(token)).Scan(&uid)
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		if err := endSession(tx, token); err != nil {
+			return err
+		}
+		if uid == 0 {
+			return nil
+		}
+		return dropPushSubscriptions(tx, uid)
+	})
 }

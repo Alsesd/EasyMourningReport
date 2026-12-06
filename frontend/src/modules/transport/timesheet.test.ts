@@ -3,6 +3,7 @@ import {
   busySpans,
   carBlock,
   carryStart,
+  cellFree,
   cellSegments,
   clock,
   daySegments,
@@ -111,6 +112,22 @@ describe("segments and windows", () => {
     expect(visibleWindow([{ start: 330, end: 400 }, { start: 1300, end: 1350 }])).toEqual({ start: 300, end: 1380 });
     expect(hourTicks({ start: 360, end: 1320 })).toEqual([360, 600, 840, 1080, 1320]);
     expect(placeInWindow({ start: 540, end: 780 }, { start: 360, end: 1320 })).toEqual({ left: 18.75, width: 25 });
+  });
+
+  it("always labels the scale's right edge", () => {
+    expect(hourTicks({ start: 360, end: 1440 })).toEqual([360, 600, 840, 1080, 1440]);
+    expect(hourTicks({ start: 300, end: 1320 }).at(-1)).toBe(1320);
+    expect(hourTicks({ start: 300, end: 1320 })[0]).toBe(300);
+    expect(hourTicks({ start: 0, end: 1440 })).toEqual([0, 240, 480, 720, 960, 1200, 1440]);
+  });
+
+  it("free time of a cell depends only on that cell", () => {
+    expect(cellFree([])).toEqual([{ start: 360, end: 1320 }]);
+    const late = cellSegments([booking({ start: "2026-12-07T21:30", end: "2026-12-07T23:30" })]).get("car:1|2026-12-07")!;
+    expect(cellFree(late)).toEqual([
+      { start: 360, end: 1290 },
+      { start: 1410, end: 1440 },
+    ]);
   });
 });
 

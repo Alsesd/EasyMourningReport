@@ -296,6 +296,18 @@ func carriersText(c *Carriers) string {
 
 func minutesText(n int) string { return strconv.Itoa(n) + " хв" }
 
+// listOrEmpty joins a list for the change log of an added or removed part: "" (no line) when the list is empty.
+func listOrEmpty(s []string) string { return strings.Join(s, ", ") }
+
+// ritualPlaceText is the ritual place with its kind ("Морг №1 (морг)"), to tell apart two places of different kinds
+// that share a name.
+func ritualPlaceText(r *Ritual) string {
+	if label := placeKindLabel[r.PlaceKind]; label != "" {
+		return r.Place + " (" + label + ")"
+	}
+	return r.Place
+}
+
 // orderDiff lists, in Ukrainian, every field that differs between the stored order and the new content
 // ("Час доставки: 09:00 → 10:00").
 func orderDiff(old, next Order) []string {
@@ -312,7 +324,15 @@ func orderDiff(old, next Order) []string {
 	add("Статус", statusNames[old.Status], statusNames[next.Status])
 	switch od, nd := old.Delivery, next.Delivery; {
 	case od == nil || nd == nil:
+		// The summary line, then the fields it leaves out (a missing part counts as empty).
 		add("Доставка", deliveryText(od), deliveryText(nd))
+		if od == nil {
+			od = &Delivery{}
+		}
+		if nd == nil {
+			nd = &Delivery{}
+		}
+		add("Зупинки доставки", listOrEmpty(od.Stops), listOrEmpty(nd.Stops))
 	default:
 		add("Авто доставки", od.CarNumber, nd.CarNumber)
 		add("Час доставки", od.Time, nd.Time)
@@ -323,13 +343,34 @@ func orderDiff(old, next Order) []string {
 	switch or, nr := old.Ritual, next.Ritual; {
 	case or == nil || nr == nil:
 		add("Прощання", ritualText(or), ritualText(nr))
+		minutes := func(r *Ritual) string {
+			if r == nil {
+				return ""
+			}
+			return minutesText(r.Minutes)
+		}
+		add("Тривалість прощання", minutes(or), minutes(nr))
 	default:
 		add("Прощання", ritualText(or), ritualText(nr))
+		if or.PlaceID != nr.PlaceID && ritualText(or) == ritualText(nr) {
+			// Same name and time, another place (names are unique per kind only): show the kinds.
+			add("Місце прощання", ritualPlaceText(or), ritualPlaceText(nr))
+		}
 		add("Тривалість прощання", minutesText(or.Minutes), minutesText(nr.Minutes))
 	}
 	switch oc, nc := old.Carriers, next.Carriers; {
 	case oc == nil || nc == nil:
+		// The summary line, then the fields it leaves out (a missing part counts as empty).
 		add("Винос", carriersText(oc), carriersText(nc))
+		if oc == nil {
+			oc = &Carriers{}
+		}
+		if nc == nil {
+			nc = &Carriers{}
+		}
+		add("Звідки винос", oc.Departure, nc.Departure)
+		add("Зупинки виносу", listOrEmpty(oc.Stops), listOrEmpty(nc.Stops))
+		add("Носії", listOrEmpty(oc.Bearers), listOrEmpty(nc.Bearers))
 	default:
 		add("Авто виносу", oc.CarNumber, nc.CarNumber)
 		add("Час виносу", oc.Time, nc.Time)
@@ -337,6 +378,10 @@ func orderDiff(old, next Order) []string {
 		add("Бригада виносу", strconv.Itoa(oc.Count), strconv.Itoa(nc.Count))
 		add("Зупинки виносу", stopsText(oc.Stops), stopsText(nc.Stops))
 		add("Кінцевий пункт", finalText(oc), finalText(nc))
+		if of, nf := oc.Final, nc.Final; of != nil && nf != nil && of.PlaceID != nf.PlaceID && finalText(oc) == finalText(nc) {
+			// A guard: names are unique per kind, so this needs a renamed place.
+			add("Кінцевий пункт (місце)", "№ "+strconv.FormatInt(of.PlaceID, 10), "№ "+strconv.FormatInt(nf.PlaceID, 10))
+		}
 		add("Носії", stopsText(oc.Bearers), stopsText(nc.Bearers))
 	}
 	oldTrip, nextTrip := old.TripMinutes, next.TripMinutes

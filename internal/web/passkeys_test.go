@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // authenticator is a software passkey: it signs like a phone's secure enclave would.
@@ -329,5 +330,27 @@ func TestStaleCookieOnAPageLoadIsClearedNotDropped(t *testing.T) {
 	}
 	if !cleared {
 		t.Fatal("the stale cookie must be expired so sign-in works afterwards")
+	}
+}
+
+// Adding a passkey later than the minutes after a sign-in needs the current password: someone at an unlocked,
+// signed-in browser must not add their own key.
+func TestAddingAPasskeyLaterNeedsTheCurrentPassword(t *testing.T) {
+	e := newEnv(t, nil)
+	session := sessionCookie(e.login("boss", "Boss-pass1"))
+	e.now = e.now.Add(passkeyRecentSignIn + time.Minute)
+	w := e.postJSON("/api/v1/passkeys/options", map[string]any{}, session)
+	if w.Code != 403 || !strings.Contains(w.Body.String(), `"code":"password_required"`) {
+		t.Fatalf("no password: %d %s", w.Code, w.Body)
+	}
+	if w := e.postJSON("/api/v1/passkeys/options", map[string]any{"current_password": "Wrong-pass1"}, session); w.Code != 422 || !strings.Contains(w.Body.String(), "Поточний пароль неправильний.") {
+		t.Fatalf("wrong password: %d %s", w.Code, w.Body)
+	}
+	a := newAuthenticator(t)
+	id, ch := decodeOptions(t, e.postJSON("/api/v1/passkeys/options", map[string]any{"current_password": "Boss-pass1"}, session))
+	body := a.register(rp, origin, ch, okFlag|flagAT)
+	body["challenge_id"] = id
+	if w := e.postJSON("/api/v1/passkeys", body, session); w.Code != 200 {
+		t.Fatalf("register: %d %s", w.Code, w.Body)
 	}
 }

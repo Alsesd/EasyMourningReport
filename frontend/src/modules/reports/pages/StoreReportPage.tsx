@@ -1,5 +1,5 @@
 import { SkeletonRows } from "@/ui/Skeleton";
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/platform/api/client";
 import { reportsApi } from "@/modules/reports/api";
@@ -38,8 +38,7 @@ export default function StoreReportPage() {
   const { session } = useAuth();
   const queryClient = useQueryClient();
 
-  const currentMonth = session?.period || new Date().toISOString().slice(0, 7);
-  const [selectedPeriod, setSelectedPeriod] = useState<string>(currentMonth);
+  const [selectedPeriod, setSelectedPeriod] = useState<string>(() => session?.period || new Date().toISOString().slice(0, 7));
   // The day being filled in (YYYY-MM-DD); null until the month's days have loaded. The month as a
   // whole is not shown here: it is a reviewer's read-only view.
   const [view, setView] = useState<string | null>(null);
@@ -60,8 +59,14 @@ export default function StoreReportPage() {
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
+  // Read by the 'online' listener (registered once): whether unsaved numbers are waiting on this device.
+  const dirtyRef = useRef(false);
   useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
+    const handleOnline = () => {
+      setIsOffline(false);
+      // Nothing is sent by itself: remind the employee to save what was typed offline.
+      if (dirtyRef.current) setFeedback({ type: "err", message: uk.store.backOnlineUnsaved });
+    };
     const handleOffline = () => setIsOffline(true);
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -72,12 +77,17 @@ export default function StoreReportPage() {
   }, []);
 
   // The month's days and the months the store can open.
+  // Re-read every minute and on focus: a tab left open overnight learns the new "today" (and the new month).
   const daysQuery = useQuery<MonthDaysDTO>({
     queryKey: ["storeDays", selectedPeriod],
     queryFn: () => reportsApi.storeDays(selectedPeriod),
     staleTime: 60 * 1000,
+    refetchInterval: 60 * 1000,
+    refetchOnWindowFocus: true,
   });
   const days = daysQuery.data;
+  // The current month comes from the server's today first (it follows midnight), then the session.
+  const currentMonth = days?.today?.slice(0, 7) ?? session?.period ?? new Date().toISOString().slice(0, 7);
 
   // Open today (or the month's last day with entries) when a month is chosen.
   useEffect(() => {
@@ -90,6 +100,8 @@ export default function StoreReportPage() {
     queryFn: () => reportsApi.storeDay(selectedPeriod, view ?? ""),
     enabled: isDayView,
     staleTime: 60 * 1000,
+    // A day locked at midnight shows as read-only when the employee comes back to the tab.
+    refetchOnWindowFocus: true,
   });
   const report = isDayView ? dayQuery.data : undefined;
   const active = isDayView ? dayQuery : daysQuery;
@@ -99,29 +111,31 @@ export default function StoreReportPage() {
   useEffect(() => {
     if (!report) return;
 
-    const initialMap: Record<string, number> = {};
+    const serverMap: Record<string, number> = {};
     for (const row of report.rows || []) {
       for (const input of row.inputs || []) {
         const inputKey = `${row.id}_${input.price_cents}`;
-        initialMap[inputKey] = input.quantity;
-        initialMap[`${inputKey}_calc`] = input.quantity_calc ?? 0;
+        serverMap[inputKey] = input.quantity;
+        serverMap[`${inputKey}_calc`] = input.quantity_calc ?? 0;
       }
     }
 
     // Unsaved changes on this device come back, but only if nobody saved the day since they were made: restoring
-    // them over a colleague's newer save would overwrite (or double) the colleague's numbers.
+    // them over a colleague's newer save would overwrite (or double) the colleague's numbers. The baseline stays the
+    // server's numbers, so restored changes show as unsaved (and guard the tab) until they are saved.
+    let restored = serverMap;
     const localDraft = loadLocalDraft(draftKey, session?.organisation?.id ?? undefined);
     if (localDraft && !report.read_only) {
       if ((localDraft.revision ?? 0) === report.revision) {
-        Object.assign(initialMap, localDraft.quantities);
+        restored = { ...serverMap, ...localDraft.quantities };
       } else {
         clearLocalDraft(draftKey, session?.organisation?.id ?? undefined);
         setStaleDraft(true);
       }
     }
 
-    setQuantities(initialMap);
-    setInitialSnapshot(JSON.stringify(initialMap));
+    setQuantities(restored);
+    setInitialSnapshot(JSON.stringify(serverMap));
   }, [report, draftKey, session?.organisation?.id]);
 
   // Clear feedback when switching months or days
@@ -135,6 +149,7 @@ export default function StoreReportPage() {
     if (!report || report.read_only) return false;
     return JSON.stringify(quantities) !== initialSnapshot;
   }, [quantities, initialSnapshot, report]);
+  dirtyRef.current = isDirty;
 
   // Navigation guard against accidental tab closure when dirty
   useEffect(() => {
@@ -228,12 +243,8 @@ export default function StoreReportPage() {
     onError: (err) => {
       setFeedback({
         type: "err",
-        message:
-          err instanceof ApiError
-            ? err.message
-            : err instanceof Error
-            ? err.message
-            : uk.store.saveError,
+        // The API client turns network failures and server errors into Ukrainian ApiErrors; anything else is ours.
+        message: err instanceof ApiError ? err.message : uk.store.saveError,
         // A colleague changed the day meanwhile (409 with the revision check): offer to load their version.
         reload: err instanceof ApiError && err.status === 409,
       });
@@ -283,6 +294,23 @@ export default function StoreReportPage() {
   const handleNextMonth = () => {
     if (nextPeriod) changeMonth(nextPeriod);
   };
+
+  // When midnight passes while the tab is open on today, follow it to the new day (or month). A day picked on purpose,
+  // or one with unsaved numbers, is left alone.
+  const lastToday = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const now = days?.today;
+    if (!now) return;
+    const prev = lastToday.current;
+    lastToday.current = now;
+    if (!prev || prev === now || view !== prev || isDirty) return;
+    if (now.slice(0, 7) !== selectedPeriod) {
+      setSelectedPeriod(now.slice(0, 7));
+      setView(null);
+    } else {
+      setView(now);
+    }
+  }, [days?.today, view, isDirty, selectedPeriod]);
 
   // Unsaved changes of a day stay in its local draft and come back when the day is opened again.
   const changeView = (next: string) => {
@@ -399,7 +427,7 @@ export default function StoreReportPage() {
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label={uk.common.close}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-control opacity-70 hover:opacity-100"
+                className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -411,7 +439,7 @@ export default function StoreReportPage() {
           <p role="status" className="flex items-start gap-2 border-l-2 border-attention bg-attention-soft px-3 py-2 text-sm text-attention">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1">{uk.daily.staleDraft}</span>
-            <button type="button" onClick={() => setStaleDraft(false)} aria-label={uk.common.close} className="grid h-9 w-9 shrink-0 place-items-center rounded-control opacity-70 hover:opacity-100">
+            <button type="button" onClick={() => setStaleDraft(false)} aria-label={uk.common.close} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </p>

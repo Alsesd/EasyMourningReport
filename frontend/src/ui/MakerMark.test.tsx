@@ -5,7 +5,7 @@ import { MakerMark } from "./MakerMark";
 describe("MakerMark", () => {
   it("renders trigger button and toggles credit on click", () => {
     render(<MakerMark />);
-    const trigger = screen.getByRole("button", { name: "Reveal creator credit" });
+    const trigger = screen.getByRole("button", { name: "Показати автора" });
     expect(trigger).toBeDefined();
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
 
@@ -15,6 +15,8 @@ describe("MakerMark", () => {
     expect(screen.getByText("made by")).toBeDefined();
     expect(screen.getByText("Alsesd")).toBeDefined();
 
+    expect(trigger.getAttribute("aria-label")).toBe("Сховати автора");
+
     // Click again to hide
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
@@ -22,7 +24,7 @@ describe("MakerMark", () => {
 
   it("closes on Escape key press", () => {
     render(<MakerMark />);
-    const trigger = screen.getByRole("button", { name: "Reveal creator credit" });
+    const trigger = screen.getByRole("button", { name: "Показати автора" });
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
@@ -37,7 +39,7 @@ describe("MakerMark", () => {
         <MakerMark />
       </div>
     );
-    const trigger = screen.getByRole("button", { name: "Reveal creator credit" });
+    const trigger = screen.getByRole("button", { name: "Показати автора" });
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 

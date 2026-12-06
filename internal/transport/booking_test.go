@@ -98,6 +98,9 @@ func TestFindConflictsCoversCarsPlacesAndNeighbouringDays(t *testing.T) {
 	add(Input{ServiceDate: "2026-11-06", Deceased: "C", Delivery: &Delivery{CarNumber: "КА 0101 КК", Time: "09:00"}}, Done)
 	// Late the day before: the car is held past midnight.
 	late := add(Input{ServiceDate: "2026-11-05", Deceased: "D", Delivery: &Delivery{CarNumber: "КК 7777 КК", Time: "23:30"}}, Accepted)
+	// Just after midnight the day after, and late on the day itself (running past midnight).
+	early := add(Input{ServiceDate: "2026-11-07", Deceased: "E", Delivery: &Delivery{CarNumber: "КА 0202 КК", Time: "00:30"}}, Submitted)
+	night := add(Input{ServiceDate: "2026-11-06", Deceased: "F", Delivery: &Delivery{CarNumber: "КА 0303 КК", Time: "23:00"}}, Submitted)
 
 	check := func(in Input, exclude int64, want string) {
 		t.Helper()
@@ -130,6 +133,9 @@ func TestFindConflictsCoversCarsPlacesAndNeighbouringDays(t *testing.T) {
 	check(Input{Ritual: hall("10:30"), Delivery: car("АА 1234 ВВ", "10:00")}, 0,
 		"place:"+itoa(route)+":10:00–11:00,car:"+itoa(route)+":09:00–13:00")
 	check(Input{Ritual: hall("11:00")}, 0, "")
-	check(Input{Delivery: car("КК 7777 КК", "00:30")}, 0, "car:"+itoa(late)+":23:30–01:30")
+	// A time on another day than the one checked says so (the desk sees nothing at 00:30 on its own day).
+	check(Input{Delivery: car("КК 7777 КК", "00:30")}, 0, "car:"+itoa(late)+":23:30 (напередодні)–01:30")
+	check(Input{Delivery: car("КА 0202 КК", "23:00")}, 0, "car:"+itoa(early)+":00:30 (наступного дня)–02:30 (наступного дня)")
+	check(Input{Delivery: car("КА 0303 КК", "23:30")}, 0, "car:"+itoa(night)+":23:00–01:00 (наступного дня)")
 	check(Input{Delivery: car("КК 7777 КК", "01:30")}, 0, "")
 }

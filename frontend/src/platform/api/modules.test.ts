@@ -44,7 +44,7 @@ describe("API wrappers hit the documented routes", () => {
     await accessApi.users({ platform: true });
     await accessApi.roles();
     await accessApi.permissions();
-    await accessApi.changeOwnPassword("Abcdef12");
+    await accessApi.changeOwnPassword("Old-pass1", "Abcdef12");
     await systemApi.tunnel();
     await systemApi.stopTunnel();
     await systemApi.setTunnelAutostart(true);

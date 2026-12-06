@@ -668,8 +668,9 @@ func TestMilitaryOrderTakesTheCarFromAnOrdinaryOne(t *testing.T) {
 	if w := d.post(d.a, "PUT", "/api/v1/transport/orders/"+itoa(int(civil.ID)), sameCarOrder("Цивільний", "АА 5555 АА", "d14:00")); w.Code != 200 {
 		t.Fatalf("new time: %d %s", w.Code, w.Body)
 	}
-	if got := d.get(d.boss, civil.ID); got.Status != "submitted" {
-		t.Fatalf("after the edit: %s", got.Status)
+	// Re-sent: the «Авто знято… надішліть знову» note is done with (the bumped event keeps it).
+	if got := d.get(d.boss, civil.ID); got.Status != "submitted" || got.ReplyNote != "" {
+		t.Fatalf("after the edit: %s %q", got.Status, got.ReplyNote)
 	}
 }
 

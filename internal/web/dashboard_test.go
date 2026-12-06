@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"testing"
+	"time"
 )
 
 type dashJSON struct {
@@ -275,5 +276,25 @@ func TestManagerRoleMadeInTheRoleEditorOpensTheDashboard(t *testing.T) {
 	}
 	if w := d.e.do("GET", "/api/v1/users", "", nil, head); w.Code != 403 {
 		t.Fatalf("and nothing else opens: %d", w.Code)
+	}
+}
+
+// The dashboard's default month and "today" are the business zone's: on a UTC machine at 01:30 on 1 January in
+// Kyiv, it is already January.
+func TestDashboardDefaultMonthFollowsTheBusinessZone(t *testing.T) {
+	kyiv, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Skip(err)
+	}
+	saved := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = saved })
+	d := newDesksWith(t, func(dp *Deps) { dp.Zone = kyiv })
+	d.e.now = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
+	d.e.addUser("head", "", "Head-pass-1234", nil, "platform", "management.dashboard.view")
+	head := sessionCookie(d.e.login("head", "Head-pass-1234"))
+	got, code := d.dashboard(head, "")
+	if code != 200 || got.Period != "2027-01" {
+		t.Fatalf("%d period %q, want 2027-01", code, got.Period)
 	}
 }

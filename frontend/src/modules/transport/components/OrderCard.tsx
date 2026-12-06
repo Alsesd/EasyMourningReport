@@ -9,14 +9,18 @@ import { uk, formatDayReadable } from "@/modules/transport/i18n";
 import { Button } from "@/ui/Button";
 import { CargoManifest } from "./CargoManifest";
 import { OrderStatus, OrderTiming } from "./StatusPill";
-import { isOpen } from "@/modules/transport/timing";
+import { holdsCar, isOpen } from "@/modules/transport/timing";
 import { bookingSpan, spanText } from "@/modules/transport/timesheet";
 import { cn } from "@/ui/utils";
 
 const t = uk.transport;
 
-/** «Авто зайняте 09:00–13:00» from the server's car blocks (one line per car when there are two). */
+/**
+ * «Авто зайняте 09:00–13:00» from the server's car blocks (one line per car when there are two). Only while the order
+ * holds its car: a bumped, cancelled, rejected or done order says nothing about the car being busy.
+ */
 export function carBusyLines(order: TransportOrderDTO): string[] {
+  if (!holdsCar(order.status)) return [];
   const list = order.car_bookings ?? [];
   const byCar = new Map<string, string[]>();
   for (const b of list) {

@@ -295,7 +295,11 @@ export interface paths {
         parameters: { query?: never; header?: never; path?: never; cookie?: never };
         get?: never;
         put?: never;
-        post: { responses: { 200: { content: { "application/json": { challenge_id: string; public_key: Record<string, unknown> } } } } };
+        /** Body `{current_password?}`: needed unless the session started in the last 5 minutes (else 403, code `password_required`) */
+        post: {
+            requestBody?: { content: { "application/json": { current_password?: string } } };
+            responses: { 200: { content: { "application/json": { challenge_id: string; public_key: Record<string, unknown> } } } };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -1393,6 +1397,11 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** OwnPasswordDTO: changing your own password needs the current one (wrong: 422; too many tries: 429) */
+        OwnPasswordDTO: {
+            current_password: string;
+            password: string;
+        };
         /** PermissionDTO */
         PermissionDTO: {
             /** Code */
@@ -2315,7 +2324,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PasswordDTO"];
+                "application/json": components["schemas"]["OwnPasswordDTO"];
             };
         };
         responses: {

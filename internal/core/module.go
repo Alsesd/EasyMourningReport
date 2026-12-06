@@ -36,7 +36,8 @@ type SeedTools struct {
 	CreateUser func(tx *sql.Tx, login, password string, orgID, roleID int64, now time.Time) error
 }
 
-// SeedFunc adds a module's demo data inside the first-run transaction.
+// SeedFunc adds a module's demo data inside the first-run transaction. now is in the business zone (APP_TIMEZONE),
+// so now.Format("2006-01-02") is the desks' today.
 type SeedFunc func(ctx context.Context, tx *sql.Tx, now time.Time, tools SeedTools) error
 
 // Notifier is what the platform hands to a module's scheduled reminder. It is bound to the reminder's transaction.

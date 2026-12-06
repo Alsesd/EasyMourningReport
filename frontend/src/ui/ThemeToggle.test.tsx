@@ -46,14 +46,43 @@ describe("theme", () => {
       </ThemeProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /Вигляд/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Зменшити інтерфейс" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Зменшити інтерфейс" }));
     expect(document.documentElement.style.fontSize).toBe("90%");
     expect(localStorage.getItem("easyMourningReport.uiScale")).toBe("0.9");
-    fireEvent.click(screen.getByRole("button", { name: "Збільшити інтерфейс" }));
-    fireEvent.click(screen.getByRole("button", { name: "Збільшити інтерфейс" }));
+    // The scale buttons keep the menu open.
+    expect(screen.getByRole("menu")).toBeDefined();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Збільшити інтерфейс" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Збільшити інтерфейс" }));
     expect(document.documentElement.style.fontSize).toBe("110%");
-    fireEvent.click(screen.getByRole("button", { name: "Звичайний розмір" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Звичайний розмір" }));
     expect(document.documentElement.style.fontSize).toBe("");
     expect(localStorage.getItem("easyMourningReport.uiScale")).toBeNull();
+  });
+
+  it("is a keyboard menu: focus moves in, the chosen theme is announced, Escape returns to the trigger", () => {
+    localStorage.setItem("easyMourningReport.theme", "dark");
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>,
+    );
+    const toggle = screen.getByRole("button", { name: /Вигляд/ });
+    fireEvent.click(toggle);
+    const dark = screen.getByRole("menuitemradio", { name: "Темна тема" });
+    expect(dark.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("menuitemradio", { name: "Світла тема" }).getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("menuitemradio", { name: "Системна" }).getAttribute("aria-checked")).toBe("false");
+    expect(document.activeElement).toBe(dark);
+    fireEvent.keyDown(dark, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Системна" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Світла тема" }));
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Збільшити інтерфейс" }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.keyDown(toggle, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "Світла тема" }));
   });
 });

@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/platform/theme/ThemeContext";
@@ -105,6 +105,8 @@ const mockDay: DayReportDTO = {
 };
 
 let conflict = false;
+/** The server's today after midnight passed while the tab stayed open (null: no rollover). */
+let rolledTo: string | null = null;
 
 describe("StoreReportPage", () => {
   let queryClient: QueryClient;
@@ -116,6 +118,7 @@ describe("StoreReportPage", () => {
     queryClient.setQueryData(["session"], mockSession);
     localStorage.clear();
     conflict = false;
+    rolledTo = null;
 
     globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes("/api/v1/session")) {
@@ -146,6 +149,16 @@ describe("StoreReportPage", () => {
               read_only: body.action === "submit",
             }),
         });
+      }
+      if (rolledTo && url.includes("/api/v1/store/reports/2026-11/days/")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...mockDay, period: "2026-11", day: rolledTo, revision: 0 }) });
+      }
+      if (rolledTo && url.includes("/api/v1/store/reports/2026-11/days")) {
+        const nov: MonthDaysDTO = { ...mockDays, period: "2026-11", first_day: "2026-11-01", last_day: rolledTo, today: rolledTo, available_periods: ["2026-09", "2026-10", "2026-11"], days: [] };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(nov) });
+      }
+      if (rolledTo && url.includes("/api/v1/store/reports/2026-10/days") && !url.includes("/days/")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...mockDays, today: rolledTo, available_periods: ["2026-09", "2026-10", "2026-11"] }) });
       }
       if (url.includes("/api/v1/store/reports/2026-10/days/")) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockDay) });
@@ -331,5 +344,71 @@ describe("StoreReportPage", () => {
     } finally {
       Object.assign(mockDay, original);
     }
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const draftOf = (quantities: Record<string, number>, revision = 4) =>
+    localStorage.setItem(
+      "easyMourningReport.draft.1.2026-10:2026-10-06",
+      JSON.stringify({ period: "2026-10:2026-10-06", storeId: 1, timestamp: 1, quantities, revision }),
+    );
+
+  it("marks a restored local draft as unsaved and guards the tab", async () => {
+    draftOf({ "101_2500": 9 });
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    expect((screen.getByRole("textbox", { name: "Кількість: Хліб пшеничний, 25,00\u00a0₴" }) as HTMLInputElement).value).toBe("9");
+    expect(await screen.findByText("Є незбережені зміни")).toBeDefined();
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("does not call a local draft equal to the server's numbers unsaved", async () => {
+    draftOf({ "101_2500": 2 });
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    expect(screen.queryByText("Є незбережені зміни")).toBeNull();
+  });
+
+  it("never promises to send offline changes by itself, and reminds to save when the network is back", async () => {
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    const notice = await screen.findByText(/Зміни поки збережено лише на цьому пристрої/);
+    expect(notice.textContent).not.toMatch(/надішлються/);
+    fireEvent.click(screen.getAllByLabelText(/Збільшити кількість/i)[0]);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(await screen.findByText(/Зв'язок відновлено\. Збережіть зміни/)).toBeDefined();
+  });
+
+  it("follows midnight into the new month in a tab left open on today", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    expect((screen.getByRole("button", { name: "Наступний місяць" }) as HTMLButtonElement).disabled).toBe(true);
+    rolledTo = "2026-11-01";
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(await screen.findByRole("heading", { level: 1, name: /листопад 2026/i })).toBeDefined();
+  });
+
+  it("turns the next month on after midnight when an earlier day was picked on purpose", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    fireEvent.click(screen.getByRole("button", { name: /5 жовтня 2026/ }));
+    rolledTo = "2026-11-01";
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Наступний місяць" }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole("heading", { level: 1, name: /жовтень 2026/i })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Наступний місяць" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /листопад 2026/i })).toBeDefined();
   });
 });

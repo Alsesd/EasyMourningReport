@@ -20,7 +20,7 @@ const variantStyles = {
 
 const sizeStyles = {
   default: "min-h-[44px] px-4 text-sm",
-  sm: "min-h-[40px] px-3 text-sm",
+  sm: "min-h-[44px] px-3 text-sm",
   lg: "min-h-[48px] px-6 text-base",
   icon: "min-h-[44px] min-w-[44px] p-2",
 };

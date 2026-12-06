@@ -233,7 +233,9 @@ var goOwned = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_notifications_user ON notifications (user_id, id)`,
 	// Web Push subscriptions: one row per browser. The endpoint identifies the browser; whoever signs in on it owns
-	// it (a shared device is reassigned, and signing out deletes it). p256dh and auth are the browser's public key
+	// it (a shared device is reassigned, and signing out deletes it). Every forced sign-out (a password reset or
+	// change, an administrator ending one or all of the user's sessions, a replayed session token) deletes all the
+	// user's rows; browsers still signed in send theirs again on their next load. p256dh and auth are the browser's public key
 	// and secret for message encryption, not credentials of this server.
 	`CREATE TABLE IF NOT EXISTS push_subscriptions (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,

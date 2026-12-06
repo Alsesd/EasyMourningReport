@@ -73,6 +73,14 @@ export const ukPlatform = {
     quantity: "Кількість",
     decreaseQuantity: "Зменшити кількість",
     increaseQuantity: "Збільшити кількість",
+    retry: "Спробувати знову",
+    loadError: "Не вдалося завантажити дані.",
+    connectionLost: "Немає зв’язку з сервером",
+    connectionLostText: "Сеанс не перевірено: сервер не відповідає або немає мережі. Ваші дані на місці — спробуйте ще раз за мить.",
+    serverUnavailable: "Сервер тимчасово недоступний. Спробуйте пізніше.",
+    serverError: (status: number) => `Помилка сервера (код ${status}).`,
+    makerRevealCredit: "Показати автора",
+    makerHideCredit: "Сховати автора",
   },
 
   hub: {
@@ -154,6 +162,8 @@ export const ukPlatform = {
     platformStaff: "Адміністрація",
     title: "Зміна власного пароля",
     description: "Введіть новий надійний пароль для свого облікового запису (мінімум 8 символів, малі й великі літери та цифри).",
+    currentPassword: "Поточний пароль",
+    currentPasswordPlaceholder: "Ваш теперішній пароль",
     newPassword: "Новий пароль",
     placeholder: "Введіть новий пароль",
     changeButton: "Змінити пароль",
@@ -167,6 +177,7 @@ export const ukPlatform = {
     passkeyName: "Назва пристрою",
     passkeyNamePlaceholder: "Наприклад, телефон",
     passkeyAdd: "Додати цей пристрій",
+    passkeyPasswordNeeded: "Підтвердьте поточний пароль, щоб додати ключ доступу.",
     passkeyAdded: "Ключ доступу додано.",
     passkeyRemove: "Видалити",
     passkeyRemoved: "Ключ доступу видалено.",
@@ -490,7 +501,7 @@ export function shiftPeriod(period: string, delta: number): string {
   return `${newY}-${String(newM).padStart(2, "0")}`;
 }
 
-const dayFormat = new Intl.DateTimeFormat("uk-UA", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+const dayFormat = new Intl.DateTimeFormat("uk-UA", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const dayShortFormat = new Intl.DateTimeFormat("uk-UA", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 

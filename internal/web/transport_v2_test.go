@@ -72,7 +72,9 @@ func itemID(req map[string]any, i int) int64 {
 	return num(req["items"].([]any)[i].(map[string]any)["id"])
 }
 
-func reqItem(req map[string]any, i int) map[string]any { return req["items"].([]any)[i].(map[string]any) }
+func reqItem(req map[string]any, i int) map[string]any {
+	return req["items"].([]any)[i].(map[string]any)
+}
 
 func TestFleetCarsAreNormalisedValidatedAndManagedByTheDispatcherOnly(t *testing.T) {
 	v := newV2(t)
@@ -409,4 +411,35 @@ func TestAcceptingNeedsACarOnEveryPart(t *testing.T) {
 	_ = car
 	v.call(v.boss, "PATCH", "/api/v1/transport/orders/"+id+"/assignment", map[string]any{"delivery": map[string]any{"car_id": other}}, 200)
 	v.call(v.boss, "POST", "/api/v1/transport/orders/"+id+"/status", map[string]any{"status": "accepted"}, 200)
+}
+
+func TestABumpedOrderGivenACarLosesTheBumpNote(t *testing.T) {
+	v := newV2(t)
+	v.car("АА 5555 АА")
+	o := v.create(v.a, withCar(order(day, "Звичайне", "d09:00"), "АА 5555 АА"))
+	mil := withCar(order(day, "Військове", "d09:30"), "АА 5555 АА")
+	mil["military"] = true
+	v.create(v.b, mil)
+	if got := v.get(v.boss, o.ID); got.Status != "bumped" || got.ReplyNote == "" {
+		t.Fatalf("bumped: %+v", got)
+	}
+	other := v.car("ВВ 6666 ВВ")
+	id := itoa(int(o.ID))
+	v.call(v.boss, "PATCH", "/api/v1/transport/orders/"+id+"/assignment", map[string]any{"delivery": map[string]any{"car_id": other}}, 200)
+	if got := v.get(v.boss, o.ID); got.Status != "submitted" || got.ReplyNote != "" {
+		t.Fatalf("after a new car: %s %q", got.Status, got.ReplyNote)
+	}
+	// Accepted without a note: no stale instruction to change the car comes back.
+	v.call(v.boss, "POST", "/api/v1/transport/orders/"+id+"/status", map[string]any{"status": "accepted"}, 200)
+	if got := v.get(v.a, o.ID); got.Status != "accepted" || got.ReplyNote != "" {
+		t.Fatalf("accepted: %s %q", got.Status, got.ReplyNote)
+	}
+	// The history still says why the car was taken.
+	found := false
+	for _, e := range v.get(v.boss, o.ID).Events {
+		found = found || (e.Kind == "bumped" && strings.Contains(e.Note, "військове"))
+	}
+	if !found {
+		t.Fatal("the bumped event keeps the note")
+	}
 }

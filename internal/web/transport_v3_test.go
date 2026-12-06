@@ -243,13 +243,13 @@ func TestAHallIsBookedForTheRitualForEverybody(t *testing.T) {
 	v := newV3(t)
 	first := v.call(v.a, "POST", "/api/v1/transport/orders", ritualOrder("Перший", "АА 5555 АА", "09:00", testHall, "10:00"), 200)
 	w := v.post(v.b, "POST", "/api/v1/transport/orders", ritualOrder("Другий", "ВВ 2222 ВВ", "09:30", testHall, "10:30"))
-	if w.Code != 409 || !strings.Contains(w.Body.String(), "Зал «Зал №1» уже зайнятий: 10:00–11:00. Оберіть інший час або місце.") {
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "Зал №1 уже зайнятий: 10:00–11:00. Оберіть інший час або місце.") {
 		t.Fatalf("hall: %d %s", w.Code, w.Body)
 	}
 	// A military order on the same car and the same hall is refused for the hall, and nothing is bumped.
 	mil := ritualOrder("Військовий", "АА 5555 АА", "09:30", testHall, "10:30")
 	mil["military"] = true
-	if w := v.post(v.b, "POST", "/api/v1/transport/orders", mil); w.Code != 409 || !strings.Contains(w.Body.String(), "Зал «Зал №1»") {
+	if w := v.post(v.b, "POST", "/api/v1/transport/orders", mil); w.Code != 409 || !strings.Contains(w.Body.String(), "Зал №1 уже зайнятий") {
 		t.Fatalf("military in a busy hall: %d %s", w.Code, w.Body)
 	}
 	if got := v.get(v.boss, int64(num(first["id"]))); got.Status != "submitted" {
@@ -555,4 +555,90 @@ func TestManualOverride(t *testing.T) {
 		t.Fatalf("reopened: %v", res)
 	}
 	v.call(v.fixer, "PUT", "/api/v1/transport/orders/999/override", body, 404)
+}
+
+func TestOverrideLogsTheFieldsOfAnAddedOrRemovedPart(t *testing.T) {
+	v := newV3(t)
+	o := v.call(v.a, "POST", "/api/v1/transport/orders", withCar(order(day, "Доставка", "d09:00"), "АА 5555 АА"), 200)
+	path := "/api/v1/transport/orders/" + itoa(int(num(o["id"]))) + "/override"
+	body := withCar(order(day, "Доставка", "d09:00"), "АА 5555 АА")
+	body["ritual"] = map[string]any{"place_id": testHall, "time": "10:00"}
+	body["ritual_minutes"] = 90
+	body["carriers"] = map[string]any{"car_number": "АА 5555 АА", "departure": "Морг", "count": 6, "time": "11:30",
+		"final": map[string]any{"kind": "cemetery", "place_id": testCemetery}, "stops": []string{"Церква"}}
+	body["bearers"] = []string{"А", "Б"}
+	body["status"], body["reason"] = "submitted", "Додано прощання"
+	lastNote := func(res map[string]any) string {
+		evs := res["order"].(map[string]any)["events"].([]any)
+		return evs[len(evs)-1].(map[string]any)["note"].(string)
+	}
+	note := lastNote(v.call(v.fixer, "PUT", path, body, 200))
+	for _, line := range []string{"Прощання: — → Зал №1, 10:00", "Тривалість прощання: — → 90 хв",
+		"Винос: — → 11:30 · АА 5555 АА · 6 носіїв · Кладовище: Байкове кладовище",
+		"Звідки винос: — → Морг", "Зупинки виносу: — → Церква", "Носії: — → А, Б"} {
+		if !strings.Contains(note, line) {
+			t.Errorf("history note lacks %q:\n%s", line, note)
+		}
+	}
+	// Removing the carriers names the men who were assigned.
+	delete(body, "carriers")
+	delete(body, "bearers")
+	body["reason"] = "Без виносу"
+	note = lastNote(v.call(v.fixer, "PUT", path, body, 200))
+	for _, line := range []string{"Носії: А, Б → —", "Зупинки виносу: Церква → —", "Звідки винос: Морг → —"} {
+		if !strings.Contains(note, line) {
+			t.Errorf("history note lacks %q:\n%s", line, note)
+		}
+	}
+}
+
+func TestOverrideMovesTheRitualToASameNamedPlaceOfAnotherKind(t *testing.T) {
+	v := newV3(t)
+	// A mourning house named like the test morgue (names are unique per kind only).
+	hall := int(num(v.call(v.mgr, "POST", "/api/v1/transport/places", map[string]any{"kind": "mourning_house", "name": "Морг №1"}, 200)["id"]))
+	o := v.call(v.a, "POST", "/api/v1/transport/orders", ritualOrder("Іваненко", "АА 5555 АА", "09:00", hall, "10:00"), 200)
+	path := "/api/v1/transport/orders/" + itoa(int(num(o["id"]))) + "/override"
+	body := ritualOrder("Іваненко", "АА 5555 АА", "09:00", testMorgue, "10:00")
+	body["status"], body["reason"] = "submitted", "Інше приміщення"
+	res := v.call(v.fixer, "PUT", path, body, 200)
+	ord := res["order"].(map[string]any)
+	if rt := ord["ritual"].(map[string]any); num(rt["place_id"]) != testMorgue || rt["place_kind"] != "morgue" {
+		t.Fatalf("ritual: %v", rt)
+	}
+	evs := ord["events"].([]any)
+	if note := evs[len(evs)-1].(map[string]any)["note"].(string); !strings.Contains(note, "Місце прощання: Морг №1 (зал прощання) → Морг №1 (морг)") {
+		t.Fatalf("note: %s", note)
+	}
+}
+
+func TestCarBookingsOnlyWhileTheOrderHoldsOrUsedTheCar(t *testing.T) {
+	v := newV3(t)
+	bookings := func(c *http.Cookie, id any) (string, []any, map[string]any) {
+		o := v.call(c, "GET", "/api/v1/transport/orders/"+itoa(int(num(id))), nil, 200)
+		rt, _ := o["ritual"].(map[string]any)
+		return o["status"].(string), o["car_bookings"].([]any), rt
+	}
+	// Bumped by a military order: the card must not say the car is busy for the order that lost it.
+	civil := v.call(v.a, "POST", "/api/v1/transport/orders", ritualOrder("Цивільний", "АА 5555 АА", "09:00", testHall, "10:00"), 200)
+	mil := withCar(order(day, "Військовий", "d10:30"), "АА 5555 АА")
+	mil["military"] = true
+	v.call(v.b, "POST", "/api/v1/transport/orders", mil, 200)
+	if st, cb, rt := bookings(v.a, civil["id"]); st != "bumped" || len(cb) != 0 || rt == nil || rt["place"] != "Зал №1" {
+		t.Fatalf("bumped: %s %v %v", st, cb, rt)
+	}
+	// Cancelled: no car either.
+	gone := v.call(v.a, "POST", "/api/v1/transport/orders", withCar(order(day, "Скасоване", "d15:00"), "ВВ 2222 ВВ"), 200)
+	v.call(v.a, "POST", "/api/v1/transport/orders/"+itoa(int(num(gone["id"])))+"/cancel", map[string]any{}, 200)
+	if st, cb, _ := bookings(v.a, gone["id"]); st != "cancelled" || len(cb) != 0 {
+		t.Fatalf("cancelled: %s %v", st, cb)
+	}
+	// Done: the car was used, its block stays.
+	done := v.call(v.a, "POST", "/api/v1/transport/orders", withCar(order(day, "Виконане", "d18:00"), "КА 0101 КК"), 200)
+	did := itoa(int(num(done["id"])))
+	for _, st := range []string{"accepted", "in_progress", "done"} {
+		v.call(v.boss, "POST", "/api/v1/transport/orders/"+did+"/status", map[string]any{"status": st}, 200)
+	}
+	if st, cb, _ := bookings(v.a, done["id"]); st != "done" || len(cb) != 1 {
+		t.Fatalf("done: %s %v", st, cb)
+	}
 }

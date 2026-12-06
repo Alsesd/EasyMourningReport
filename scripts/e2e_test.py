@@ -222,6 +222,9 @@ def run_tests():
             page.wait_for_selector('article:has-text("Тестовий Т. Т.")', timeout=5000)
             assert page.locator('article:has-text("Тестовий Т. Т.") >> text=Надіслано').count() > 0
             print("Desk placed a transport order!")
+            # The saved order's dialog closes with an animation; on a phone a tap during it counts as a tap outside
+            # that closing dialog and would shut the next one at once, so wait until it is gone.
+            page.get_by_role("dialog").wait_for(state="detached", timeout=5000)
 
             # Transport v3: an order with a farewell ritual in a mourning house and a cemetery as the last point.
             # One car does both parts: it is booked as one block from pickup until the cemetery (14:00–18:00);
@@ -294,7 +297,7 @@ def run_tests():
             dialog.get_by_text("Того дня зал зайнятий: 15:00–16:00").wait_for(timeout=5000)
             expected_conflicts[0] += 1
             dialog.get_by_role("button", name="Надіслати").click()
-            dialog.get_by_text("Зал «Зал прощання на Лук’янівці» уже зайнятий: 15:00–16:00", exact=False).wait_for(timeout=5000)
+            dialog.get_by_text("Зал прощання на Лук’янівці уже зайнятий: 15:00–16:00", exact=False).wait_for(timeout=5000)
             assert page2.locator('article:has-text("Зайнятий З. З.")').count() == 0
             desk2.close()
             print("An order overlapping the booked hall is refused!")

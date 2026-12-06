@@ -12,7 +12,8 @@ import (
 
 // The midnight close (core.Module.DayClose). A day of a daily report is open only until midnight in the business
 // zone. When it ends, every store that fills in reports is checked:
-//   - a draft day is locked as it is and marked missed (the store had not submitted it);
+//   - a draft day the store never submitted is locked as it is and marked missed;
+//   - a day the store submitted and a reviewer unlocked (the same day) is just locked again, not marked missed;
 //   - a store with no report for the day gets an empty locked day, also marked missed;
 //   - a submitted day stays as it is.
 //
@@ -117,6 +118,16 @@ func closeDay(ctx context.Context, tx *sql.Tx, store reportingStore, day string,
 	}
 	if cur != nil && cur.Status == "submitted" {
 		return false, nil
+	}
+	if cur != nil && cur.Submitted != nil {
+		// The store submitted the day and a reviewer unlocked it for a correction: lock it again (as
+		// relockOpenDays does), without marking it missed; a missed mark it already has stays.
+		if _, err := tx.ExecContext(ctx, "UPDATE report_days SET status = 'submitted', auto_locked_at = ?, revision = revision + 1 WHERE report_id = ? AND day = ?",
+			now.Unix(), rep.ID, day); err != nil {
+			return false, err
+		}
+		_, err = SyncMonthStatus(ctx, tx, rep)
+		return false, err
 	}
 	if err := EnsureDay(ctx, tx, rep.ID, day); err != nil {
 		return false, err

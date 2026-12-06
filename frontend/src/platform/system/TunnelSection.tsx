@@ -11,6 +11,7 @@ import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { StateDot } from "@/ui/StateDot";
 import { AlertCircle, CheckCircle, ExternalLink } from "lucide-react";
+import { QueryError } from "@/ui/QueryError";
 
 const ACTIVE = new Set(["starting", "running"]);
 const t = uk.system.tunnel;
@@ -27,7 +28,7 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
   const [token, setToken] = useState("");
   const [confirmPublic, setConfirmPublic] = useState(false);
 
-  const { data: tunnel } = useQuery({
+  const { data: tunnel, isError, error, refetch } = useQuery({
     queryKey: ["adminTunnel"],
     queryFn: () => systemApi.tunnel(),
     refetchInterval: (query) => (query.state.data?.state === "starting" ? 1500 : 5000),
@@ -63,6 +64,7 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
   });
 
   if (!tunnel) {
+    if (isError) return <QueryError error={error} onRetry={() => void refetch()} />;
     return <p className="text-sm text-text-muted">{uk.common.loading}</p>;
   }
   const active = ACTIVE.has(tunnel.state);

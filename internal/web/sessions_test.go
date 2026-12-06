@@ -43,7 +43,7 @@ func TestOwnPasswordChangeEndsOtherDevices(t *testing.T) {
 	e := newEnv(t, nil)
 	phone := sessionCookie(e.login("boss", "Boss-pass1"))
 	laptop := sessionCookie(e.login("boss", "Boss-pass1"))
-	changed := e.do("PUT", "/api/v1/me/password", `{"password":"Another-pass1"}`, nil, laptop)
+	changed := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"Another-pass1"}`, nil, laptop)
 	if changed.Code != 200 {
 		t.Fatalf("password change: %d", changed.Code)
 	}
@@ -184,17 +184,17 @@ func TestNewPasswordsFollowThePolicy(t *testing.T) {
 		"ABCDEFG1": "no small letter",
 		"Abcdefgh": "no digit",
 	} {
-		w := e.do("PUT", "/api/v1/me/password", `{"password":"`+pw+`"}`, nil, c)
+		w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"`+pw+`"}`, nil, c)
 		if w.Code != 422 {
 			t.Fatalf("%s (%q): %d", name, pw, w.Code)
 		}
 	}
 	// Exactly 8 characters with all three kinds is enough; Cyrillic counts as letters.
-	if w := e.do("PUT", "/api/v1/me/password", `{"password":"Abcdef12"}`, nil, c); w.Code != 200 {
+	if w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"Abcdef12"}`, nil, c); w.Code != 200 {
 		t.Fatalf("8 characters: %d %s", w.Code, w.Body)
 	}
 	c = sessionCookie(e.login("boss", "Abcdef12"))
-	if w := e.do("PUT", "/api/v1/me/password", `{"password":"Пароль123"}`, nil, c); w.Code != 200 {
+	if w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Abcdef12","password":"Пароль123"}`, nil, c); w.Code != 200 {
 		t.Fatalf("Cyrillic: %d %s", w.Code, w.Body)
 	}
 }
@@ -293,5 +293,85 @@ func TestSessionWithoutDeviceRowFromBeforeThisReleaseIsInvalid(t *testing.T) {
 	e.st.W.Exec("DELETE FROM session_devices")
 	if got := e.do("GET", "/api/v1/session", "", nil, &http.Cookie{Name: c.Name, Value: c.Value}).Code; got != 401 {
 		t.Fatalf("got %d, want 401", got)
+	}
+}
+
+// Every forced sign-out also forgets the user's push subscriptions, so a lost phone stops showing notifications.
+func TestForcedSignOutsDropPushSubscriptions(t *testing.T) {
+	e := newEnv(t, nil)
+	seedBoss(t, e.st, "second", "Second-pass1")
+	boss := sessionCookie(e.login("boss", "Boss-pass1"))
+	id := e.userID("second")
+	subscribe := func() {
+		e.t.Helper()
+		if _, err := e.st.W.Exec("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at) VALUES (?, 'https://fcm.googleapis.com/fcm/send/phone', 'k', 'a', 1)", id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func(step string) {
+		e.t.Helper()
+		if n := count(e, "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?", id); n != 0 {
+			t.Fatalf("%s: %d subscriptions left", step, n)
+		}
+	}
+	origin := map[string]string{"Origin": "http://testserver"}
+
+	sessionCookie(e.login("second", "Second-pass1"))
+	subscribe()
+	if w := e.do("DELETE", fmt.Sprintf("/api/v1/admin/sessions?user_id=%d", id), "", origin, boss); w.Code != 200 {
+		t.Fatalf("end all: %d %s", w.Code, w.Body)
+	}
+	left("all sessions ended")
+
+	sessionCookie(e.login("second", "Second-pass1"))
+	subscribe()
+	var sid int64
+	e.st.R.QueryRow("SELECT rowid FROM user_sessions WHERE user_id = ?", id).Scan(&sid)
+	if w := e.do("DELETE", fmt.Sprintf("/api/v1/admin/sessions/%d", sid), "", origin, boss); w.Code != 200 {
+		t.Fatalf("end one: %d %s", w.Code, w.Body)
+	}
+	left("one session ended")
+
+	subscribe()
+	if w := e.do("PUT", fmt.Sprintf("/api/v1/users/%d/password", id), `{"password":"Brand-new-pass1"}`, nil, boss); w.Code != 200 {
+		t.Fatalf("reset: %d %s", w.Code, w.Body)
+	}
+	left("password reset")
+
+	c := sessionCookie(e.login("second", "Brand-new-pass1"))
+	subscribe()
+	if w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Brand-new-pass1","password":"Another-pass1"}`, nil, c); w.Code != 200 {
+		t.Fatalf("own change: %d %s", w.Code, w.Body)
+	}
+	left("own password change")
+
+	// A session cookie replayed without its device token is revoked, and the subscriptions go with it.
+	stolen := sessionCookie(e.login("second", "Another-pass1"))
+	subscribe()
+	if !e.dropped("GET", "/api/v1/session", &http.Cookie{Name: stolen.Name, Value: stolen.Value}) {
+		t.Fatal("a session cookie without a device token must be ignored")
+	}
+	left("replayed session")
+}
+
+// The session's month is the business month: on a UTC machine just after midnight on the 1st in Kyiv, it is already
+// the new month.
+func TestSessionPeriodFollowsTheBusinessZone(t *testing.T) {
+	kyiv, err := time.LoadLocation("Europe/Kyiv")
+	if err != nil {
+		t.Skip(err)
+	}
+	saved := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = saved })
+	e := newEnv(t, func(d *Deps) { d.Zone = kyiv })
+	e.now = time.Date(2026, 11, 30, 22, 30, 0, 0, time.UTC) // 00:30 on 1 December in Kyiv
+	c := sessionCookie(e.login("boss", "Boss-pass1"))
+	var s struct {
+		Period string `json:"period"`
+	}
+	json.Unmarshal(e.do("GET", "/api/v1/session", "", nil, c).Body.Bytes(), &s)
+	if s.Period != "2026-12" {
+		t.Fatalf("period %q, want 2026-12", s.Period)
 	}
 }

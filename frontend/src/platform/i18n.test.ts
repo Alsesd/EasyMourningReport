@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { formatMoney, formatCurrency, parseCents, shiftPeriod, formatPeriodReadable } from "./i18n";
 
 describe("Ukrainian formatting utilities", () => {
@@ -32,3 +32,21 @@ describe("Ukrainian formatting utilities", () => {
     expect(formatPeriodReadable("2026-10")).toBe("Жовтень 2026");
   });
 });
+
+describe("formatDayReadable", () => {
+  it("shows the calendar day itself, whatever the device's time zone", async () => {
+    const before = process.env.TZ;
+    // Noon UTC is already the next day at UTC+14: the formatter must not look at the device's zone.
+    process.env.TZ = "Pacific/Kiritimati";
+    try {
+      vi.resetModules();
+      const { formatDayReadable, formatDayShort } = await import("./i18n");
+      expect(formatDayReadable("2026-11-06")).toBe("пт, 6 листопада 2026 р.");
+      expect(formatDayShort("2026-11-06")).toMatch(/^пт, 6 /);
+    } finally {
+      process.env.TZ = before;
+      vi.resetModules();
+    }
+  });
+});
+

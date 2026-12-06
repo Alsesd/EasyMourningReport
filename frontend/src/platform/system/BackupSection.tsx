@@ -7,6 +7,7 @@ import { buttonClass } from "@/ui/Button";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { StateDot } from "@/ui/StateDot";
 import { Download } from "lucide-react";
+import { QueryError } from "@/ui/QueryError";
 
 const b = uk.system.backup;
 const REFRESH_MS = 15000;
@@ -23,8 +24,10 @@ export default function BackupSection() {
   const queryClient = useQueryClient();
   // Only this section refreshes: new copies and the health figures show up by themselves, without a page reload.
   // Polling pauses while the tab is hidden (react-query default) and resumes with a fresh read.
-  const { data: health } = useQuery({ queryKey: ["systemHealth"], queryFn: () => systemApi.health(), refetchInterval: REFRESH_MS });
-  const { data: backups = [] } = useQuery({ queryKey: ["backups"], queryFn: () => systemApi.backups(8), refetchInterval: REFRESH_MS });
+  const healthQuery = useQuery({ queryKey: ["systemHealth"], queryFn: () => systemApi.health(), refetchInterval: REFRESH_MS });
+  const health = healthQuery.data;
+  const backupsQuery = useQuery({ queryKey: ["backups"], queryFn: () => systemApi.backups(8), refetchInterval: REFRESH_MS });
+  const backups = backupsQuery.data ?? [];
   // A download takes a fresh "snapshot" copy on the server; show it once the file has been made.
   const refreshSoon = () =>
     window.setTimeout(() => {
@@ -67,6 +70,8 @@ export default function BackupSection() {
               {b.schedule(health.backup_every_min)} {b.journal(health.journal_mode)}
             </p>
           </>
+        ) : healthQuery.isError ? (
+          <QueryError error={healthQuery.error} onRetry={() => void healthQuery.refetch()} className="px-1" />
         ) : (
           <p className="py-6 text-sm text-text-muted">{uk.common.loading}</p>
         )}
@@ -74,7 +79,11 @@ export default function BackupSection() {
 
       <LedgerSection id="backup-recent" title={b.recent}>
         <ul className="divide-y divide-border text-sm">
-          {backups.length === 0 ? (
+          {backupsQuery.isError && !backupsQuery.data ? (
+            <li>
+              <QueryError error={backupsQuery.error} onRetry={() => void backupsQuery.refetch()} className="px-1" />
+            </li>
+          ) : backups.length === 0 ? (
             <li className="px-1 py-6 text-text-muted">{uk.hub.noBackups}</li>
           ) : (
             backups.map((item) => (

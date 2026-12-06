@@ -190,7 +190,7 @@ func (a *api) orderDTO(o Order, p *core.Caller, events []Event) transportOrderDT
 		}
 	}
 	for _, b := range orderBookings(o) {
-		if b.IsCar() {
+		if b.IsCar() && showsCarBlock(o.Status) {
 			d.CarBookings = append(d.CarBookings, carBookingDTO{b.CarText, idPtr(b.CarID), b.Start.Format(slotLayout), b.End.Format(slotLayout), b.Part})
 		}
 	}

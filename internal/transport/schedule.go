@@ -119,7 +119,7 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 	for _, o := range orders {
 		visible := all || o.OrganisationID == own
 		for _, b := range orderBookings(o) {
-			if !inRange(b) || (b.IsCar() && o.Status == Bumped) { // a bumped order holds only its hall
+			if !inRange(b) || (b.IsCar() && !showsCarBlock(o.Status)) { // a bumped order holds only its hall
 				continue
 			}
 			dto := scheduleBookingDTO{Start: b.Start.Format(slotLayout), End: b.End.Format(slotLayout), Part: b.Part, Source: "order", ID: o.ID,

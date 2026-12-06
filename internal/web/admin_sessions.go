@@ -111,7 +111,8 @@ func (a *App) endSessionByID(w http.ResponseWriter, r *http.Request, p *platform
 	ip := a.Trusted.ClientIP(r)
 	err := a.write(r.Context(), func(tx *sql.Tx) error {
 		var hash, login string
-		if err := tx.QueryRow(`SELECT s.token_hash, u.login FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.rowid = ?`, sid).Scan(&hash, &login); err != nil {
+		var uid int64
+		if err := tx.QueryRow(`SELECT s.token_hash, u.login, u.id FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.rowid = ?`, sid).Scan(&hash, &login, &uid); err != nil {
 			if err == sql.ErrNoRows {
 				return HTTPError{Status: 404, Detail: "Сеанс не знайдено."}
 			}
@@ -121,6 +122,9 @@ func (a *App) endSessionByID(w http.ResponseWriter, r *http.Request, p *platform
 			return err
 		}
 		if _, err := tx.Exec("DELETE FROM user_sessions WHERE token_hash = ?", hash); err != nil {
+			return err
+		}
+		if err := dropPushSubscriptions(tx, uid); err != nil {
 			return err
 		}
 		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "завершено сеанс користувача", login)

@@ -95,7 +95,7 @@ func seed(ctx context.Context, tx *sql.Tx, now time.Time, _ core.SeedTools) erro
 		SELECT id, ? FROM roles WHERE "key" = 'store'`, Create); err != nil {
 		return err
 	}
-	day := now.In(time.Local).Format("2006-01-02")
+	day := now.Format("2006-01-02") // now is in the business zone (core.SeedFunc)
 	rows, err := tx.QueryContext(ctx, "SELECT u.id, u.login, u.organisation_id FROM users u WHERE u.organisation_id IS NOT NULL ORDER BY u.id LIMIT 2")
 	if err != nil {
 		return err

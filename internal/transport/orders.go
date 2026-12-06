@@ -566,7 +566,8 @@ func UpdateOrder(ctx context.Context, tx *sql.Tx, id, userID int64, userName str
 	if _, err := tx.ExecContext(ctx, "DELETE FROM transport_order_stops WHERE order_id = ? AND part = 'bearers' AND position >= ?", id, keep); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ? WHERE id = ? AND status = ?", Submitted, id, Bumped); err != nil {
+	// A bumped order goes back to submitted; the «Авто знято…» note is done with (the bumped event keeps it).
+	if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ?, reply_note = '' WHERE id = ? AND status = ?", Submitted, id, Bumped); err != nil {
 		return err
 	}
 	return addEvent(ctx, tx, id, now, userID, userName, "edited", "", "")
@@ -691,8 +692,8 @@ func SetAssignment(ctx context.Context, tx *sql.Tx, o Order, userID int64, userN
 	if err := addEvent(ctx, tx, o.ID, now, userID, userName, "assignment", "", note); err != nil {
 		return err
 	}
-	if o.Status == Bumped {
-		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ? WHERE id = ?", Submitted, o.ID); err != nil {
+	if o.Status == Bumped { // back to submitted, without the stale «Авто знято…» note
+		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ?, reply_note = '' WHERE id = ?", Submitted, o.ID); err != nil {
 			return err
 		}
 		return addEvent(ctx, tx, o.ID, now, userID, userName, "status", Submitted, "")

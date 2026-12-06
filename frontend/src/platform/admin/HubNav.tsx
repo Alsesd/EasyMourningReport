@@ -19,7 +19,7 @@ export function HubRailNav({ sections }: { sections: AdminSection[] }) {
       end={end}
       className={({ isActive }) =>
         cn(
-          "flex min-h-[40px] items-center gap-2.5 rounded-control pl-3 pr-2 text-sm transition-colors",
+          "flex min-h-[44px] items-center gap-2.5 rounded-control pl-3 pr-2 text-sm transition-colors",
           isActive
             ? "bg-surface font-semibold text-text-main shadow-[inset_3px_0_0_var(--primary)]"
             : "text-text-muted hover:bg-surface/70 hover:text-text-main",

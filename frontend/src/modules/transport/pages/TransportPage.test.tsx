@@ -343,6 +343,87 @@ describe("TransportPage", () => {
     });
   });
 
+  it("the delivery destination follows the ritual place until it is typed by hand", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    fireEvent.change(screen.getByLabelText("Прізвище та ініціали померлого"), { target: { value: "Петренко П. П." } });
+    fireEvent.change(screen.getByLabelText("Звідки забирає"), { target: { value: "вул. Квітуча, 5" } });
+    fireEvent.change(screen.getByLabelText("Час доставки"), { target: { value: "0900" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Прощання" }));
+    const destination = () => (screen.getByLabelText("Кінцевий пункт") as HTMLInputElement).value;
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "4" } });
+    expect(destination()).toBe("Зал «Світлиця»");
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "5" } });
+    expect(destination()).toBe("Морг №1");
+    // A destination typed by hand stays when the place changes.
+    fireEvent.change(screen.getByLabelText("Кінцевий пункт"), { target: { value: "Церква Покрови" } });
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "4" } });
+    expect(destination()).toBe("Церква Покрови");
+    // Back to the place's own name: it follows the place again.
+    fireEvent.change(screen.getByLabelText("Кінцевий пункт"), { target: { value: "Зал «Світлиця»" } });
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "5" } });
+    expect(destination()).toBe("Морг №1");
+    fireEvent.change(screen.getByLabelText("Початок прощання"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).toMatchObject({ delivery: { destination: "Морг №1" }, ritual: { place_id: 5 } });
+  });
+
+  it("a ritual at 23:00 with carriers is refused before sending and never shows «24:00»", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    fireEvent.change(screen.getByLabelText("Прізвище та ініціали померлого"), { target: { value: "Петренко П. П." } });
+    fireEvent.change(screen.getByLabelText("Звідки забирає"), { target: { value: "вул. Квітуча, 5" } });
+    fireEvent.change(screen.getByLabelText("Час доставки"), { target: { value: "2000" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Прощання" }));
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Початок прощання"), { target: { value: "2300" } });
+    fireEvent.click(screen.getAllByRole("switch", { name: "Винос" })[0]);
+    pickCemetery();
+    expect(screen.queryByText(/Винос о 24:00/)).toBeNull();
+    expect(screen.queryByText(/наступного дня/)).toBeNull();
+    expect(screen.getAllByText(/має бути до півночі/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/має бути до півночі/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not call a car free when the schedule could not be read", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    vi.spyOn(transportApi, "schedule").mockRejectedValue(new Error("offline"));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    expect(await screen.findByText("Не вдалося перевірити зайнятість")).toBeDefined();
+    expect(screen.queryByText("Того дня авто вільне")).toBeNull();
+  });
+
+  it("warns about a next-day booking that a late delivery runs into", async () => {
+    const today = todayIso();
+    const tomorrow = shiftDay(today, 1);
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    vi.spyOn(transportApi, "schedule").mockResolvedValue({
+      ...emptySchedule(),
+      bookings: [{ resource: "car:1", start: `${tomorrow}T00:30`, end: `${tomorrow}T02:30`, part: "route", source: "order", id: 9, status: "accepted", military: false, mine: false, organisation: "", title: "", holds: true }],
+    });
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    fireEvent.change(screen.getByLabelText("Час доставки"), { target: { value: "2300" } });
+    expect(await screen.findByText("Обраний час перетинається із зайнятим.")).toBeDefined();
+    expect(transportApi.schedule).toHaveBeenCalledWith({ from: today, days: 2 });
+  });
+
   it("refuses a carrying in the same car before the delivery", async () => {
     vi.spyOn(transportApi, "orders").mockResolvedValue([]);
     const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));

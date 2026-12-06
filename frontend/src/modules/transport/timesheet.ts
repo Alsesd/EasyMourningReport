@@ -175,6 +175,14 @@ export function freeWindows(segments: Segment[], window: Span = DEFAULT_WINDOW):
   return free;
 }
 
+/**
+ * The free windows of one resource-day: inside 06:00–22:00, widened only by that day's own segments, so other cars,
+ * the filter or the week on screen never change what one cell says is free.
+ */
+export function cellFree(segments: Segment[]): Span[] {
+  return freeWindows(segments, visibleWindow(segments));
+}
+
 /** The window the tracks show: 06:00–22:00, widened to whole hours to cover every segment given. */
 export function visibleWindow(segments: Iterable<Span>): Span {
   let { start, end } = DEFAULT_WINDOW;
@@ -185,12 +193,16 @@ export function visibleWindow(segments: Iterable<Span>): Span {
   return { start: Math.max(0, start), end: Math.min(DAY, end) };
 }
 
-/** Hour marks of the scale: every four hours from the window's start, and its end when it is not too close. */
+/**
+ * Hour marks of the scale: every four hours from the window's start, and always its end. A four-hour mark less than
+ * three hours before the end gives way to the end (06–24 → 06, 10, 14, 18, 24), so the labels never crowd and the
+ * track's right edge is always named.
+ */
 export function hourTicks(window: Span): number[] {
   const ticks: number[] = [];
-  for (let m = window.start; m <= window.end; m += 240) ticks.push(m);
-  const last = ticks[ticks.length - 1];
-  if (last !== window.end && window.end - last >= 180) ticks.push(window.end);
+  for (let m = window.start; m < window.end; m += 240) ticks.push(m);
+  if (ticks.length > 1 && window.end - ticks[ticks.length - 1] < 180) ticks.pop();
+  ticks.push(window.end);
   return ticks;
 }
 

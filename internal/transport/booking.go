@@ -150,10 +150,29 @@ type Conflict struct {
 	PlaceKind               string // the place's kind when Place
 	Car                     string // the car as the new order spells it, or the place's name
 	Start, End              time.Time
+	Day                     time.Time // midnight of the service date the check ran for (zero: unknown)
 }
 
-// Span is the other side's busy block, "09:00–13:00".
-func (c Conflict) Span() string { return c.Start.Format("15:04") + "–" + c.End.Format("15:04") }
+// Span is the other side's busy block, "09:00–13:00". A time on another day than the one checked is marked, since
+// the neighbouring days are read: "00:30 (наступного дня)–02:30 (наступного дня)", "23:30 (напередодні)–01:30".
+func (c Conflict) Span() string {
+	at := func(t time.Time) string {
+		s := t.Format("15:04")
+		if c.Day.IsZero() {
+			return s
+		}
+		switch t.Format("2006-01-02") {
+		case c.Day.Format("2006-01-02"):
+			return s
+		case c.Day.AddDate(0, 0, -1).Format("2006-01-02"):
+			return s + " (напередодні)"
+		case c.Day.AddDate(0, 0, 1).Format("2006-01-02"):
+			return s + " (наступного дня)"
+		}
+		return t.Format("02.01") + " " + s
+	}
+	return at(c.Start) + "–" + at(c.End)
+}
 
 // Statuses that hold a car (done, rejected, cancelled and bumped orders release it). A place is held by bumped
 // orders too: a military order takes the car, not the family's hall.
@@ -164,6 +183,10 @@ func holdsCar(status string) bool {
 }
 
 func holdsPlace(status string) bool { return holdsCar(status) || status == Bumped }
+
+// showsCarBlock: whether an order's car blocks are shown (on its card and on the time sheet): while it holds the car
+// and once done (the car was used). Bumped, rejected and cancelled orders hold no car, so they show none.
+func showsCarBlock(status string) bool { return holdsCar(status) || status == Done }
 
 // FindConflicts lists the orders and goods runs (other than the order excludeID) that hold a car or a place of the
 // new content at an overlapping time. The parts of one order never clash with each other. Run it in the same
@@ -224,6 +247,7 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 	if !ok || len(mine) == 0 {
 		return nil, nil
 	}
+	day, _ := time.Parse("2006-01-02", date) // valid: neighbourDays parsed it
 	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date IN (?, ?, ?) AND o.status IN (?, ?, ?, ?) AND o.id != ? ORDER BY o.id`,
 		append(append(append([]any{}, days...), placeHolderStatuses...), excludeOrderID)...)
 	if err != nil {
@@ -248,7 +272,7 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 		}
 		for _, set := range [][]Booking{placeMine, carMine} {
 			if m, t, ok := clash(set, theirs); ok {
-				c := Conflict{OrderID: o.ID, OrganisationID: o.OrganisationID, Status: o.Status, Military: o.Military, Start: t.Start, End: t.End}
+				c := Conflict{OrderID: o.ID, OrganisationID: o.OrganisationID, Status: o.Status, Military: o.Military, Start: t.Start, End: t.End, Day: day}
 				if m.IsCar() {
 					c.Car = m.CarText
 				} else {
@@ -269,12 +293,12 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 	}
 	defer rrows.Close()
 	for rrows.Next() {
-		var c Conflict
-		var day, plate, at string
-		if err := rrows.Scan(&c.RunID, &c.Status, &day, &plate, &at); err != nil {
+		c := Conflict{Day: day}
+		var runDay, plate, at string
+		if err := rrows.Scan(&c.RunID, &c.Status, &runDay, &plate, &at); err != nil {
 			return nil, err
 		}
-		if b, ok := runBooking(day, plate, 0, at); ok {
+		if b, ok := runBooking(runDay, plate, 0, at); ok {
 			if m, t, ok := clash(mine, []Booking{b}); ok {
 				c.Car, c.Start, c.End = m.CarText, t.Start, t.End
 				out = append(out, c)
@@ -287,6 +311,10 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 // placeBusyText explains a place refusal.
 func placeBusyText(c Conflict) string {
 	if c.PlaceKind == MourningHouse {
+		// Halls are usually named «Зал прощання …»: do not say «Зал» twice.
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.Car)), "зал") {
+			return strings.TrimSpace(c.Car) + " уже зайнятий: " + c.Span() + ". Оберіть інший час або місце."
+		}
 		return "Зал «" + c.Car + "» уже зайнятий: " + c.Span() + ". Оберіть інший час або місце."
 	}
 	return "Місце «" + c.Car + "» уже зайняте: " + c.Span() + ". Оберіть інший час або місце."

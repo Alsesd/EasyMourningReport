@@ -16,6 +16,7 @@ import { transportError } from "@/modules/transport/errors";
 import { uk, shiftDay, todayIso } from "@/modules/transport/i18n";
 import { normalizePlate } from "@/modules/transport/plate";
 import {
+  DAY,
   RITUAL_MINUTES,
   TRIP_MINUTES,
   busySpans,
@@ -179,7 +180,9 @@ export function draftProblem(d: Draft, mode: FormMode = "desk"): string | null {
     if (!isValidTime(d.ritual.time)) return t.ritualNeedTime;
     if (desk) {
       const r = toMinutes(d.ritual.time)!;
-      if (r + RITUAL_MINUTES > 24 * 60) return t.ritualPastMidnight;
+      if (r + RITUAL_MINUTES > DAY) return t.ritualPastMidnight;
+      // The carriers start when the ritual ends, and that must be before midnight (a ritual alone may end at 24:00).
+      if (d.carriers.on && r + RITUAL_MINUTES >= DAY) return t.carryPastMidnight;
       if (d.delivery.on && r < toMinutes(d.delivery.time)!) return t.ritualBeforeDelivery(d.delivery.time);
     }
   }
@@ -209,6 +212,8 @@ export function toInput(d: Draft, cars: Car[] = [], places: Place[] = [], mode: 
   // With a ritual the carrying time is the ritual's end (the server computes it again). The override sends what was
   // typed, or nothing so that the server computes it with the override's ritual length.
   const carry = d.ritual.on && mode === "desk" ? carryStart(blockDraft(d)) : null;
+  // A carry at 24:00 or later is never sent as a time: the server refuses it with its own message.
+  const carryTime = carry !== null && carry < DAY ? clock(carry) : null;
   return {
     service_date: d.service_date,
     deceased: d.deceased.trim(),
@@ -223,7 +228,7 @@ export function toInput(d: Draft, cars: Car[] = [], places: Place[] = [], mode: 
           ...carriersCar,
           departure: carriersFrom,
           count: Number(d.carriers.count) as 4 | 6,
-          time: carry !== null ? clock(carry) : d.ritual.on && mode === "desk" ? "" : d.carriers.time,
+          time: carryTime !== null ? carryTime : d.ritual.on && mode === "desk" ? "" : d.carriers.time,
           stops: clean(d.carriers.stops),
           final: { kind: d.carriers.finalKind, place_id: d.carriers.finalPlaceId as number },
         }
@@ -291,14 +296,48 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   );
 }
 
-/** What else holds a car or a place that day (the order being edited left out), merged. */
-export function busyThatDay(schedule: Schedule | undefined, resource: string, day: string, excludeOrder?: number): Span[] {
+/**
+ * What else holds a car or a place that day (the order being edited left out), merged. `nextUntil`: the draft's own
+ * time runs past midnight up to this minute (counted from the day's midnight, so > 1440), and the next day's bookings
+ * that start before it are added, shifted by a day (the server checks the neighbouring days too).
+ */
+export function busyThatDay(schedule: Schedule | undefined, resource: string, day: string, excludeOrder?: number, nextUntil?: number): Span[] {
   const bookings = (schedule?.bookings ?? []).filter((b) => !(b.source === "order" && b.id === excludeOrder));
-  return busySpans(daySegments(bookings, resource, day));
+  const today = daySegments(bookings, resource, day);
+  if (nextUntil === undefined || nextUntil <= DAY) return busySpans(today);
+  const next = daySegments(bookings, resource, shiftDay(day, 1))
+    .filter((s) => s.start + DAY < nextUntil)
+    .map((s) => ({ ...s, start: s.start + DAY, end: s.end + DAY }));
+  return busySpans([...today, ...next]);
 }
 
-/** «Того дня авто зайняте: …» / «… вільне», and a warning when the draft's own time runs into it. */
-function BusyHint({ id, busy, own, busyText, freeText, loading }: { id?: string; busy: Span[]; own: Span[]; busyText: (spans: string) => string; freeText: string; loading: boolean }) {
+/** The latest end of the draft's own spans, or undefined when there are none. */
+function lastEnd(spans: Span[]): number | undefined {
+  return spans.length > 0 ? Math.max(...spans.map((s) => s.end)) : undefined;
+}
+
+/**
+ * «Того дня авто зайняте: …» / «… вільне», and a warning when the draft's own time runs into it. Nothing while the
+ * schedule loads; a muted «could not check» when it failed, never «free».
+ */
+function BusyHint({
+  id,
+  busy,
+  own,
+  busyText,
+  freeText,
+  loading,
+  unknown,
+}: {
+  id?: string;
+  busy: Span[];
+  own: Span[];
+  busyText: (spans: string) => string;
+  freeText: string;
+  loading: boolean;
+  unknown: boolean;
+}) {
+  if (unknown) return <p className="text-xs text-text-muted">{t.busyUnknown}</p>;
   if (loading) return null;
   const clash = own.some((o) => busy.some((b) => overlaps(o, b)));
   return (
@@ -371,12 +410,6 @@ function OrderFormBody({
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const [tried, setTried] = useState(false);
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(draft.service_date);
-  const schedule = useQuery({
-    queryKey: ["transport", "timesheet", draft.service_date, 1],
-    queryFn: () => transportApi.schedule({ from: draft.service_date, days: 1 }),
-    enabled: validDay,
-    staleTime: 15_000,
-  });
   const save = useMutation({
     mutationFn: async (): Promise<{ order: TransportOrderDTO; warnings?: string[] }> => {
       if (override) return transportApi.override(order.id, toOverrideInput(draft, extra, initialBearers, cars, places));
@@ -395,17 +428,31 @@ function OrderFormBody({
   const ritualMinutes = override ? Number(extra.ritualMinutes) || RITUAL_MINUTES : RITUAL_MINUTES;
   const tripMinutes = override ? Number(extra.tripMinutes) || TRIP_MINUTES : TRIP_MINUTES;
   const blocksInput = blockDraft(draft, { ritualMinutes, tripMinutes, explicitCarry: override });
-  const blocks = carBlock(blocksInput);
-  const carry = carryStart(blocksInput);
+  // The desk's carrying follows the ritual and must start before midnight: a carry at 24:00 or later is never shown
+  // as a time or as a car block (draftProblem refuses it with the server's message).
+  const carryRaw = carryStart(blocksInput);
+  const carryLate = !override && carryRaw !== null && carryRaw >= DAY;
+  const carry = carryLate ? null : carryRaw;
+  const blocks = carBlock(carryLate ? { ...blocksInput, carriers: { ...blocksInput.carriers, on: false } } : blocksInput);
   const ritualPlace = places.find((p) => p.id === draft.ritual.placeId) ?? null;
   const ritualStart = toMinutes(draft.ritual.time);
   const ritualSpan: Span | null = draft.ritual.on && ritualStart !== null ? { start: ritualStart, end: ritualStart + ritualMinutes } : null;
   const usableCars = (current: number | null) => cars.filter((c) => c.active || override || c.id === current);
+  // A draft that runs past midnight is checked against the next day's bookings too, so the schedule covers two days.
+  const spillsOver = (lastEnd(blocks) ?? 0) > DAY || (ritualSpan !== null && ritualSpan.end > DAY);
+  const scheduleDays = spillsOver ? 2 : 1;
+  const schedule = useQuery({
+    queryKey: ["transport", "timesheet", draft.service_date, scheduleDays],
+    queryFn: () => transportApi.schedule({ from: draft.service_date, days: scheduleDays }),
+    enabled: validDay,
+    staleTime: 15_000,
+  });
+  const scheduleUnknown = schedule.isError && !schedule.data;
 
   // Which draft blocks ride in which car (for the busy warnings under the pickers).
   const mainCarBlocks = blocks.filter((b) => b.part === "route" || b.part === "delivery" || (b.part === "carry" && !carriersOwnCar));
   const ownCarBlocks = blocks.filter((b) => b.part === "carry" && carriersOwnCar);
-  const busyCar = (id: number | null) => (id === null ? [] : busyThatDay(schedule.data, `car:${id}`, draft.service_date, order?.id));
+  const busyCar = (id: number | null, own: Span[]) => (id === null ? [] : busyThatDay(schedule.data, `car:${id}`, draft.service_date, order?.id, lastEnd(own)));
   const summary =
     blocks.length === 0
       ? null
@@ -474,7 +521,7 @@ function OrderFormBody({
             <p className="text-xs text-text-muted">{cars.length === 0 ? t.fleetEmptyForm : t.carNeededHint}</p>
           )}
           {draft.carId !== null && validDay && (
-            <BusyHint busy={busyCar(draft.carId)} own={mainCarBlocks} busyText={t.carBusyDay} freeText={t.carFreeDay} loading={schedule.isLoading} />
+            <BusyHint busy={busyCar(draft.carId, mainCarBlocks)} own={mainCarBlocks} busyText={t.carBusyDay} freeText={t.carFreeDay} loading={schedule.isPending} unknown={scheduleUnknown} />
           )}
           {summary && <p className="figure text-sm font-medium text-text-main">{summary}</p>}
         </div>
@@ -511,23 +558,30 @@ function OrderFormBody({
                   invalid={tried && draft.ritual.placeId === null}
                   placeholder={t.ritualPlacePick}
                   onChange={(p) =>
-                    setDraft((d) => ({
-                      ...d,
-                      ritual: { ...d.ritual, placeId: p?.id ?? null },
-                      // An empty delivery destination is the ritual place.
-                      delivery: p && !d.delivery.destination.trim() ? { ...d.delivery, destination: p.name } : d.delivery,
-                    }))
+                    setDraft((d) => {
+                      // A destination that is empty or still names the previous ritual place follows the ritual place;
+                      // one typed by hand stays. The previous name comes from the list, so an edited order works too.
+                      const prev = places.find((x) => x.id === d.ritual.placeId)?.name ?? "";
+                      const dest = d.delivery.destination.trim();
+                      const follows = !dest || (prev !== "" && sameText(dest, prev));
+                      return {
+                        ...d,
+                        ritual: { ...d.ritual, placeId: p?.id ?? null },
+                        delivery: follows ? { ...d.delivery, destination: p?.name ?? "" } : d.delivery,
+                      };
+                    })
                   }
                 />
               </Field>
               {places.length === 0 && <p className="text-xs text-attention">{t.placesEmptyForm}</p>}
               {ritualPlace && validDay && (
                 <BusyHint
-                  busy={busyThatDay(schedule.data, `place:${ritualPlace.id}`, draft.service_date, order?.id)}
+                  busy={busyThatDay(schedule.data, `place:${ritualPlace.id}`, draft.service_date, order?.id, ritualSpan?.end)}
                   own={ritualSpan ? [ritualSpan] : []}
                   busyText={(spans) => t.placeBusyDay(ritualPlace.kind, spans)}
                   freeText={t.placeFreeDay(ritualPlace.kind)}
-                  loading={schedule.isLoading}
+                  loading={schedule.isPending}
+                  unknown={scheduleUnknown}
                 />
               )}
             </div>
@@ -571,14 +625,19 @@ function OrderFormBody({
                 />
                 {draft.carriersCarId === null && draft.carriersLegacyCar && <p className="text-sm text-attention">{t.carUnknown(draft.carriersLegacyCar)}</p>}
                 {draft.carriersCarId !== null && draft.carriersCarId !== draft.carId && validDay && (
-                  <BusyHint busy={busyCar(draft.carriersCarId)} own={ownCarBlocks} busyText={t.carBusyDay} freeText={t.carFreeDay} loading={schedule.isLoading} />
+                  <BusyHint busy={busyCar(draft.carriersCarId, ownCarBlocks)} own={ownCarBlocks} busyText={t.carBusyDay} freeText={t.carFreeDay} loading={schedule.isPending} unknown={scheduleUnknown} />
                 )}
               </div>
             )}
 
             {draft.ritual.on && (
               <div className="space-y-1 border-l-2 border-primary/40 pl-3 text-sm">
-                {!override && <p className="figure font-medium text-text-main">{carry !== null ? t.carryAfterRitual(clock(carry)) : t.carryAfterRitualPending}</p>}
+                {!override &&
+                  (carryLate ? (
+                    <p className="font-medium text-attention">{t.carryPastMidnight}</p>
+                  ) : (
+                    <p className="figure font-medium text-text-main">{carry !== null ? t.carryAfterRitual(clock(carry)) : t.carryAfterRitualPending}</p>
+                  ))}
                 <p className="text-text-muted">{t.carriersFromRitual(ritualPlace?.name ?? "—")}</p>
               </div>
             )}

@@ -5,7 +5,7 @@
  * the bookings and the free windows. Desks see other organisations' bookings only as «Зайнято».
  */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Building2, CarFront, ChevronLeft, ChevronRight, Plus, Shield, X } from "lucide-react";
@@ -17,11 +17,11 @@ import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import {
   bookingSpan,
   busySpans,
+  cellFree,
   cellSegments,
   clock,
   dayHead,
   dayLong,
-  freeWindows,
   hourTicks,
   partLabel,
   placeInWindow,
@@ -57,16 +57,50 @@ function bookingWho(b: ScheduleBooking): string {
   return [b.title, b.organisation].filter(Boolean).join(", ");
 }
 
-/** How a segment is drawn: own (or staff view) solid spruce, military dark ink, others hatched; done ones faded. */
+/** The look of a done booking of our own (or in the staff view); the legend uses it too. */
+const DONE_OWN = "border border-primary bg-primary/20";
+
+/**
+ * How a segment is drawn: own (or staff view) solid spruce, military dark ink, others hatched. A done booking (it no
+ * longer holds the resource) keeps a full-strength outline over a light fill of the same ink, so it stays visible
+ * against the free track (WCAG 1.4.11: 3:1), never a faded block.
+ */
 function segmentLook(b: ScheduleBooking, staff: boolean): { className: string; style?: React.CSSProperties } {
-  const faded = !b.holds && "opacity-40";
-  if (b.military) return { className: cn("bg-text-main", faded) };
-  if (staff || b.mine) return { className: cn("bg-primary", faded) };
-  return { className: cn("border border-text-muted/70 bg-surface", faded), style: HATCH };
+  if (b.military) return { className: b.holds ? "bg-text-main" : "border border-text-main bg-text-main/20" };
+  if (staff || b.mine) return { className: b.holds ? "bg-primary" : DONE_OWN };
+  if (!b.holds) return { className: "border border-dashed border-text-muted bg-surface" };
+  return { className: "border border-text-muted/70 bg-surface", style: HATCH };
 }
 
-/** The day's spoken summary: busy spans with who (when visible), then the free windows. */
-function cellLabel(resource: ScheduleResource, day: string, segments: Segment[], view: Span): string {
+/** A car typed as free text on an old order and never added to the fleet (the server sends it as `plate:…`). */
+function isFreePlate(r: ScheduleResource): boolean {
+  return r.key.startsWith("plate:");
+}
+
+/** The cell's key in `data-cell`, used to find the cell button again (focus after closing, arrow keys). */
+function cellKey(resource: string, day: string): string {
+  return `${resource}|${day}`;
+}
+
+/** True when nothing up the tree hides the element (the phone and wide layouts are both mounted, one hidden by CSS). */
+function isShown(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
+  for (let n: HTMLElement | null = el; n; n = n.parentElement) {
+    if (globalThis.getComputedStyle?.(n).display === "none") return false;
+  }
+  return true;
+}
+
+/** Move focus to a heading (made focusable for it) without scrolling. */
+function focusHeading(id: string) {
+  const h = document.getElementById(id);
+  if (!h) return;
+  if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+  h.focus({ preventScroll: true });
+}
+
+/** The day's spoken summary: busy spans with who (when visible), then the cell's own free windows. */
+function cellLabel(resource: ScheduleResource, day: string, segments: Segment[]): string {
   const busy = segments
     .map((seg) => {
       const who = bookingWho(seg.booking);
@@ -74,7 +108,7 @@ function cellLabel(resource: ScheduleResource, day: string, segments: Segment[],
       return `${spanText(seg)}${extra ? ` (${extra})` : ""}`;
     })
     .join(", ");
-  return s.cell(resource.label, dayLong(day), busy, spansText(freeWindows(segments, view)));
+  return s.cell(resource.label, dayLong(day), busy, spansText(cellFree(segments)));
 }
 
 function ResourceName({ r, compact }: { r: ScheduleResource; compact?: boolean }) {
@@ -87,7 +121,11 @@ function ResourceName({ r, compact }: { r: ScheduleResource; compact?: boolean }
         <span className="block break-words text-xs font-normal text-text-muted">
           {r.kind === "car" ? r.note : s.kinds[r.kind]}
           {r.kind !== "car" && r.note ? ` · ${r.note}` : ""}
-          {!r.active && <span className="ml-1 rounded-control border border-border px-1">{s.inactive}</span>}
+          {isFreePlate(r) ? (
+            <span className="rounded-control border border-border px-1">{s.notInFleet}</span>
+          ) : (
+            !r.active && <span className="ml-1 rounded-control border border-border px-1">{s.inactive}</span>
+          )}
         </span>
       </span>
     </span>
@@ -135,7 +173,7 @@ function Scale({ view, ticks, className, narrow }: { view: Span; ticks: number[]
           key={m}
           className={cn(
             "figure absolute top-0",
-            // Only the window's own ends hug the edge; a last tick short of the end (22 in 06–24) is centred on its line.
+            // Only the window's own ends hug the edge; the marks between them are centred on their lines.
             m === view.start ? "" : m === view.end ? "-translate-x-full" : "-translate-x-1/2",
             narrow && i !== 0 && i !== ticks.length - 1 && i !== middle && "hidden xl:inline",
           )}
@@ -162,7 +200,7 @@ function Legend({ staff }: { staff: boolean }) {
       {item(<span className={cn(box, "bg-primary")} aria-hidden="true" />, staff ? s.legendOwn : s.legendOwnDesk)}
       {!staff && item(<span className={cn(box, "border border-text-muted/70 bg-surface")} style={HATCH} aria-hidden="true" />, s.legendOther)}
       {item(<span className={cn(box, "bg-text-main")} aria-hidden="true" />, s.legendMilitary)}
-      {item(<span className={cn(box, "bg-primary opacity-40")} aria-hidden="true" />, s.legendDone)}
+      {item(<span className={cn(box, DONE_OWN)} aria-hidden="true" />, s.legendDone)}
     </ul>
   );
 }
@@ -183,7 +221,11 @@ export function TimesheetPanel() {
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<{ resource: string; day: string } | null>(null);
   const [phoneDay, setPhoneDay] = useState<string | null>(null);
+  const [focusCell, setFocusCell] = useState<{ resource: string; day: string } | null>(null);
   const detailRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  /** The cell button that opened the detail: focus goes back to it when the detail closes. */
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const schedule = useQuery({
     queryKey: ["transport", "timesheet", from, 7],
@@ -203,23 +245,92 @@ export function TimesheetPanel() {
   const inWeek = days.includes(today);
   const dayShown = phoneDay && days.includes(phoneDay) ? phoneDay : inWeek ? today : days[0];
 
-  // A week change drops a selection that is no longer on screen.
+  // A week change drops a selection that is no longer on screen (and keeps focus on the page if it was inside it).
   useEffect(() => {
-    if (selected && !days.includes(selected.day)) setSelected(null);
+    if (selected && !days.includes(selected.day)) {
+      const inside = detailRef.current?.contains(document.activeElement) ?? false;
+      setSelected(null);
+      if (inside) globalThis.setTimeout(() => focusHeading("timesheet-title"), 0);
+    }
   }, [days, selected]);
 
-  const choose = (resource: string, day: string) => {
-    setSelected((cur) => (cur && cur.resource === resource && cur.day === day ? null : { resource, day }));
+  /** Open the cell's detail and move focus to its heading; pressing the open cell again closes it (focus stays there). */
+  const choose = (resource: string, day: string, el: HTMLButtonElement) => {
+    if (selected && selected.resource === resource && selected.day === day) {
+      setSelected(null);
+      return;
+    }
+    setSelected({ resource, day });
+    triggerRef.current = el;
     const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    globalThis.setTimeout(() => detailRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" }), 0);
+    globalThis.setTimeout(() => {
+      focusHeading("timesheet-day-title");
+      detailRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }, 0);
+  };
+  /** Close the detail and give focus back to the cell that opened it (or the same cell in the layout now shown). */
+  const closeDetail = () => {
+    const sel = selected;
+    setSelected(null);
+    const trigger = triggerRef.current;
+    let target: HTMLElement | null = trigger && isShown(trigger) ? trigger : null;
+    if (!target && sel) {
+      const key = cellKey(sel.resource, sel.day);
+      target = Array.from(document.querySelectorAll<HTMLButtonElement>("button[data-cell]")).find((b) => b.dataset.cell === key && isShown(b)) ?? null;
+    }
+    if (target) target.focus();
+    else focusHeading("timesheet-title");
   };
   const moveWeek = (delta: number) => {
     setPicked(shiftDay(from, delta * 7));
     setPhoneDay(null);
   };
   const busyCount = (day: string) => resources.reduce((n, r) => n + segs(r.key, day).length, 0);
-  const selectedResource = selected ? allResources.find((r) => r.key === selected.resource) : undefined;
+  // The filter hides the detail of a resource it hides; resetting the filter brings it back.
+  const selectedResource = selected ? resources.find((r) => r.key === selected.resource) : undefined;
   const groups = GROUPS.map((g) => ({ g, items: resources.filter((r) => r.kind === g) })).filter((x) => x.items.length > 0);
+  /** The grid's rows in the order they are drawn (the group headers are not cells). */
+  const rows = groups.flatMap((x) => x.items);
+  const onScreen = (c: { resource: string; day: string } | null) => !!c && days.includes(c.day) && rows.some((r) => r.key === c.resource);
+  /** The one grid cell in the tab order (roving tabindex); the arrow keys move it. */
+  const tabCell = onScreen(focusCell) ? focusCell : onScreen(selected) ? selected : rows.length > 0 ? { resource: rows[0].key, day: inWeek ? today : days[0] } : null;
+  const onGridKey = (e: KeyboardEvent<HTMLButtonElement>, ri: number, di: number) => {
+    let r = ri;
+    let d = di;
+    switch (e.key) {
+      case "ArrowLeft":
+        d -= 1;
+        break;
+      case "ArrowRight":
+        d += 1;
+        break;
+      case "ArrowUp":
+        r -= 1;
+        break;
+      case "ArrowDown":
+        r += 1;
+        break;
+      case "Home":
+        d = 0;
+        if (e.ctrlKey) r = 0;
+        break;
+      case "End":
+        d = days.length - 1;
+        if (e.ctrlKey) r = rows.length - 1;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    r = Math.max(0, Math.min(rows.length - 1, r));
+    d = Math.max(0, Math.min(days.length - 1, d));
+    const next = { resource: rows[r].key, day: days[d] };
+    setFocusCell(next);
+    const key = cellKey(next.resource, next.day);
+    Array.from(tableRef.current?.querySelectorAll<HTMLButtonElement>("button[data-cell]") ?? [])
+      .find((b) => b.dataset.cell === key)
+      ?.focus();
+  };
 
   return (
     <div className="space-y-6">
@@ -277,14 +388,22 @@ export function TimesheetPanel() {
       >
         {schedule.isLoading ? (
           <SkeletonRows rows={4} />
+        ) : schedule.isError && !schedule.data ? (
+          // A failed first load is not an empty fleet: say so and offer a retry.
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 px-1 py-6">
+            <p className="text-sm text-destructive">{t.loadFailed}</p>
+            <Button type="button" variant="outline" onClick={() => void schedule.refetch()}>
+              {uk.common.retry}
+            </Button>
+          </div>
         ) : resources.length === 0 ? (
           <p className="px-1 py-6 text-sm text-text-muted">{allResources.length === 0 ? s.empty : s.emptyFilter}</p>
         ) : (
           <>
             {/* Wide screens: the week grid. */}
             <div className="hidden overflow-x-auto pb-1 md:block">
-              <table className="w-full min-w-[52rem] table-fixed border-collapse">
-                <caption className="sr-only">{`${s.title}: ${weekLabel(from)}`}</caption>
+              <table ref={tableRef} className="w-full min-w-[52rem] table-fixed border-collapse">
+                <caption className="sr-only">{`${s.title}: ${weekLabel(from)}. ${s.gridKeys}`}</caption>
                 <colgroup>
                   <col className="w-[11.5rem]" />
                   {days.map((d) => (
@@ -323,20 +442,25 @@ export function TimesheetPanel() {
                         </tr>
                       )}
                       {items.map((r) => (
-                        <tr key={r.key} className={cn("border-b border-border", !r.active && "opacity-70")}>
+                        <tr key={r.key} className={cn("border-b border-border", !r.active && !isFreePlate(r) && "opacity-70")}>
                           <th scope="row" className="sticky left-0 z-10 bg-page px-1 py-1.5 text-left align-middle font-normal">
                             <ResourceName r={r} compact />
                           </th>
-                          {days.map((d) => {
+                          {days.map((d, di) => {
                             const list = segs(r.key, d);
                             const isSel = selected?.resource === r.key && selected.day === d;
+                            const ri = rows.indexOf(r);
                             return (
                               <td key={d} className={cn("px-0.5 py-1 align-middle", d === today && "bg-primary/5")}>
                                 <button
                                   type="button"
-                                  aria-label={cellLabel(r, d, list, view)}
+                                  data-cell={cellKey(r.key, d)}
+                                  tabIndex={tabCell?.resource === r.key && tabCell.day === d ? 0 : -1}
+                                  aria-label={cellLabel(r, d, list)}
                                   aria-pressed={isSel}
-                                  onClick={() => choose(r.key, d)}
+                                  onClick={(e) => choose(r.key, d, e.currentTarget)}
+                                  onFocus={() => setFocusCell({ resource: r.key, day: d })}
+                                  onKeyDown={(e) => onGridKey(e, ri, di)}
                                   className={cn(
                                     "flex min-h-[44px] w-full items-center rounded-control px-1 transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none",
                                     isSel && "bg-surface-raised ring-2 ring-primary",
@@ -370,7 +494,11 @@ export function TimesheetPanel() {
                       aria-pressed={on}
                       aria-current={isToday ? "date" : undefined}
                       aria-label={s.dayChip(`${dayLong(d)}${isToday ? `, ${s.today}` : ""}`, n)}
-                      onClick={() => setPhoneDay(d)}
+                      onClick={() => {
+                        setPhoneDay(d);
+                        // The open detail follows the chosen day: the same car or place, now on that day.
+                        setSelected((cur) => (cur && cur.day !== d ? { resource: cur.resource, day: d } : cur));
+                      }}
                       className={cn(
                         "flex min-h-[44px] flex-col items-center rounded-control border px-0.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                         on ? "border-primary bg-primary text-primary-fg" : isToday ? "border-primary bg-surface text-text-main" : "border-border bg-surface text-text-main",
@@ -389,16 +517,17 @@ export function TimesheetPanel() {
                 <ul>
                   {resources.map((r) => {
                     const list = segs(r.key, dayShown);
-                    const free = freeWindows(list, view);
+                    const free = cellFree(list);
                     const busy = busySpans(list);
                     const isSel = selected?.resource === r.key && selected.day === dayShown;
                     return (
                       <li key={r.key} className="border-b border-border">
                         <button
                           type="button"
-                          aria-label={cellLabel(r, dayShown, list, view)}
+                          data-cell={cellKey(r.key, dayShown)}
+                          aria-label={cellLabel(r, dayShown, list)}
                           aria-pressed={isSel}
-                          onClick={() => choose(r.key, dayShown)}
+                          onClick={(e) => choose(r.key, dayShown, e.currentTarget)}
                           className={cn("block w-full space-y-1.5 px-1 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", isSel && "bg-surface-raised")}
                         >
                           <ResourceName r={r} />
@@ -439,7 +568,7 @@ export function TimesheetPanel() {
             ticks={ticks}
             staff={staff}
             today={today}
-            onClose={() => setSelected(null)}
+            onClose={closeDetail}
             onNewOrder={desk && selected.day >= today ? () => setParams({ tab: "orders", date: selected.day, new: "1" }, { replace: true }) : undefined}
           />
         ) : (
@@ -471,7 +600,7 @@ function DayDetail({
   onClose: () => void;
   onNewOrder?: () => void;
 }) {
-  const free = freeWindows(segments, view);
+  const free = cellFree(segments);
   return (
     <LedgerSection
       id="timesheet-day"
@@ -483,17 +612,17 @@ function DayDetail({
       }
       description={resource.kind === "car" ? resource.note || s.kinds.car : s.kinds[resource.kind]}
       actions={
-        <>
-          {onNewOrder && (
-            <Button type="button" onClick={onNewOrder}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {s.newOrderHere}
-            </Button>
-          )}
-          <Button type="button" variant="ghost" size="icon" aria-label={s.close} onClick={onClose}>
-            <X className="h-4 w-4" aria-hidden="true" />
+        onNewOrder ? (
+          <Button type="button" onClick={onNewOrder}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            {s.newOrderHere}
           </Button>
-        </>
+        ) : undefined
+      }
+      aside={
+        <Button type="button" variant="ghost" size="icon" aria-label={s.close} onClick={onClose}>
+          <X className="h-4 w-4" aria-hidden="true" />
+        </Button>
       }
     >
       <div className="space-y-1 px-1 pt-3">

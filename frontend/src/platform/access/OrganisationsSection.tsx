@@ -14,6 +14,7 @@ import { useConfirm } from "@/ui/ConfirmDialog";
 import { Archive, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { AdminSectionProps } from "@/platform/modules";
 import { NewOrganisationForm, type CreateOutcome } from "./NewOrganisationForm";
+import { QueryError } from "@/ui/QueryError";
 
 /** "Користувачів: 2, звітів: 5": record counts per module, named by the module's title. */
 function usageText(org: OrganisationDTO, titles: Record<string, string>): string {
@@ -80,7 +81,7 @@ export default function OrganisationsSection({ notify }: AdminSectionProps) {
   const { ask, dialog } = useConfirm(uk.common.cancel);
   const [creating, setCreating] = useState(false);
 
-  const { data: organisations = [], isLoading } = useQuery({
+  const { data: organisations = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["access", "organisations"],
     queryFn: () => accessApi.organisations(),
   });
@@ -132,6 +133,8 @@ export default function OrganisationsSection({ notify }: AdminSectionProps) {
         <div className="divide-y divide-border">
           {isLoading ? (
             <p className="p-6 text-sm text-text-muted">{uk.common.loading}</p>
+          ) : isError && organisations.length === 0 ? (
+            <QueryError error={error} onRetry={() => void refetch()} className="px-1" />
           ) : (
             active.map((org) => (
               <OrganisationRow

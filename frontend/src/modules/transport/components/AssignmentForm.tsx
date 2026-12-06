@@ -18,7 +18,7 @@ import { CarPicker } from "./CarPicker";
 import { carIdOf } from "./OrderForm";
 import { PlaceSelect } from "./PlaceSelect";
 import { StopsEditor } from "./StopsEditor";
-import { RITUAL_MINUTES, clock, toMinutes } from "@/modules/transport/timesheet";
+import { DAY, RITUAL_MINUTES, clock, toMinutes } from "@/modules/transport/timesheet";
 
 const t = uk.transport;
 
@@ -39,7 +39,10 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
   const [rTime, setRTime] = useState(r?.time ?? "");
   const places = useQuery({ queryKey: ["transport", "places"], queryFn: () => transportApi.places(), enabled: !!r, staleTime: 60_000 });
   const ritualStart = toMinutes(rTime);
-  const carryAt = r && ritualStart !== null ? clock(ritualStart + (r.minutes || RITUAL_MINUTES)) : "";
+  const ritualEnd = r && ritualStart !== null ? ritualStart + (r.minutes || RITUAL_MINUTES) : null;
+  // The carriers start when the ritual ends, which must be before midnight (the server refuses 24:00 and later).
+  const carryPastMidnight = !!c && ritualEnd !== null && ritualEnd >= DAY;
+  const carryAt = ritualEnd !== null && !carryPastMidnight ? clock(ritualEnd) : "";
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const usable = (current: number | null) => cars.filter((x) => x.active || x.id === current);
 
@@ -68,6 +71,7 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
         if ((d && !isValidTime(dTime)) || (c && !r && !isValidTime(cTime))) return setMessage({ text: t.timeInvalid, kind: "err" });
         if (r && rPlace === null) return setMessage({ text: t.ritualNeedPlace, kind: "err" });
         if (r && !isValidTime(rTime)) return setMessage({ text: t.ritualNeedTime, kind: "err" });
+        if (carryPastMidnight) return setMessage({ text: t.carryPastMidnight, kind: "err" });
         setMessage(null);
         save.mutate();
       }}
@@ -124,7 +128,7 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
           )}
           {!(d && sameCar) && <CarPicker id="assign-carriers-car" label={t.carriersCar} cars={usable(cCar)} value={cCar} onChange={setCCar} />}
           {r ? (
-            <p className="figure border-l-2 border-primary/40 pl-3 text-sm font-medium text-text-main">{carryAt ? t.carryAfterRitual(carryAt) : t.carryAfterRitualPending}</p>
+            <p className="figure border-l-2 border-primary/40 pl-3 text-sm font-medium text-text-main">{carryPastMidnight ? t.carryPastMidnight : carryAt ? t.carryAfterRitual(carryAt) : t.carryAfterRitualPending}</p>
           ) : (
             <div>
               <label htmlFor="assign-carriers-time" className="mb-1.5 block text-sm font-medium text-text-main">

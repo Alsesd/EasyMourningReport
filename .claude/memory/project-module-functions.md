@@ -73,6 +73,13 @@ type: project
   fingerprint excluding volatile tables (sessions, devices, passkeys, notifications); snapshots (downloads) capped at 10
   outside `BACKUP_KEEP`; per-copy download endpoint validates names against the list.
 - **Sessions/auth**: server-side sessions (hashed token), device tokens, passkeys, login rate limit, CSRF/same-origin guard.
+  **Hardening 2026-12-06 (whole-app review, verified findings):** own password change needs `current_password` (login limiter,
+  422 «Поточний пароль неправильний.», deletes the user's passkeys); adding a passkey >5 min after sign-in needs the current
+  password (403 `password_required`, the form then asks for it; BiometricOffer right after sign-in unaffected); forced sign-outs
+  (reset, own change, disable, end-all, end one session, revoked token) drop the user's push subscriptions (plain expiry does
+  not); a division user manager cannot edit a stronger colleague (403); day quantities capped at 100 000; session period,
+  management dashboard and transport overview use the business zone. Frontend: 401 after sign-in returns to /login, a failed
+  session request shows a retry screen (not /login), network errors are Ukrainian, shared `ui/QueryError`.
 - **system/update**: Cloudflare tunnel supervisor, health, self-update from GitHub Releases.
 - **Technical health page** (2026-11-07): hub section «Стан програми» (`/admin/manage/health`, `platform.system.manage`),
   `GET /admin/system/metrics` (build/uptime/runtime/DB/disk/backups/jobs/push/sessions/HTTP counters; integrity verdict
