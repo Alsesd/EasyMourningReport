@@ -105,9 +105,11 @@ function Track({ segments, view, ticks, staff, past, size = "md" }: { segments: 
         past ? "border-border bg-surface-raised" : "border-primary/20 bg-primary-soft",
       )}
     >
-      {ticks.slice(1, -1).map((m) => (
-        <span key={m} className="absolute inset-y-0 w-px bg-text-muted/15" style={{ left: `${placeInWindow({ start: m, end: m }, view).left}%` }} />
-      ))}
+      {ticks
+        .filter((m) => m > view.start && m < view.end)
+        .map((m) => (
+          <span key={m} className="absolute inset-y-0 w-px bg-text-muted/15" style={{ left: `${placeInWindow({ start: m, end: m }, view).left}%` }} />
+        ))}
       {segments.map((seg, i) => {
         const { left, width } = placeInWindow(seg, view);
         const look = segmentLook(seg.booking, staff);
@@ -133,7 +135,8 @@ function Scale({ view, ticks, className, narrow }: { view: Span; ticks: number[]
           key={m}
           className={cn(
             "figure absolute top-0",
-            i === 0 ? "" : i === ticks.length - 1 ? "-translate-x-full" : "-translate-x-1/2",
+            // Only the window's own ends hug the edge; a last tick short of the end (22 in 06–24) is centred on its line.
+            m === view.start ? "" : m === view.end ? "-translate-x-full" : "-translate-x-1/2",
             narrow && i !== 0 && i !== ticks.length - 1 && i !== middle && "hidden xl:inline",
           )}
           style={{ left: `${placeInWindow({ start: m, end: m }, view).left}%` }}
@@ -225,7 +228,7 @@ export function TimesheetPanel() {
           <Button type="button" variant="outline" size="icon" aria-label={s.previousWeek} onClick={() => moveWeek(-1)}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </Button>
-          <p className="figure min-w-[12rem] px-2 text-center text-lg font-semibold text-text-main" aria-live="polite">
+          <p className="figure min-w-[12rem] px-2 text-center text-base font-semibold text-text-main sm:text-lg" aria-live="polite">
             {weekLabel(from)}
           </p>
           <Button type="button" variant="outline" size="icon" aria-label={s.nextWeek} onClick={() => moveWeek(1)}>

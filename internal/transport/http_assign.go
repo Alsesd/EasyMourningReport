@@ -135,8 +135,11 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 				rt.Time = rp.time
 				notes = append(notes, "прощання: час "+rp.time)
 			}
-			if _, ok := addMinutes(rt.Time, rt.Minutes); !ok {
+			if !endsByMidnight(rt.Time, rt.Minutes) {
 				return core.ValidationError{Errs: seqError(nil, "ritual", "time", "Прощання має закінчитися до півночі")}
+			}
+			if _, ok := addMinutes(rt.Time, rt.Minutes); !ok && o.Carriers != nil {
+				return core.ValidationError{Errs: seqError(nil, "ritual", "time", msgCarryPastMidnight)}
 			}
 			o.Ritual = &rt
 		}

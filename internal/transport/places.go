@@ -156,8 +156,11 @@ func resolvePlaces(ctx context.Context, q core.Querier, in *Input, keep map[int6
 		}
 		if !override || in.Carriers.Time == "" {
 			t, ok := addMinutes(in.Ritual.Time, in.Ritual.Minutes)
+			if !ok && override {
+				return placeFieldError([]any{"carriers", "time"}, "Прощання закінчується опівночі або пізніше: вкажіть час виносу")
+			}
 			if !ok {
-				return placeFieldError([]any{"carriers", "time"}, "Прощання має закінчитися до півночі")
+				return placeFieldError([]any{"ritual", "time"}, msgCarryPastMidnight)
 			}
 			in.Carriers.Time = t
 		}

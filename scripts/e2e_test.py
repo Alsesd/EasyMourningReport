@@ -39,6 +39,14 @@ def dismiss_first_login_dialogs(pg):
     pg.wait_for_selector('[role="dialog"]', state="detached", timeout=5000)
 
 
+def check_switch(scope, name):
+    """Turn on a ui/Switch (a visually hidden checkbox inside its label) by clicking the label."""
+    switch = scope.get_by_role("switch", name=name, exact=True)
+    if not switch.is_checked():
+        scope.locator(f'label:has(input[role="switch"][aria-label="{name}"])').click()
+    assert switch.is_checked(), f"switch «{name}» did not turn on"
+
+
 def desk_product_request(pg, query, product, deceased, quantity):
     """A desk orders a product on the «Продукція» tab, leaving the car to the dispatcher."""
     pg.goto("http://127.0.0.1:8888/admin/transport?tab=products")
@@ -86,6 +94,7 @@ def run_tests():
 
     time.sleep(2)
     console_errors = []
+    expected_conflicts = [0]  # refusals a step provokes on purpose (the browser logs each failed request)
 
     try:
         with sync_playwright() as p:
@@ -103,6 +112,9 @@ def run_tests():
                 if msg.type == "error":
                     # Filter out expected 401 when first visiting /login unauthenticated or logging out
                     if "401" in msg.text:
+                        return
+                    if "409" in msg.text and expected_conflicts[0] > 0:
+                        expected_conflicts[0] -= 1
                         return
                     console_errors.append(f"[{msg.type}] {msg.text}")
                     print(f"Browser console [{msg.type}]: {msg.text}")
@@ -211,6 +223,34 @@ def run_tests():
             assert page.locator('article:has-text("Тестовий Т. Т.") >> text=Надіслано').count() > 0
             print("Desk placed a transport order!")
 
+            # Transport v3: an order with a farewell ritual in a mourning house and a cemetery as the last point.
+            # One car does both parts: it is booked as one block from pickup until the cemetery (14:00–18:00);
+            # the carrying has no time of its own, it starts when the ritual ends.
+            page.click('button:has-text("Нове замовлення")')
+            dialog = page.get_by_role("dialog")
+            dialog.locator('#order-deceased').fill("Ритуальна Р. Р.")
+            dialog.locator('#order-car').fill("вс 5678")
+            dialog.locator('[role="listbox"]:visible [role="option"]', has_text="ВС 5678 АА").click()
+            dialog.locator('#delivery-time').fill("1400")
+            dialog.locator('#delivery-departure').fill("вул. Садова, 3")
+            check_switch(dialog, "Прощання")
+            dialog.locator('#ritual-place').select_option(label="Зал прощання на Лук’янівці")
+            assert dialog.locator('#delivery-destination').input_value() == "Зал прощання на Лук’янівці", "the ritual place fills an empty destination"
+            dialog.locator('#ritual-time').fill("1500")
+            dialog.get_by_text("Триває 1 год: до 16:00").wait_for(timeout=3000)
+            check_switch(dialog, "Винос")
+            assert dialog.locator('#carriers-time').count() == 0, "with a ritual the carrying has no time field"
+            dialog.get_by_text("Винос о 16:00 — одразу після прощання").wait_for(timeout=3000)
+            dialog.get_by_role("radio", name="Кладовище").check()
+            dialog.locator('#carriers-final').select_option(label="Байкове кладовище")
+            dialog.get_by_text("Авто буде зайняте 14:00–18:00").wait_for(timeout=3000)
+            dialog.get_by_role("button", name="Надіслати").click()
+            page.wait_for_selector('text=Замовлення надіслано', timeout=5000)
+            card = page.locator('article:has-text("Ритуальна Р. Р.")')
+            card.get_by_text("Зал прощання на Лук’янівці · 15:00–16:00").wait_for(timeout=5000)
+            card.get_by_text("Кладовище: Байкове кладовище").wait_for(timeout=5000)
+            print("Desk placed an order with a ritual and a cemetery; the carrying follows the ritual!")
+
             # Product requests without a car: one to load onto the order above, one for a goods run
             desk_product_request(page, "ябл", "Яблука, кг", "Тестовий Т. Т.", 2)
             desk_product_request(page, "хлі", "Хліб", "Рейс А", 1)
@@ -236,8 +276,28 @@ def run_tests():
             page2.wait_for_url("**/report", timeout=5000)
             dismiss_first_login_dialogs(page2)
             desk_product_request(page2, "мол", "Молоко, 1 л", "Рейс Б", 3)
-            desk2.close()
             print("Second desk sent a product request!")
+
+            # The second desk wants the same hall while the first desk's ritual holds it: the form shows the hall
+            # busy (anonymised) and the server refuses the order.
+            page2.goto("http://127.0.0.1:8888/admin/transport")
+            page2.click('button:has-text("Нове замовлення")')
+            dialog = page2.get_by_role("dialog")
+            dialog.locator('#order-deceased').fill("Зайнятий З. З.")
+            dialog.locator('#order-car').fill("ка 0101")
+            dialog.locator('[role="listbox"]:visible [role="option"]', has_text="КА 0101 КК").click()
+            dialog.locator('#delivery-time').fill("1500")
+            dialog.locator('#delivery-departure').fill("вул. Лісова, 1")
+            check_switch(dialog, "Прощання")
+            dialog.locator('#ritual-place').select_option(label="Зал прощання на Лук’янівці")
+            dialog.locator('#ritual-time').fill("1530")
+            dialog.get_by_text("Того дня зал зайнятий: 15:00–16:00").wait_for(timeout=5000)
+            expected_conflicts[0] += 1
+            dialog.get_by_role("button", name="Надіслати").click()
+            dialog.get_by_text("Зал «Зал прощання на Лук’янівці» уже зайнятий: 15:00–16:00", exact=False).wait_for(timeout=5000)
+            assert page2.locator('article:has-text("Зайнятий З. З.")').count() == 0
+            desk2.close()
+            print("An order overlapping the booked hall is refused!")
 
             # -------------------------------------------------------------
             # 2. Admin Flow (Desktop viewport 1280x800)
@@ -277,6 +337,31 @@ def run_tests():
             admin_page.wait_for_url("**/admin/transport/schedule**", timeout=5000)
             admin_page.wait_for_selector('tr:has-text("демо 1") >> text=Петренко О.', timeout=5000)
             print("Dispatcher assigned bearers and the schedule shows them!")
+
+            # The time sheet: the car's one block and the hall's ritual hour, on today's column
+            admin_page.goto("http://127.0.0.1:8888/admin/transport?tab=timesheet")
+            sheet = admin_page.locator("#timesheet table")
+            car_cell = sheet.locator('button[aria-label^="ВС 5678 АА, "][aria-label*="14:00–18:00 (Ритуальна Р. Р., Підрозділ 1)"]')
+            car_cell.wait_for(timeout=5000)
+            hall_cell = sheet.locator('button[aria-label^="Зал прощання на Лук’янівці, "][aria-label*="15:00–16:00 (Ритуальна Р. Р., Підрозділ 1)"]')
+            hall_cell.wait_for(timeout=5000)
+            hall_cell.click()
+            detail = admin_page.locator("#timesheet-day")
+            detail.get_by_text("Прощання", exact=True).wait_for(timeout=3000)
+            detail.get_by_text("Вільно:", exact=False).wait_for(timeout=3000)
+            admin_page.get_by_role("button", name="Зали й морги").click()
+            assert sheet.locator('button[aria-label^="ВС 5678 АА, "]').count() == 0, "the filter hides the cars"
+            print("Dispatcher sees the car block and the hall booking on the time sheet!")
+
+            # The places list: the dispatcher adds a cemetery
+            admin_page.goto("http://127.0.0.1:8888/admin/transport?tab=places")
+            admin_page.locator("#place-kind").select_option("cemetery")
+            admin_page.locator("#place-new-name").fill("Північне кладовище")
+            admin_page.locator("#place-new-address").fill("с. Гаврилівка")
+            admin_page.locator("#places-add").get_by_role("button", name="Додати місце").click()
+            admin_page.wait_for_selector("text=Місце додано.", timeout=5000)
+            admin_page.locator("#places-cemetery").get_by_text("Північне кладовище").wait_for(timeout=5000)
+            print("Dispatcher added a place!")
 
             # Dispatcher loads desk 1's request onto the order that already goes there
             admin_page.goto("http://127.0.0.1:8888/admin/transport?tab=board")

@@ -298,3 +298,23 @@ Card action «Коригувати» → dialog with the full order form fields 
   `["transport","timesheet",from,days]` (the print page already uses `["transport","schedule",day]` for orders).
 - [frontend] The dispatcher's assignment form shows the ritual's place and time for an order with a ritual and then
   leaves out `carriers.time`; carriers' stops are optional there too.
+- [backend] A ritual may end exactly at 24:00 (the frontend allows it; `ritual.end` is then `"24:00"`). With a carriers
+  part that leaves no time to carry the same day: `422` at `ritual.time` «Винос починається після прощання і має бути до
+  півночі: перенесіть прощання на раніше» (create, edit, assignment). Override with an empty `carriers.time` and a ritual
+  that ends at or after midnight: `422` at `carriers.time` (type the time).
+- [backend] `core.Module.Overview` gets a fourth argument `now time.Time` (the current time in `APP_TIMEZONE`, passed by
+  `internal/web/system.go`): the transport overview had no other way to reach the business zone. The reports overview
+  ignores it.
+- [backend] Override: `carriers.final` may be left out (the order keeps its own final point, an old row its
+  `cemetery_number`); `ritual_minutes`/`trip_minutes` default to the order's stored lengths (60/120 for normal orders).
+  `warnings` list only the clashes that the new status still holds (a car while submitted/accepted/in_progress, a place
+  also while bumped), so a `done` override warns about nothing.
+- [backend] Override change list: a ritual reads «Зал №1, 10:00»; when a whole part appears or disappears the line is
+  «Доставка: — → 09:00 · АА 1234 ВВ · звідки → куди» / «Винос: …» (time, car, crew, final point).
+- [backend] Schedule: an invalid `from` is `400` «Дата має мати вигляд 2026-10-31» (like the other transport date
+  params); `days` outside 1–14 is the query validator's `422`. A place resource's `note` is its address (else its note).
+  `plate:` keys use the normalised plate.
+- [backend] `internal/web/contract_test.go` normaliser also maps the current month inside text and the price keys
+  `YYYY-MM_N` of the current month (fixture 02 had a hard-coded `2026-11_1` that failed once the month changed);
+  fixtures 01/02 gained `transport.orders.override` and the three new audit actions.
+- [backend] Not done here (outside the backend's files): `docs/uk/onboarding/` and `.claude/memory/project-module-functions.md`.

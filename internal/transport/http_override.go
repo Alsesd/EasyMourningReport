@@ -267,7 +267,10 @@ func ritualText(r *Ritual) string {
 	if r == nil {
 		return "—"
 	}
-	return core.JoinNames(r.Place, r.Time)
+	if r.Place == "" || r.Time == "" {
+		return orNone(r.Place + r.Time)
+	}
+	return r.Place + ", " + r.Time
 }
 
 func finalText(c *Carriers) string {

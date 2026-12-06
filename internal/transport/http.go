@@ -455,7 +455,7 @@ func readOrder(body *core.Body, override bool) Input {
 	}
 	if rb := body.Object("ritual"); rb != nil {
 		in.Ritual = &Ritual{PlaceID: rb.Int("place_id", 1, false), Time: timeField(rb, "time"), Minutes: RitualMinutes}
-		if _, ok := addMinutes(in.Ritual.Time, RitualMinutes); !override && ValidTime(in.Ritual.Time) && !ok {
+		if !override && ValidTime(in.Ritual.Time) && !endsByMidnight(in.Ritual.Time, RitualMinutes) {
 			rb.Fail("time", "Прощання має закінчитися до півночі", "value_error")
 		}
 	}

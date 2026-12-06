@@ -95,8 +95,11 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 ## Transport module endpoints
 
 Permissions: `transport.orders.create` (organisation: a desk's own orders and product requests, the fleet list),
-`transport.orders.manage` (platform: everything, including the fleet, cargo, runs and assignment) and
-`transport.orders.view_all` (platform: read-only everything). Shapes used below:
+`transport.orders.manage` (platform: everything, including the fleet, places, cargo, runs and assignment),
+`transport.orders.view_all` (platform: read-only everything) and `transport.orders.override` (platform: sees every
+order and rewrites any of them through `PUT /transport/orders/{id}/override`, without the occupancy, time-order and
+status checks; in no default role). "any transport permission" below means create, view_all, manage or override.
+Shapes used below:
 
 ```
 Car        {id, plate, display, nonstandard, label, active}       // plate normalised (АА1234ВВ), display «АА 1234 ВВ»
@@ -107,41 +110,65 @@ Request    {id, organisation_id, organisation_name, need_date, deceased, notes, 
             submitted_by_name, created_at, updated_at, car: Car|null, total_cents,
             items: [{id, product_id, product_name, quantity, loaded, remaining, unit_price_cents|null, total_cents|null,
                      carriers: [{kind: "order"|"run", id, car_display, time, status, quantity}]}]}
+Place      {id, kind: "mourning_house"|"morgue"|"cemetery", name, address, note, active}
+Order      {id, kind: "deceased", organisation: {id, name}, service_date, deceased, notes, same_car, military, status,
+            reply_note, sort_time, submitted_by, created_at, updated_at, can_edit, next_statuses, events, cargo: Manifest,
+            delivery: {car_number, car_id|null, departure, time, destination, stops}|null,
+            ritual: {place_id|null, place, place_kind: "mourning_house"|"morgue"|"", time, end, minutes}|null,
+            carriers: {car_number, car_id|null, departure, count, time, cemetery_number, stops, bearers,
+                       final: {kind: "cemetery"|"cremation", place_id|null, place}|null, time_from_ritual}|null,
+            trip_minutes, can_override,
+            car_bookings: [{car_number, car_id|null, start, end, part: "route"|"delivery"|"carry"}]}
+            // car_bookings times "YYYY-MM-DDTHH:MM" (wall clock, may be the next day); ritual.end may be "24:00";
+            // carriers.final is null on old rows (they show cemetery_number)
 Run        {id, kind: "goods", service_date, car: Car, time, departure, notes, status, created_by_name, created_at,
             updated_at, stops: [{id, position, organisation_id, organisation_name, place}], manifest: Manifest}
 ```
 
 Plates are normalised (trimmed, upper case, no spaces/dashes/dots, Latin lookalikes A B C E H I K M O P T X turned into
-Cyrillic). A standard plate is `^[АВЕІКМНОРСТХ]{2}\d{4}[АВЕІКМНОРСТХ]{2}$`; others need `nonstandard: true`. The car lock
-(2 h, neighbouring midnight included) compares normalised plates and covers orders and goods runs together.
+Cyrillic). A standard plate is `^[АВЕІКМНОРСТХ]{2}\d{4}[АВЕІКМНОРСТХ]{2}$`; others need `nonstandard: true`.
+
+Bookings (docs/modules/transport.md): a car trip is 2 h, a ritual 1 h. One car for the delivery and the carrying is
+booked as ONE block from the pickup until 2 h after the carrying starts (`route`); two cars get `delivery`
+`[T_d, T_d+2h)` and `carry` `[T_carry, T_carry+2h)`; a goods run `[T, T+2h)`; the ritual's place `[T_r, T_r+1h)`.
+Touching ends are free; the neighbouring days are read (blocks cross midnight). Cars are compared by normalised plate
+and held by submitted / accepted / in_progress orders and planned / in_progress runs; places by id, held by bumped
+orders too. A busy car: `409` «Авто АА 1234 ВВ уже зайняте: 09:00–13:00. Оберіть інший час або авто.»; a busy place
+(for everybody, a military order too, checked before anything is bumped): `409` «Зал «…» уже зайнятий: 10:00–11:00. …»
+(a mourning house) or «Місце «…» уже зайняте: …» (a morgue).
 
 | Method | Path | Permission | Purpose |
 |---|---|---|---|
 | GET | `/transport/status` | any transport permission | `{ready, message}` |
-| GET | `/transport/orders` | create, view_all or manage | The day's orders (`date`, default today) or a range (`from`, `to`), chronological; `status`; staff may add `organisation_id`. A desk sees only its organisation. Order JSON: `kind: "deceased"`, `delivery.car_id`/`carriers.car_id` (fleet car or `null`), `cargo: Manifest` (one entry, the order's organisation) |
+| GET | `/transport/orders` | any transport permission | The day's orders (`date`, default today) or a range (`from`, `to`), chronological; `status`; staff may add `organisation_id`. A desk sees only its organisation. Order JSON: `kind: "deceased"`, `delivery.car_id`/`carriers.car_id` (fleet car or `null`), `cargo: Manifest` (one entry, the order's organisation) |
 | GET | `/transport/days` | same | Counts per day for the date strip (`date`, or `from` and `to`, same scoping as the list): `{date, total, open, attention, military_open, by_status, requests_open, runs}`. `open` = submitted, accepted, in_progress, bumped; `attention` = submitted for a dispatcher, bumped for a desk; `military_open` = open military orders; `requests_open` = product requests needed that day that are not fully planned; `runs` = goods runs of the day that are not cancelled (a desk counts runs with its stop). Days with only requests or runs are listed too |
 | GET | `/transport/orders/{id}` | same | One order; `events` (history) only for staff |
-| POST | `/transport/orders` | `transport.orders.create` (organisation member) | `{service_date, deceased, notes?, military?: bool, delivery?: {car_id?, car_number?, departure, time, destination, stops?}, carriers?: {car_id?, car_number?, departure?, count: 4 or 6, time, stops (at least one), cemetery_number, same_car?}}`; at least one part; signed with the submitting employee. Each part needs a car: `car_id` from the fleet (wins), or a legacy `car_number` that names a fleet car or is a standard plate; missing or invalid → `422` at `delivery.car_number`/`carriers.car_number`. `carriers.same_car: true` copies the delivery's car; `carriers.departure` defaults to the delivery's destination. `409` when a car is busy (2 h lock, orders and goods runs; see docs/modules/transport.md); `military: true` takes the car from an ordinary order, which becomes `bumped` (never from a goods run: `409`) |
-| PUT | `/transport/orders/{id}` | `transport.orders.create` | Replace the content while the status is `submitted` or `bumped` (`409` after the reply, or when the car is busy; a bumped order goes back to `submitted`) |
+| POST | `/transport/orders` | `transport.orders.create` (organisation member) | `{service_date, deceased, notes?, military?: bool, delivery?: {car_id?, car_number?, departure, time, destination?, stops?}, ritual?: {place_id, time}|null, carriers?: {car_id?, car_number?, departure?, count: 4 or 6, time?, stops?, final: {kind: "cemetery"|"cremation", place_id}, same_car?}}`; at least one of delivery / carriers (a ritual alone: `422`); signed with the submitting employee. Each part needs a car: `car_id` from the fleet (wins), or a legacy `car_number` that names a fleet car or is a standard plate; missing or invalid → `422` at `delivery.car_number`/`carriers.car_number`. `carriers.same_car: true` copies the delivery's car. **Ritual**: an active mourning house or morgue (`422` at `ritual.place_id`; an edit may keep its own deactivated place), ends by 24:00 (`422` at `ritual.time` «Прощання має закінчитися до півночі»), not before the delivery (`422` at `ritual.time` «Прощання не може початися раніше, ніж авто забере померлого (ГГ:ХХ)»). `delivery.destination` defaults to the ritual place. **Carriers**: `final` is required (`422` at `carriers.final`: cemetery → a cemetery place, cremation → a morgue place, active unless the order already has it); `stops` optional; `cemetery_number` is no longer read. With a ritual the carrying time is its end and the departure its place (inputs ignored; a ritual ending at 24:00 leaves no time to carry: `422` at `ritual.time`). Without a ritual `time` is required, and with the same car not before the delivery (`422` at `carriers.time` «Винос тим самим авто не може бути раніше доставки (ГГ:ХХ)»); `departure` defaults to the delivery's destination. `409` when a car or place is busy (see Bookings above); `military: true` takes the car from an ordinary order, which becomes `bumped` and keeps its place (never from a goods run, a military or an in-progress order: `409`) |
+| PUT | `/transport/orders/{id}` | `transport.orders.create` | Same body and rules; replace the content while the status is `submitted` or `bumped` (`409` after the reply, or when a car or place is busy; a bumped order goes back to `submitted`) |
 | POST | `/transport/orders/{id}/cancel` | `transport.orders.create` | Cancel while `submitted` or `bumped` |
 | POST | `/transport/orders/{id}/status` | `transport.orders.manage` | `{status: accepted, in_progress, done or rejected; note?}`; `409` for a transition that is not allowed, `409 {"detail", "code": "car_required"}` when moving to accepted/in_progress while a present part has no car, `422` when rejecting without a note |
 | PUT | `/transport/orders/{id}/bearers` | `transport.orders.manage` | `{names: [..]}`: the men assigned to the carriers part (at most the ordered crew of 4 or 6); `409` without carriers or for a rejected/cancelled order |
-| PATCH | `/transport/orders/{id}/assignment` | `transport.orders.manage` | Open orders only: `{delivery?: {car_id?, time?, stops?}, carriers?: {car_id?, time?, stops?, same_car?}}`; absent fields keep their value. The car lock applies (`409`). A bumped order that gets a car goes back to `submitted`. History kind `assignment` |
+| PATCH | `/transport/orders/{id}/assignment` | `transport.orders.manage` | Open orders only: `{delivery?: {car_id?, time?, stops?}, ritual?: {place_id?, time?}, carriers?: {car_id?, time?, stops?, same_car?}}`; absent fields keep their value; a part the order does not have → `409` «У замовленні немає такої частини.». With a ritual `carriers.time` → `422` at `carriers.time` «Час виносу визначає прощання: змініть час прощання» (the carrying follows the ritual's end and place). The same time-order rules and bookings as for the desk apply (`422`, `409`). A bumped order that gets a car goes back to `submitted`. History kind `assignment` |
+| PUT | `/transport/orders/{id}/override` | `transport.orders.override` | The order body plus `status` (any of the 7, required), `ritual_minutes?` (15–600; default the order's, 60), `trip_minutes?` (15–720; default the order's, 120), `bearers?: string[]` (absent = keep; at most `count`), `reason` (3–500, required). Shape checks only: valid date and times, crew 4/6, at least one of delivery/carriers, cars in the fleet (active or not) or a free-text number, places of the right kind (active or not). No occupancy, time-order, status or lock checks; nobody is bumped. `carriers.time` is used as given (even with a ritual); empty with a ritual → computed. `carriers.final` may be left out (the order keeps its own). Stores everything in one transaction; history kind `override` with the note «reason» + one line per changed field («Час доставки: 09:00 → 10:00», «Статус: Надіслано → Прийнято», «Прощання: — → Зал №2, 10:00»); audit «змінено замовлення транспорту вручну» (`організація · померлий · день · reason`); the submitting employee is notified («Замовлення змінено вручну»). Nothing changed → `422` «Нічого не змінено». → `{order: Order, warnings: string[]}`: the conflicts the new content has for what its status holds (worded like the `409`s), not enforced |
 | PUT | `/transport/orders/{id}/cargo` | `transport.orders.manage` | `{lines: [{item_id, quantity}]}` replaces the order's cargo (open orders; `[]` clears). Items must belong to the order's organisation (`422`), their request must not be cancelled/rejected (`409`), quantity ≤ remaining (`422`, computed in the write transaction, the order's own earlier lines excluded). The desk is notified |
-| GET | `/transport/cars` | create, view_all or manage | `{items: Car[]}` active cars by plate; `all=1` includes inactive ones (manage only) |
+| GET | `/transport/cars` | any transport permission | `{items: Car[]}` active cars by plate; `all=1` includes inactive ones (manage only) |
 | POST | `/transport/cars` | `transport.orders.manage` | `{plate, nonstandard?, label?}` → Car; `422` at `plate` when invalid; `409` for a duplicate |
 | PATCH | `/transport/cars/{id}` | `transport.orders.manage` | `{label?, active?}` → Car |
-| GET | `/transport/catalog` | create, view_all or manage | `{items: [{id, name, price_cents|null}]}`: active, not archived products by name with the latest actual price (from the reports module through `core`); `ETag`, `If-None-Match` → `304` |
-| GET | `/transport/product-requests` | create, view_all or manage | `{items: Request[]}`. `date` (default today) = need date; `open=1` = requests still `submitted` or `partial` needed up to 120 days after `date`. A desk sees its organisation; staff may add `organisation_id` |
+| GET | `/transport/places` | any transport permission | `{items: Place[]}`: mourning houses, morgues, cemeteries (in that order), then by name; inactive included (pickers filter) |
+| POST | `/transport/places` | `transport.orders.manage` | `{kind, name (2–200, spaces collapsed), address? (≤300), note? (≤300)}` → Place; a duplicate name within the kind (case and spaces ignored) → `409` «Таке місце вже є в списку.». Audit «додано місце» |
+| PATCH | `/transport/places/{id}` | `transport.orders.manage` | `{name?, address?, note?, active?}` → Place (the kind cannot change; places are never deleted). Audit «змінено місце» |
+| GET | `/transport/schedule` | any transport permission | The time sheet: `from` (YYYY-MM-DD, default the Monday of this week in `APP_TIMEZONE`), `days` (1–14, default 7) → `{from, to (inclusive), trip_minutes: 120, ritual_minutes: 60, resources: [{key: "car:12"|"plate:АА1234ВВ"|"place:3", kind: "car"|"mourning_house"|"morgue", id|null, label, note, active}], bookings: [{resource, start, end, part: "route"|"delivery"|"carry"|"ritual"|"run", source: "order"|"run", id, status, military, mine, organisation, title, holds}]}`. Resources: active cars, then inactive cars and free-text plates with a booking in the range, active mourning houses, active morgues (plus inactive ones with a booking). Bookings: orders of the range ± one day whose blocks intersect it (submitted, accepted, in_progress, done; bumped only its ritual), runs planned / in_progress / done; cancelled and rejected never. `holds` = blocks new bookings (false for done). A desk sees other organisations' bookings with `organisation: ""`, `title: ""`; `mine` = the caller's organisation (false for staff); runs show «Рейс продукції» to staff and to desks with a stop on them |
+| GET | `/transport/catalog` | any transport permission | `{items: [{id, name, price_cents|null}]}`: active, not archived products by name with the latest actual price (from the reports module through `core`); `ETag`, `If-None-Match` → `304` |
+| GET | `/transport/product-requests` | any transport permission | `{items: Request[]}`. `date` (default today) = need date; `open=1` = requests still `submitted` or `partial` needed up to 120 days after `date`. A desk sees its organisation; staff may add `organisation_id` |
 | POST | `/transport/product-requests` | `transport.orders.create` (member) | `{need_date, deceased?, notes?, car_id?: number|null, items: [{product_id, quantity}]}` → Request. Products must be in the catalogue; the same product twice is one line; `unit_price_cents` is snapshotted from the catalogue. `car_id` is only a preference and creates no cargo. Dispatchers are notified |
 | PATCH | `/transport/product-requests/{id}` | `transport.orders.create` (own organisation) | Same body; only while `submitted` (nothing loaded), else `409`. Prices are snapshotted again |
 | POST | `/transport/product-requests/{id}/cancel` | `transport.orders.create` (own organisation) | Only while nothing is loaded (`409`) |
 | POST | `/transport/product-requests/{id}/reject` | `transport.orders.manage` | `{note}` (required, `422`); only while nothing is loaded (`409`). The desk is notified |
-| GET | `/transport/runs` | create, view_all or manage | `{items: Run[]}` of `date` (default today). A desk sees runs with a stop of its organisation, and only its own stops and manifest |
+| GET | `/transport/runs` | any transport permission | `{items: Run[]}` of `date` (default today). A desk sees runs with a stop of its organisation, and only its own stops and manifest |
 | POST | `/transport/runs` | `transport.orders.manage` | `{service_date, car_id, time, departure? (default «Склад»), notes?, stops: [{organisation_id, place? (default the organisation's name), lines?: [{item_id, quantity}]}]}` → Run (`planned`). At least one stop; items only at their own organisation's stop; car lock applies. Desks with cargo are notified |
 | PATCH | `/transport/runs/{id}` | `transport.orders.manage` | Same body, while `planned` (`409` otherwise); replaces stops and cargo |
 | POST | `/transport/runs/{id}/status` | `transport.orders.manage` | `{status, note?}`: planned → in_progress or cancelled, in_progress → done or cancelled (`409` otherwise). The note goes only into the desks' notification |
-| GET | `/transport/board` | view_all or manage | `{orders: Order[], runs: Run[], open_requests: Request[], cars: Car[]}` for `date` (default today) |
+| GET | `/transport/board` | view_all, manage or override | `{orders: Order[], runs: Run[], open_requests: Request[], cars: Car[]}` for `date` (default today) |
 
 Request status is derived: `submitted` (nothing loaded), `partial`, `planned` (all quantities loaded), `delivered`
 (all loaded and every carrier `done`), `cancelled`, `rejected`. Cargo on a rejected/cancelled order or a cancelled run

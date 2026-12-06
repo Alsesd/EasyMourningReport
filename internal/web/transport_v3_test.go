@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -28,9 +29,11 @@ func newV3With(t *testing.T, mut func(*Deps)) *v3 {
 
 func (v *v3) call(c *http.Cookie, method, path string, body any, want int) map[string]any {
 	v.e.t.Helper()
-	w := v.e.do(method, path, "", nil, c)
+	var w *httptest.ResponseRecorder
 	if body != nil {
 		w = v.post(c, method, path, body)
+	} else {
+		w = v.e.do(method, path, "", nil, c)
 	}
 	if w.Code != want {
 		v.e.t.Fatalf("%s %s: %d (want %d) %s", method, path, w.Code, want, w.Body)
@@ -181,6 +184,11 @@ func TestOrderTimesFollowTheRoute(t *testing.T) {
 		"unknown ritual place": {ritualOrder("Д", "АА 1003 АА", "10:00", 999, "11:00"),
 			"body.ritual.place_id: Місце не знайдено в списку місць"},
 	}
+	carryAtMidnight := ritualOrder("Ї", "АА 1006 АА", "22:00", testHall, "23:00")
+	cases["carrying after a ritual that ends at midnight"] = struct {
+		body map[string]any
+		loc  string
+	}{carryAtMidnight, "body.ritual.time: Винос починається після прощання і має бути до півночі: перенесіть прощання на раніше"}
 	noTime := order(day, "Е", "c09:00")
 	delete(noTime["carriers"].(map[string]any), "time")
 	cases["carrying without a ritual needs a time"] = struct {
@@ -198,6 +206,12 @@ func TestOrderTimesFollowTheRoute(t *testing.T) {
 	early["carriers"].(map[string]any)["car_number"] = "КК 7777 КК"
 	v.call(v.a, "POST", "/api/v1/transport/orders", early, 200)
 	v.call(v.a, "POST", "/api/v1/transport/orders", order(day, "З", "d10:00", "c10:00"), 200)
+	// A ritual may end exactly at midnight when nobody carries after it.
+	lateRitual := ritualOrder("Опівночі", "АА 1007 АА", "22:00", testHall, "23:00")
+	delete(lateRitual, "carriers")
+	if rt := v.call(v.a, "POST", "/api/v1/transport/orders", lateRitual, 200)["ritual"].(map[string]any); rt["end"] != "24:00" {
+		t.Fatalf("a ritual ending at midnight: %v", rt)
+	}
 	// A deactivated place is refused for new orders, but an edit keeps the place the order already has.
 	o := v.call(v.a, "POST", "/api/v1/transport/orders", ritualOrder("И", "АА 1004 АА", "08:00", testHall, "09:00"), 200)
 	v.call(v.mgr, "PATCH", "/api/v1/transport/places/"+itoa(testHall), map[string]any{"active": false}, 200)
@@ -468,7 +482,7 @@ func TestTheOverviewCountsTodayInTheBusinessZone(t *testing.T) {
 func TestManualOverride(t *testing.T) {
 	v := newV3(t)
 	o := v.call(v.a, "POST", "/api/v1/transport/orders", ritualOrder("Іваненко", "АА 5555 АА", "09:00", testHall, "10:00"), 200)
-	v.call(v.b, "POST", "/api/v1/transport/orders", sameCarOrder("Інший", "ВВ 2222 ВВ", "d15:00"), 200)
+	other := v.call(v.b, "POST", "/api/v1/transport/orders", sameCarOrder("Інший", "ВВ 2222 ВВ", "d15:00"), 200)
 	id := itoa(int(num(o["id"])))
 	path := "/api/v1/transport/orders/" + id + "/override"
 	body := ritualOrder("Іваненко", "ВВ 2222 ВВ", "14:00", testHall, "13:30") // the ritual before the pickup, a busy car
@@ -507,7 +521,7 @@ func TestManualOverride(t *testing.T) {
 	last := evs[len(evs)-1].(map[string]any)
 	note := last["note"].(string)
 	for _, line := range []string{"Родина перенесла\n", "Статус: Надіслано → Прийнято", "Авто доставки: АА 5555 АА → ВВ 2222 ВВ", "Час доставки: 09:00 → 14:00",
-		"Прощання: Зал №1 · 10:00 → Зал №1 · 13:30", "Час виносу: 11:00 → 14:30", "Носії: — → Петренко О., Коваль І.", "Тривалість поїздки: 120 хв → 150 хв"} {
+		"Прощання: Зал №1, 10:00 → Зал №1, 13:30", "Час виносу: 11:00 → 14:30", "Носії: — → Петренко О., Коваль І.", "Тривалість поїздки: 120 хв → 150 хв"} {
 		if !strings.Contains(note, line) {
 			t.Errorf("history note lacks %q:\n%s", line, note)
 		}
@@ -522,6 +536,9 @@ func TestManualOverride(t *testing.T) {
 		t.Fatalf("notification: %d", n)
 	}
 	// Nothing bumped, nothing refused; the same content again is «Нічого не змінено».
+	if got := v.get(v.boss, int64(num(other["id"]))); got.Status != "submitted" {
+		t.Fatalf("an override bumps nobody: %s", got.Status)
+	}
 	if w := v.post(v.fixer, "PUT", path, body); w.Code != 422 || !strings.Contains(w.Body.String(), "Нічого не змінено") {
 		t.Fatalf("no change: %d %s", w.Code, w.Body)
 	}

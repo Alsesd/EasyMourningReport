@@ -97,14 +97,30 @@ type Ritual struct {
 	Minutes   int
 }
 
-// End is when the ritual ends (HH:MM, wrapped past midnight).
+// End is when the ritual ends: HH:MM, "24:00" when it ends exactly at midnight, wrapped past midnight (only a manual
+// override can make it run that long).
 func (r Ritual) End() string {
 	t, err := time.Parse("15:04", r.Time)
 	if err != nil {
 		return ""
 	}
+	if t.Hour()*60+t.Minute()+r.Minutes == 24*60 {
+		return "24:00"
+	}
 	return t.Add(time.Duration(r.Minutes) * time.Minute).Format("15:04")
 }
+
+// endsByMidnight reports whether a ritual of n minutes from hhmm ends by 24:00 (exactly at midnight is fine).
+func endsByMidnight(hhmm string, n int) bool {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return true // a broken time is reported by its own check
+	}
+	return t.Hour()*60+t.Minute()+n <= 24*60
+}
+
+// msgCarryPastMidnight: the ritual ends at midnight, so the carrying-out after it would start the next day.
+const msgCarryPastMidnight = "Винос починається після прощання і має бути до півночі: перенесіть прощання на раніше"
 
 // addMinutes adds n minutes to an HH:MM time; ok is false when the result is not before midnight.
 func addMinutes(hhmm string, n int) (string, bool) {
@@ -135,7 +151,7 @@ type Input struct {
 
 // order is the input seen as an order (for the booking rules).
 func (in Input) order() Order {
-	return Order{ServiceDate: in.ServiceDate, Military: in.Military, Delivery: in.Delivery, Ritual: in.Ritual, Carriers: in.Carriers, TripMinutes: in.TripMinutes}
+	return Order{ServiceDate: in.ServiceDate, Deceased: in.Deceased, Notes: in.Notes, Military: in.Military, Delivery: in.Delivery, Ritual: in.Ritual, Carriers: in.Carriers, TripMinutes: in.TripMinutes}
 }
 
 // HasCars reports whether every present part has a car (a fleet car or an old free-text number).
