@@ -3,16 +3,36 @@
  * the cargo, the reply and the actions.
  */
 
-import { CarFront, History, Pencil, Route, Shield, Users, X } from "lucide-react";
+import { Building2, CarFront, Clock, History, Landmark, Pencil, Route, Shield, SlidersHorizontal, Users, X } from "lucide-react";
 import type { TransportOrderDTO } from "@/platform/api/types";
 import { uk, formatDayReadable } from "@/modules/transport/i18n";
 import { Button } from "@/ui/Button";
 import { CargoManifest } from "./CargoManifest";
 import { OrderStatus, OrderTiming } from "./StatusPill";
 import { isOpen } from "@/modules/transport/timing";
+import { bookingSpan, spanText } from "@/modules/transport/timesheet";
 import { cn } from "@/ui/utils";
 
 const t = uk.transport;
+
+/** «Авто зайняте 09:00–13:00» from the server's car blocks (one line per car when there are two). */
+export function carBusyLines(order: TransportOrderDTO): string[] {
+  const list = order.car_bookings ?? [];
+  const byCar = new Map<string, string[]>();
+  for (const b of list) {
+    const span = bookingSpan(b, order.service_date);
+    if (!span) continue;
+    byCar.set(b.car_number, [...(byCar.get(b.car_number) ?? []), spanText(span)]);
+  }
+  if (byCar.size <= 1) return [...byCar.values()].map((spans) => t.carBusyCard(spans.join(", ")));
+  return [...byCar.entries()].map(([car, spans]) => t.carBusyCardCar(car, spans.join(", ")));
+}
+
+/** «Кладовище: Байкове», «Кремація: Морг №1», or the old free-text «Кладовище № 12». */
+export function finalText(c: NonNullable<TransportOrderDTO["carriers"]>): string {
+  if (c.final && c.final.place) return t.finalLine(c.final.kind, c.final.place);
+  return c.cemetery_number ? t.cemeteryLegacy(c.cemetery_number) : "";
+}
 
 /** `from → stop → stop → to` as one line; empty parts are skipped. */
 function routeText(parts: (string | undefined)[]): string {
@@ -44,6 +64,7 @@ export function OrderCard({
   onHistory,
   onBearers,
   onAssign,
+  onOverride,
 }: {
   order: TransportOrderDTO;
   showOrganisation: boolean;
@@ -57,6 +78,8 @@ export function OrderCard({
   onBearers?: (o: TransportOrderDTO) => void;
   /** Dispatcher: change car, time and stops of an open order. */
   onAssign?: (o: TransportOrderDTO) => void;
+  /** Manual correction (shown only when the order says the caller may). */
+  onOverride?: (o: TransportOrderDTO) => void;
 }) {
   const d = order.delivery;
   const c = order.carriers;
@@ -64,6 +87,10 @@ export function OrderCard({
   // After a delivery in the same car, the carrying starts where the delivery ended: its own "from" is not repeated.
   const carriersFollow = sharedCar && c.departure.trim().toLowerCase() === d.destination.trim().toLowerCase();
   const open = isOpen(order.status);
+  const r = order.ritual;
+  const busy = carBusyLines(order);
+  const final = c ? finalText(c) : "";
+  const carriersRoute = c ? routeText([carriersFollow ? undefined : c.departure, ...c.stops]) : "";
   return (
     <article
       className={cn("grid gap-3 border-b border-border px-1 py-4 md:grid-cols-[5.5rem_1fr_16rem]", !open && "opacity-70")}
@@ -90,6 +117,15 @@ export function OrderCard({
           </p>
         )}
 
+        {r && (
+          <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
+            <Building2 className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+            <span>
+              {t.ritual}: {r.place || "—"} · <span className="figure">{r.time}–{r.end}</span>
+            </span>
+          </p>
+        )}
+
         <div className="grid gap-4 sm:grid-cols-2">
           {d && (
             <section aria-label={t.delivery} className="min-w-0 space-y-1.5 border-l-2 border-border pl-3">
@@ -112,13 +148,16 @@ export function OrderCard({
                 <span className="font-normal text-text-muted">{t.crew(c.count)}</span>
               </h4>
               {!sharedCar && <CarTag number={c.car_number} />}
-              <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
-                <Route className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
-                <span>{routeText([carriersFollow ? undefined : c.departure, ...c.stops])}</span>
-              </p>
-              {c.cemetery_number && (
-                <p className="text-sm text-text-muted">
-                  {t.cemetery} <span className="figure text-text-main">{c.cemetery_number}</span>
+              {carriersRoute && (
+                <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
+                  <Route className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span>{carriersRoute}</span>
+                </p>
+              )}
+              {final && (
+                <p className="flex items-start gap-1.5 break-words text-sm text-text-main">
+                  <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span>{final}</span>
                 </p>
               )}
               {c.bearers && c.bearers.length > 0 ? (
@@ -132,6 +171,16 @@ export function OrderCard({
             </section>
           )}
         </div>
+        {busy.length > 0 && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+            <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {busy.map((line) => (
+              <span key={line} className="figure">
+                {line}
+              </span>
+            ))}
+          </p>
+        )}
         <CargoManifest manifest={order.cargo} />
         {order.notes && (
           <p className="text-sm text-text-muted">
@@ -183,6 +232,12 @@ export function OrderCard({
             <Button type="button" variant="secondary" size="sm" onClick={() => onBearers(order)}>
               <Users className="h-4 w-4" aria-hidden="true" />
               {t.assignBearers}
+            </Button>
+          )}
+          {onOverride && order.can_override && (
+            <Button type="button" variant="outline" size="sm" onClick={() => onOverride(order)}>
+              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+              {t.override}
             </Button>
           )}
           {onHistory && (

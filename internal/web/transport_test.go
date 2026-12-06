@@ -65,6 +65,12 @@ func newDesksWith(t *testing.T, mut func(*Deps)) *desks {
 			d.orgB = id
 		}
 	}
+	// The places every order test may use: a cemetery (id testCemetery), a mourning house and a morgue.
+	for _, p := range [][2]string{{"cemetery", "Байкове кладовище"}, {"mourning_house", "Зал №1"}, {"morgue", "Морг №1"}} {
+		if _, err := e.st.W.Exec("INSERT INTO transport_places (kind, name, name_key, created_at, updated_at) VALUES (?, ?, ?, 1, 1)", p[0], p[1], strings.ToLower(p[1])); err != nil {
+			t.Fatal(err)
+		}
+	}
 	e.addUser("desk_a", "Оксана Мельник", "Desk-a-pass1", &d.orgA, "organisation", "transport.orders.create")
 	e.addUser("desk_b", "", "Desk-b-pass1", &d.orgB, "organisation", "transport.orders.create")
 	e.addUser("viewer", "", "Viewer-pass1", nil, "platform", "transport.orders.view_all")
@@ -98,6 +104,19 @@ func withCar(o map[string]any, car string) map[string]any {
 	return o
 }
 
+// Places created by newDesks.
+const (
+	testCemetery = 1
+	testHall     = 2
+	testMorgue   = 3
+)
+
+// carriersPayload is a valid carriers part: six men on car at the time, buried at the test cemetery.
+func carriersPayload(car, at string) map[string]any {
+	return map[string]any{"car_number": car, "departure": "Морг", "count": 6, "time": at,
+		"final": map[string]any{"kind": "cemetery", "place_id": testCemetery}, "stops": []string{"Церква"}}
+}
+
 func order(date, name string, parts ...string) map[string]any {
 	o := map[string]any{"service_date": date, "deceased": name}
 	for _, p := range parts {
@@ -105,7 +124,7 @@ func order(date, name string, parts ...string) map[string]any {
 		case strings.HasPrefix(p, "d"): // delivery at HH:MM
 			o["delivery"] = map[string]any{"car_number": carFor(name), "departure": "вул. Квітуча, 5", "time": p[1:], "destination": "Морг"}
 		case strings.HasPrefix(p, "c"): // carriers at HH:MM
-			o["carriers"] = map[string]any{"car_number": carFor(name), "departure": "Морг", "count": 6, "time": p[1:], "cemetery_number": "3", "stops": []string{"Церква"}}
+			o["carriers"] = carriersPayload(carFor(name), p[1:])
 		}
 	}
 	return o
@@ -179,7 +198,7 @@ func TestDeskSubmitsAndSignsAnOrder(t *testing.T) {
 func TestDayListIsChronologicalAcrossDesksAndKeepsPartsTogether(t *testing.T) {
 	d := newDesks(t)
 	d.create(d.a, order(day, "Пізній", "d12:00"))
-	d.create(d.b, order(day, "Ранній винос і доставка", "d10:00", "c08:30"))
+	d.create(d.b, order(day, "Ранній винос і доставка", "d08:30", "c10:00"))
 	d.create(d.a, order(day, "Середній", "c09:15"))
 	d.create(d.a, order("2026-11-07", "Інший день", "d07:00"))
 
@@ -227,7 +246,7 @@ func TestDesksSeeOnlyTheirOwnOrders(t *testing.T) {
 func TestOrderValidation(t *testing.T) {
 	d := newDesks(t)
 	crew := func(over map[string]any) map[string]any {
-		c := map[string]any{"car_number": "АА 1234 ВВ", "departure": "Морг", "count": 6, "time": "09:00", "cemetery_number": "3", "stops": []string{"Церква"}}
+		c := carriersPayload("АА 1234 ВВ", "09:00")
 		for k, v := range over {
 			c[k] = v
 		}
@@ -239,20 +258,27 @@ func TestOrderValidation(t *testing.T) {
 	noDeparture["delivery"].(map[string]any)["departure"] = "  "
 	noCrewCar := crew(map[string]any{"car_number": " "})
 	bad := map[string]map[string]any{
-		"no parts":         {"service_date": day, "deceased": "X"},
-		"no crew car":      noCrewCar,
-		"no crew from":     crew(map[string]any{"departure": ""}),
-		"no delivery car":  noCar,
-		"no delivery from": noDeparture,
-		"bad date":         order("2026-13-45", "X", "d09:00"),
-		"bad time":         order(day, "X", "d25:99"),
-		"empty name":       order(day, "", "d09:00"),
-		"zero men":         crew(map[string]any{"count": 0}),
-		"too many men":     crew(map[string]any{"count": 99}),
-		"five men":         crew(map[string]any{"count": 5}),
-		"no stops":         crew(map[string]any{"stops": []string{}}),
-		"blank stop":       crew(map[string]any{"stops": []string{" "}}),
-		"no cemetery":      crew(map[string]any{"cemetery_number": ""}),
+		"no parts":                {"service_date": day, "deceased": "X"},
+		"no crew car":             noCrewCar,
+		"no crew from":            crew(map[string]any{"departure": ""}),
+		"no delivery car":         noCar,
+		"no delivery from":        noDeparture,
+		"bad date":                order("2026-13-45", "X", "d09:00"),
+		"bad time":                order(day, "X", "d25:99"),
+		"empty name":              order(day, "", "d09:00"),
+		"zero men":                crew(map[string]any{"count": 0}),
+		"too many men":            crew(map[string]any{"count": 99}),
+		"five men":                crew(map[string]any{"count": 5}),
+		"blank stop":              crew(map[string]any{"stops": []string{" "}}),
+		"no final point":          crew(map[string]any{"final": nil}),
+		"bad final kind":          crew(map[string]any{"final": map[string]any{"kind": "sea", "place_id": testCemetery}}),
+		"final not found":         crew(map[string]any{"final": map[string]any{"kind": "cemetery", "place_id": 999}}),
+		"hall as cemetery":        crew(map[string]any{"final": map[string]any{"kind": "cemetery", "place_id": testHall}}),
+		"cremation at a cemetery": crew(map[string]any{"final": map[string]any{"kind": "cremation", "place_id": testCemetery}}),
+	}
+	// Stops are optional now (a church only when there is one).
+	if w := d.post(d.a, "POST", "/api/v1/transport/orders", crew(map[string]any{"stops": []string{}, "car_number": "АА 4321 ВВ"})); w.Code != 200 {
+		t.Fatalf("carriers without stops: %d %s", w.Code, w.Body)
 	}
 	if w := d.post(d.a, "POST", "/api/v1/transport/orders", crew(nil)); w.Code != 200 {
 		t.Fatalf("a complete crew order must pass: %d %s", w.Code, w.Body)

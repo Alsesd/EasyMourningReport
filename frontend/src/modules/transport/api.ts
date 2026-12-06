@@ -2,7 +2,23 @@
 
 import { api } from "@/platform/api/client";
 import type { TransportDayDTO, TransportOrderDTO, TransportOrderInputDTO, TransportStatusDTO } from "@/platform/api/types";
-import type { Assignment, Board, Car, CarInput, CatalogItem, ProductRequest, ProductRequestInput, Run, RunInput } from "./types";
+import type {
+  Assignment,
+  Board,
+  Car,
+  CarInput,
+  CatalogItem,
+  OverrideInput,
+  OverrideResult,
+  Place,
+  PlaceInput,
+  PlacePatch,
+  ProductRequest,
+  ProductRequestInput,
+  Run,
+  RunInput,
+  Schedule,
+} from "./types";
 
 export interface OrderQuery {
   date?: string;
@@ -27,6 +43,8 @@ export const transportApi = {
     api.post<TransportOrderDTO>(`/api/v1/transport/orders/${id}/status`, { status, note }),
   /** Dispatcher: change car, time and stops of an open order. */
   assign: (id: number, input: Assignment) => api.patch<TransportOrderDTO>(`/api/v1/transport/orders/${id}/assignment`, input),
+  /** Manual override (`transport.orders.override`): no checks, every change logged; returns the conflicts as warnings. */
+  override: (id: number, input: OverrideInput) => api.put<OverrideResult>(`/api/v1/transport/orders/${id}/override`, input),
   /** Dispatcher: replace the goods loaded on an order (so send the merged list). */
   setCargo: (id: number, lines: { item_id: number; quantity: number }[]) =>
     api.put<TransportOrderDTO>(`/api/v1/transport/orders/${id}/cargo`, { lines }),
@@ -34,6 +52,12 @@ export const transportApi = {
   cars: (all = false) => api.get<{ items: Car[] }>("/api/v1/transport/cars", { params: all ? { all: 1 } : {} }),
   addCar: (input: CarInput) => api.post<Car>("/api/v1/transport/cars", input),
   updateCar: (id: number, patch: { label?: string; active?: boolean }) => api.patch<Car>(`/api/v1/transport/cars/${id}`, patch),
+  /** Mourning houses, morgues and cemeteries (inactive included: pickers filter). */
+  places: () => api.get<{ items: Place[] }>("/api/v1/transport/places"),
+  addPlace: (input: PlaceInput) => api.post<Place>("/api/v1/transport/places", input),
+  updatePlace: (id: number, patch: PlacePatch) => api.patch<Place>(`/api/v1/transport/places/${id}`, patch),
+  /** The time sheet: bookings of cars and places over `days` days from `from` (default: this week from Monday). */
+  schedule: (params: { from?: string; days?: number }) => api.get<Schedule>("/api/v1/transport/schedule", { params: { ...params } }),
   /** Orderable products. The server sends an ETag; the browser revalidates, so callers keep it for a long time. */
   catalog: () => api.get<{ items: CatalogItem[] }>("/api/v1/transport/catalog"),
 

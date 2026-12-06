@@ -286,3 +286,15 @@ Card action «Коригувати» → dialog with the full order form fields 
 
 ## Deviations
 (implementers: list here anything you did differently and why)
+- [frontend] Carriers input has its own type `TransportCarriersInputDTO` in `schema.d.ts` (`final: {kind, place_id}`, no
+  `cemetery_number`); the output `TransportCarriersDTO` keeps `cemetery_number` and adds `final` / `time_from_ritual`.
+- [frontend] The «Замовлення» tab (and the print «Схема виносу» route) is also offered to holders of `override` alone,
+  otherwise they could not reach «Коригувати». «Продукція»/«Рейси» unchanged.
+- [frontend] Override with a ritual and an empty carrying time sends `carriers.time: ""` (the server computes it with
+  `ritual_minutes`); the desk form sends the computed `T_r + 60`. The override still requires the final point.
+- [frontend] `ui/Notice` got a `warn` kind (amber) for «Збережено, але є накладки: …».
+- [frontend] «Нове замовлення на цей день» opens `?tab=orders&date=YYYY-MM-DD&new=1`; the orders panel reads and then
+  drops `date`/`new`. Free windows count only bookings with `holds=true`; the time sheet queries
+  `["transport","timesheet",from,days]` (the print page already uses `["transport","schedule",day]` for orders).
+- [frontend] The dispatcher's assignment form shows the ritual's place and time for an order with a ritual and then
+  leaves out `carriers.time`; carriers' stops are optional there too.

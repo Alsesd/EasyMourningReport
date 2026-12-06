@@ -34,15 +34,44 @@ type deliveryDTO struct {
 }
 
 type carriersDTO struct {
-	CarNumber      string   `json:"car_number"`
-	CarID          *int64   `json:"car_id"`
-	Departure      string   `json:"departure"`
-	Count          int      `json:"count"`
-	Time           string   `json:"time"`
-	CemeteryNumber string   `json:"cemetery_number"`
-	Stops          []string `json:"stops"`
-	Bearers        []string `json:"bearers"`
+	CarNumber      string    `json:"car_number"`
+	CarID          *int64    `json:"car_id"`
+	Departure      string    `json:"departure"`
+	Count          int       `json:"count"`
+	Time           string    `json:"time"`
+	CemeteryNumber string    `json:"cemetery_number"`
+	Stops          []string  `json:"stops"`
+	Bearers        []string  `json:"bearers"`
+	Final          *finalDTO `json:"final"` // null on old rows (they show cemetery_number)
+	// TimeFromRitual: the carrying time is the ritual's end (computed, not typed).
+	TimeFromRitual bool `json:"time_from_ritual"`
 }
+
+type finalDTO struct {
+	Kind    string `json:"kind"`
+	PlaceID *int64 `json:"place_id"`
+	Place   string `json:"place"`
+}
+
+type ritualDTO struct {
+	PlaceID   *int64 `json:"place_id"`
+	Place     string `json:"place"`
+	PlaceKind string `json:"place_kind"`
+	Time      string `json:"time"`
+	End       string `json:"end"`
+	Minutes   int    `json:"minutes"`
+}
+
+// carBookingDTO is one block of a car the order holds (times "YYYY-MM-DDTHH:MM", wall clock).
+type carBookingDTO struct {
+	CarNumber string `json:"car_number"`
+	CarID     *int64 `json:"car_id"`
+	Start     string `json:"start"`
+	End       string `json:"end"`
+	Part      string `json:"part"`
+}
+
+const slotLayout = "2006-01-02T15:04"
 
 type orderEventDTO struct {
 	TS       string `json:"ts"`
@@ -64,7 +93,11 @@ type transportOrderDTO struct {
 	Status       string          `json:"status"`
 	ReplyNote    string          `json:"reply_note"`
 	Delivery     *deliveryDTO    `json:"delivery"`
+	Ritual       *ritualDTO      `json:"ritual"`
 	Carriers     *carriersDTO    `json:"carriers"`
+	TripMinutes  int             `json:"trip_minutes"`
+	CarBookings  []carBookingDTO `json:"car_bookings"`
+	CanOverride  bool            `json:"can_override"`
 	SortTime     string          `json:"sort_time"`
 	SubmittedBy  string          `json:"submitted_by"`
 	CreatedAt    string          `json:"created_at"`
@@ -82,9 +115,10 @@ type api struct{ core.Services }
 // routes lists the module's endpoints; the shell registers each behind its permission check.
 func routes(s core.Services) []core.Route {
 	a := &api{s}
-	anyCode := []string{Create, ViewAll, Manage}
+	anyCode := []string{Create, ViewAll, Manage, Override}
 	create := []string{Create}
 	manage := []string{Manage}
+	staff := []string{ViewAll, Manage, Override}
 	return []core.Route{
 		{Method: "GET", Path: "/transport/status", Codes: anyCode, Handler: func(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
 			core.WriteJSON(w, http.StatusOK, transportStatusDTO{true, "Замовлення транспорту: створюйте записи на день і стежте за відповіддю диспетчера."})
@@ -99,10 +133,15 @@ func routes(s core.Services) []core.Route {
 		{Method: "PUT", Path: "/transport/orders/{oid}/bearers", Codes: manage, Handler: a.setTransportBearers},
 		{Method: "POST", Path: "/transport/orders/{oid}/status", Codes: manage, Handler: a.setTransportOrderStatus},
 		{Method: "PATCH", Path: "/transport/orders/{oid}/assignment", Codes: manage, Handler: a.assignTransportOrder},
+		{Method: "PUT", Path: "/transport/orders/{oid}/override", Codes: []string{Override}, Handler: a.overrideTransportOrder},
 		{Method: "PUT", Path: "/transport/orders/{oid}/cargo", Codes: manage, Handler: a.putOrderCargo},
 		{Method: "GET", Path: "/transport/cars", Codes: anyCode, Handler: a.listCars},
 		{Method: "POST", Path: "/transport/cars", Codes: manage, Handler: a.createCar},
 		{Method: "PATCH", Path: "/transport/cars/{cid}", Codes: manage, Handler: a.updateCar},
+		{Method: "GET", Path: "/transport/places", Codes: anyCode, Handler: a.listPlaces},
+		{Method: "POST", Path: "/transport/places", Codes: manage, Handler: a.createPlace},
+		{Method: "PATCH", Path: "/transport/places/{pid}", Codes: manage, Handler: a.updatePlace},
+		{Method: "GET", Path: "/transport/schedule", Codes: anyCode, Handler: a.schedule},
 		{Method: "GET", Path: "/transport/catalog", Codes: anyCode, Handler: a.getCatalog},
 		{Method: "GET", Path: "/transport/product-requests", Codes: anyCode, Handler: a.listRequests},
 		{Method: "POST", Path: "/transport/product-requests", Codes: create, Member: true, Handler: a.createRequest},
@@ -113,15 +152,18 @@ func routes(s core.Services) []core.Route {
 		{Method: "POST", Path: "/transport/runs", Codes: manage, Handler: a.createRun},
 		{Method: "PATCH", Path: "/transport/runs/{rid}", Codes: manage, Handler: a.updateRun},
 		{Method: "POST", Path: "/transport/runs/{rid}/status", Codes: manage, Handler: a.setRunStatus},
-		{Method: "GET", Path: "/transport/board", Codes: []string{ViewAll, Manage}, Handler: a.board},
+		{Method: "GET", Path: "/transport/board", Codes: staff, Handler: a.board},
 	}
 }
 
-// seesAll: whoever holds view_all or manage sees every division's orders (a dispatcher may belong to a division
-// or to none); everyone else only their own division's.
+// seesAll: whoever holds view_all, manage or override sees every division's orders (a dispatcher may belong to a
+// division or to none); everyone else only their own division's.
 func seesAll(p *core.Caller) bool {
-	return p.Can(ViewAll, Manage)
+	return p.Can(ViewAll, Manage, Override)
 }
+
+// seesHistory: the order history is for staff.
+func seesHistory(p *core.Caller) bool { return seesAll(p) }
 
 func (a *api) orderDTO(o Order, p *core.Caller, events []Event) transportOrderDTO {
 	d := transportOrderDTO{
@@ -133,11 +175,24 @@ func (a *api) orderDTO(o Order, p *core.Caller, events []Event) transportOrderDT
 		NextStatuses: []string{}, Events: []orderEventDTO{},
 		Cargo: []manifestEntryDTO{{OrganisationID: o.OrganisationID, OrganisationName: o.OrganisationName, Place: o.OrganisationName, Lines: cargoDTOs(o.Cargo)}},
 	}
+	d.TripMinutes, d.CanOverride, d.CarBookings = o.TripMinutes, p.Can(Override), []carBookingDTO{}
 	if o.Delivery != nil {
 		d.Delivery = &deliveryDTO{o.Delivery.CarNumber, idPtr(o.Delivery.CarID), o.Delivery.Departure, o.Delivery.Time, o.Delivery.Destination, o.Delivery.Stops}
 	}
-	if o.Carriers != nil {
-		d.Carriers = &carriersDTO{o.Carriers.CarNumber, idPtr(o.Carriers.CarID), o.Carriers.Departure, o.Carriers.Count, o.Carriers.Time, o.Carriers.CemeteryNumber, o.Carriers.Stops, o.Carriers.Bearers}
+	if rt := o.Ritual; rt != nil {
+		d.Ritual = &ritualDTO{PlaceID: idPtr(rt.PlaceID), Place: rt.Place, PlaceKind: rt.PlaceKind, Time: rt.Time, End: rt.End(), Minutes: rt.Minutes}
+	}
+	if c := o.Carriers; c != nil {
+		d.Carriers = &carriersDTO{CarNumber: c.CarNumber, CarID: idPtr(c.CarID), Departure: c.Departure, Count: c.Count, Time: c.Time,
+			CemeteryNumber: c.CemeteryNumber, Stops: c.Stops, Bearers: c.Bearers, TimeFromRitual: o.Ritual != nil && c.Time == o.Ritual.End()}
+		if c.Final != nil {
+			d.Carriers.Final = &finalDTO{c.Final.Kind, idPtr(c.Final.PlaceID), c.Final.Place}
+		}
+	}
+	for _, b := range orderBookings(o) {
+		if b.IsCar() {
+			d.CarBookings = append(d.CarBookings, carBookingDTO{b.CarText, idPtr(b.CarID), b.Start.Format(slotLayout), b.End.Format(slotLayout), b.Part})
+		}
 	}
 	if p.Can(Manage) {
 		d.NextStatuses = append(d.NextStatuses, ManagerNext[o.Status]...)
@@ -333,7 +388,7 @@ func (a *api) readTransportOrder(w http.ResponseWriter, r *http.Request, p *core
 		return err
 	}
 	var events []Event
-	if p.Can(ViewAll, Manage) { // history is for staff
+	if seesHistory(p) {
 		if events, err = OrderEvents(r.Context(), a.Read, id); err != nil {
 			return err
 		}
@@ -376,12 +431,19 @@ func timeField(b *core.Body, name string) string {
 	return t
 }
 
-// parseOrder validates a submitted order. At least one of delivery and carriers is required.
-func parseOrder(r *http.Request) (Input, error) {
-	body, err := core.ReadBody(r)
-	if err != nil {
-		return Input{}, err
+// optTime reads an optional HH:MM time ("" when absent or empty).
+func optTime(b *core.Body, name string) string {
+	t := strings.TrimSpace(b.OptString(name, "", 5))
+	if t != "" && !ValidTime(t) {
+		b.Fail(name, "Час має мати вигляд ГГ:ХХ", "value_error")
 	}
+	return t
+}
+
+// readOrder reads the content of an order body (errors collect in the body). override is the manual override path:
+// the carriers' time may be given with a ritual (it is used as is), departures are kept when given, the final point
+// may be left out (an old order keeps its cemetery number) and the midnight rule is not applied.
+func readOrder(body *core.Body, override bool) Input {
 	in := Input{
 		ServiceDate: strings.TrimSpace(body.String("service_date", 10, 10)),
 		Deceased:    reqString(body, "deceased", 200),
@@ -391,15 +453,25 @@ func parseOrder(r *http.Request) (Input, error) {
 	if in.ServiceDate != "" && !ValidDate(in.ServiceDate) {
 		body.Fail("service_date", "Дата має мати вигляд 2026-10-31", "value_error")
 	}
+	if rb := body.Object("ritual"); rb != nil {
+		in.Ritual = &Ritual{PlaceID: rb.Int("place_id", 1, false), Time: timeField(rb, "time"), Minutes: RitualMinutes}
+		if _, ok := addMinutes(in.Ritual.Time, RitualMinutes); !override && ValidTime(in.Ritual.Time) && !ok {
+			rb.Fail("time", "Прощання має закінчитися до півночі", "value_error")
+		}
+	}
 	if d := body.Object("delivery"); d != nil {
 		car, id := carFields(d)
 		in.Delivery = &Delivery{
-			CarNumber:   car,
-			CarID:       id,
-			Departure:   reqString(d, "departure", 300),
-			Time:        timeField(d, "time"),
-			Destination: reqString(d, "destination", 300),
-			Stops:       stopNames(d),
+			CarNumber: car,
+			CarID:     id,
+			Departure: reqString(d, "departure", 300),
+			Time:      timeField(d, "time"),
+			Stops:     stopNames(d),
+		}
+		if in.Ritual != nil { // the ritual's place when omitted
+			in.Delivery.Destination = strings.TrimSpace(d.OptString("destination", "", 300))
+		} else {
+			in.Delivery.Destination = reqString(d, "destination", 300)
 		}
 	}
 	if c := body.Object("carriers"); c != nil {
@@ -408,34 +480,97 @@ func parseOrder(r *http.Request) (Input, error) {
 			c.Fail("count", "Бригада виносу — 4 або 6 осіб", "value_error")
 		}
 		car, id := carFields(c)
-		in.Carriers = &Carriers{
-			CarNumber:      car,
-			CarID:          id,
-			Count:          int(n),
-			Time:           timeField(c, "time"),
-			CemeteryNumber: reqString(c, "cemetery_number", 50),
-			Stops:          stopNames(c),
+		in.Carriers = &Carriers{CarNumber: car, CarID: id, Count: int(n), Stops: stopNames(c)}
+		switch {
+		case in.Ritual != nil && !override: // the carrying starts when the ritual ends: an input time is ignored
+		case in.Ritual != nil:
+			in.Carriers.Time = optTime(c, "time")
+		default:
+			in.Carriers.Time = timeField(c, "time")
+		}
+		if fb := c.Object("final"); fb != nil {
+			in.Carriers.Final = &Final{Kind: fb.Literal("kind", FinalCemetery, FinalCremation), PlaceID: fb.Int("place_id", 1, false)}
+		} else if !override {
+			c.Fail("final", "Оберіть кінцевий пункт: кладовище або морг (кремація)", "missing")
 		}
 		in.SameCar = c.OptBool("same_car", false)
-		// The carriers leave from where the delivery ends unless the desk names another place.
-		if dep := strings.TrimSpace(c.OptString("departure", "", 300)); dep != "" {
+		// With a ritual the carriers leave from its place; otherwise from where the delivery ends unless the desk
+		// names another place.
+		dep := strings.TrimSpace(c.OptString("departure", "", 300))
+		switch {
+		case in.Ritual != nil && !override:
+		case dep != "":
 			in.Carriers.Departure = dep
-		} else if in.Delivery != nil && in.Delivery.Destination != "" {
+		case in.Ritual != nil:
+		case in.Delivery != nil && in.Delivery.Destination != "":
 			in.Carriers.Departure = in.Delivery.Destination
-		} else {
+		default:
 			c.Fail("departure", "Поле обов’язкове", "value_error")
 		}
-		if len(in.Carriers.Stops) == 0 { // the route must be in the order: a stop that was not ordered is a fault
-			c.Fail("stops", "Вкажіть хоча б одну зупинку (наприклад, дім жалоби чи церкву)", "value_error")
-		}
 	}
+	return in
+}
+
+var errNoParts = core.FormError{Message: "Додайте доставку, винос або обидва пункти."}
+
+// parseOrder validates a submitted order. At least one of delivery and carriers is required (a ritual alone is not
+// an order for transport).
+func parseOrder(r *http.Request) (Input, error) {
+	body, err := core.ReadBody(r)
+	if err != nil {
+		return Input{}, err
+	}
+	in := readOrder(body, false)
 	if err := body.Err(); err != nil {
 		return in, err
 	}
 	if in.Delivery == nil && in.Carriers == nil {
-		return in, core.FormError{Message: "Додайте доставку, винос або обидва пункти."}
+		return in, errNoParts
 	}
 	return in, nil
+}
+
+func seqError(errs []core.FieldError, part, field, msg string) []core.FieldError {
+	return append(errs, core.FieldError{Loc: []any{"body", part, field}, Msg: msg, Type: "value_error"})
+}
+
+// sameCar reports whether both parts of the content are on one car.
+func (in Input) sameCar() bool {
+	return in.Delivery != nil && in.Carriers != nil && NormCar(in.Delivery.CarNumber) != "" && NormCar(in.Delivery.CarNumber) == NormCar(in.Carriers.CarNumber)
+}
+
+// checkSequence applies the order of times on the normal path (after the cars and places are resolved): a ritual
+// does not start before the car picks the deceased up, and the same car does not carry before it delivers.
+func checkSequence(in Input) error {
+	var errs []core.FieldError
+	d := in.Delivery
+	if r := in.Ritual; r != nil {
+		if d != nil && ValidTime(d.Time) && r.Time < d.Time {
+			errs = seqError(errs, "ritual", "time", "Прощання не може початися раніше, ніж авто забере померлого ("+d.Time+")")
+		}
+	} else if in.sameCar() && ValidTime(d.Time) && in.Carriers.Time < d.Time {
+		errs = seqError(errs, "carriers", "time", "Винос тим самим авто не може бути раніше доставки ("+d.Time+")")
+	}
+	if len(errs) > 0 {
+		return core.ValidationError{Errs: errs}
+	}
+	return nil
+}
+
+// prepareOrder settles cars and places of a desk's input and checks the order of times (inside the write tx).
+func prepareOrder(ctx context.Context, tx *sql.Tx, in *Input, old *Order) error {
+	keepCars, keepPlaces := map[int64]bool{}, map[int64]bool{}
+	if old != nil {
+		keepCars, keepPlaces = old.carIDs(), old.placeIDs()
+	}
+	if err := resolvePlaces(ctx, tx, in, keepPlaces, false); err != nil {
+		return err
+	}
+	if err := resolveCars(ctx, tx, in, keepCars); err != nil {
+		return err
+	}
+	in.TripMinutes = TripMinutes
+	return checkSequence(*in)
 }
 
 func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -447,10 +582,10 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	var id int64
 	err = a.Write(r.Context(), func(tx *sql.Tx) error {
 		var err error
-		if err = resolveCars(r.Context(), tx, &in, nil); err != nil {
+		if err = prepareOrder(r.Context(), tx, &in, nil); err != nil {
 			return err
 		}
-		if err = a.claimCars(r.Context(), tx, in, 0, p, name, ip); err != nil {
+		if err = a.claimOrder(r.Context(), tx, in, 0, p, name, ip); err != nil {
 			return err
 		}
 		if id, err = CreateOrder(r.Context(), tx, p.Org.ID, p.ID, name, in, a.Now()); err != nil {
@@ -500,10 +635,10 @@ func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		if o.Status != Submitted && o.Status != Bumped {
 			return errOrderLocked
 		}
-		if err := resolveCars(r.Context(), tx, &in, o.carIDs()); err != nil {
+		if err := prepareOrder(r.Context(), tx, &in, &o); err != nil {
 			return err
 		}
-		if err := a.claimCars(r.Context(), tx, in, id, p, name, ip); err != nil {
+		if err := a.claimOrder(r.Context(), tx, in, id, p, name, ip); err != nil {
 			return err
 		}
 		if err := UpdateOrder(r.Context(), tx, id, p.ID, name, in, a.Now()); err != nil {
@@ -687,35 +822,34 @@ func militaryMark(m bool) string {
 	return ""
 }
 
-// claimCars books the cars of an order (excludeID is the order itself on an edit; 0 for a new one) inside the
-// writer's transaction. An ordinary order that meets an active order on the same car within CarLock is
-// refused with 409. A military order refuses only when the car is already taken for the army or is out on a trip
-// (in_progress); otherwise it takes the car: each order it meets is bumped, which keeps the order, drops its car
-// and tells the desk (history and audit).
-func (a *api) claimCars(ctx context.Context, tx *sql.Tx, in Input, excludeID int64, p *core.Caller, name, ip string) error {
+// claimOrder books the cars and the ritual place of an order (excludeID is the order itself on an edit; 0 for a
+// new one) inside the writer's transaction. A place that is already taken refuses everybody (a military order too),
+// before anything is bumped. An ordinary order that meets an active order or goods run on the same car is refused
+// with 409. A military order refuses only when the car is already taken for the army, by a goods run or is out on a
+// trip (in_progress); otherwise it takes the car: each order it meets is bumped, which keeps the order (and its
+// hall), drops its car and tells the desk (history and audit).
+func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID int64, p *core.Caller, name, ip string) error {
 	conflicts, err := FindConflicts(ctx, tx, in, excludeID)
 	if err != nil || len(conflicts) == 0 {
 		return err
 	}
-	span := func(c Conflict) string {
-		return c.Start.Format("15:04") + "–" + c.Start.Add(CarLock).Format("15:04")
+	for _, c := range conflicts {
+		if c.Place {
+			return core.HTTPError{Status: 409, Detail: placeBusyText(c)}
+		}
 	}
 	if !in.Military {
-		c := conflicts[0]
-		if c.RunID != 0 {
-			return core.HTTPError{Status: 409, Detail: busyText(c)}
-		}
-		return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже зайняте: " + span(c) + " (авто тримається " + strconv.Itoa(int(CarLock.Hours())) + " год після замовлення). Оберіть інший час або авто."}
+		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0])}
 	}
 	for _, c := range conflicts {
 		if c.RunID != 0 { // a goods run has no "bumped" state: the army cannot take its car
 			return core.HTTPError{Status: 409, Detail: busyText(c)}
 		}
 		if c.Military {
-			return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже зайняте іншим військовим замовленням: " + span(c) + "."}
+			return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже зайняте іншим військовим замовленням: " + c.Span() + "."}
 		}
 		if c.Status == InProgress {
-			return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже виконує замовлення (" + span(c) + "), зняти його не можна. Зв’яжіться з диспетчером."}
+			return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже виконує замовлення (" + c.Span() + "), зняти його не можна. Зв’яжіться з диспетчером."}
 		}
 	}
 	for _, c := range conflicts {
@@ -741,7 +875,7 @@ func (a *api) claimCars(ctx context.Context, tx *sql.Tx, in Input, excludeID int
 
 // orderLine is the one-line summary of an order for a notification: desk, deceased, day and the earliest time.
 func orderLine(org string, in Input) string {
-	o := Order{Delivery: in.Delivery, Carriers: in.Carriers}
+	o := in.order()
 	return core.JoinNames(org, in.Deceased, in.ServiceDate+" "+o.SortTime())
 }
 

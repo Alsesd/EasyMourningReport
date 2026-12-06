@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -161,17 +160,7 @@ func readLinesOpt(b *core.Body) []Line {
 	return out
 }
 
-// busyText explains a CarLock refusal.
-func busyText(c Conflict) string {
-	span := c.Start.Format("15:04") + "–" + c.Start.Add(CarLock).Format("15:04")
-	what := "іншим замовленням"
-	if c.RunID != 0 {
-		what = "рейсом з доставки продукції"
-	}
-	return "Авто " + c.Car + " уже зайняте " + what + ": " + span + " (авто тримається " + strconv.Itoa(int(CarLock.Hours())) + " год). Оберіть інший час або авто."
-}
-
-// prepareRun resolves the car and the desks of a run input inside the write transaction and checks CarLock.
+// prepareRun resolves the car and the desks of a run input inside the write transaction and checks that the car is free.
 func (a *api) prepareRun(r *http.Request, tx *sql.Tx, in *RunInput, carID, excludeRun int64, keepCar int64) error {
 	car, err := GetCar(r.Context(), tx, carID)
 	if errors.Is(err, ErrCarNotFound) {

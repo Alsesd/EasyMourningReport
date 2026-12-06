@@ -133,6 +133,7 @@
             "reports.review",
             "reports.settings.manage",
             "transport.orders.manage",
+            "transport.orders.override",
             "transport.orders.view_all"
           ],
           "modules": [
@@ -171,6 +172,7 @@
             "reports.review",
             "reports.settings.manage",
             "transport.orders.manage",
+            "transport.orders.override",
             "transport.orders.view_all"
           ],
           "modules": [
@@ -296,6 +298,14 @@
             "module_title": "Транспорт"
           },
           {
+            "code": "transport.orders.override",
+            "label": "Ручне коригування замовлень транспорту",
+            "description": "Змінювати будь-яке замовлення транспорту в будь-якому статусі — день, час, авто, місця, тривалість, носіїв, статус — без перевірок зайнятості, порядку часу й статусу. Кожна зміна записується в історію замовлення та журнал дій.",
+            "scope": "platform",
+            "module": "transport",
+            "module_title": "Транспорт"
+          },
+          {
             "code": "management.dashboard.view",
             "description": "Дивитися бізнес-показники: виручку, звіти підрозділів, замовлення транспорту. Лише перегляд: змінювати дані це право не дозволяє.",
             "label": "Показники для керівництва",
@@ -332,6 +342,7 @@
               "reports.review",
               "reports.settings.manage",
               "transport.orders.manage",
+              "transport.orders.override",
               "transport.orders.view_all"
             ],
             "scope": "platform",
@@ -1770,8 +1781,11 @@
           "призначено носіїв замовлення транспорту",
           "змінено призначення замовлення транспорту",
           "змінено вантаж замовлення транспорту",
+          "змінено замовлення транспорту вручну",
           "додано авто до автопарку",
           "змінено авто автопарку",
+          "додано місце",
+          "змінено місце",
           "створено заявку на продукцію",
           "змінено заявку на продукцію",
           "скасовано заявку на продукцію",

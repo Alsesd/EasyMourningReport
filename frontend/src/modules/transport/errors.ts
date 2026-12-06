@@ -14,7 +14,7 @@ export function errorCode(err: unknown): string | undefined {
   return undefined;
 }
 
-/** `car_required` has its own sentence; a busy-car 409 carries the server's Ukrainian detail, with a fallback if it is empty. */
+/** `car_required` has its own sentence; a busy car or hall (409) carries the server's Ukrainian detail (it names the busy block), with a fallback if it is empty. */
 export function transportError(err: unknown): string {
   if (errorCode(err) === "car_required") return t.carRequired;
   if (err instanceof ApiError && err.status === 409 && /^HTTP 409/.test(err.message)) return t.carBusyFallback;

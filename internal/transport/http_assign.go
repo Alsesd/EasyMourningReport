@@ -39,7 +39,31 @@ func readAssignPart(b *core.Body) *assignPart {
 	return ap
 }
 
-// assignTransportOrder: the dispatcher sets the car, time and stops of an open order (CarLock applies).
+type assignRitual struct {
+	placeID *int64
+	time    string
+	hasTime bool
+}
+
+func readAssignRitual(b *core.Body) *assignRitual {
+	if b == nil {
+		return nil
+	}
+	ar := &assignRitual{placeID: b.OptInt("place_id")}
+	if ar.placeID != nil && *ar.placeID < 1 {
+		b.Fail("place_id", "Некоректне місце", "value_error")
+	}
+	if b.Has("time") {
+		ar.hasTime = true
+		if ar.time = timeField(b, "time"); ar.time == "" {
+			b.Fail("time", "Вкажіть час", "value_error")
+		}
+	}
+	return ar
+}
+
+// assignTransportOrder: the dispatcher sets the car, time and stops of an open order and the ritual's place and
+// time. The same rules as for the desk apply: the order of times and the occupancy of cars and places.
 func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
 	pm := core.Query(r)
 	id := pm.PathInt("oid")
@@ -51,11 +75,12 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		return err
 	}
 	dp, cp := readAssignPart(body.Object("delivery")), readAssignPart(body.Object("carriers"))
+	rp := readAssignRitual(body.Object("ritual"))
 	if err := body.Err(); err != nil {
 		return err
 	}
-	if dp == nil && cp == nil {
-		return core.FormError{Message: "Вкажіть, що змінити: delivery чи carriers."}
+	if dp == nil && cp == nil && rp == nil {
+		return core.FormError{Message: "Вкажіть, що змінити: delivery, ritual чи carriers."}
 	}
 	ip, name := a.ClientIP(r), p.DisplayName()
 	err = a.Write(r.Context(), func(tx *sql.Tx) error {
@@ -66,8 +91,11 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		if !Open(o.Status) {
 			return core.HTTPError{Status: 409, Detail: "Замовлення вже закрите, призначення змінити не можна."}
 		}
-		if (dp != nil && o.Delivery == nil) || (cp != nil && o.Carriers == nil) {
+		if (dp != nil && o.Delivery == nil) || (cp != nil && o.Carriers == nil) || (rp != nil && o.Ritual == nil) {
 			return core.HTTPError{Status: 409, Detail: "У замовленні немає такої частини."}
+		}
+		if cp != nil && cp.hasTime && o.Ritual != nil {
+			return core.ValidationError{Errs: seqError(nil, "carriers", "time", "Час виносу визначає прощання: змініть час прощання")}
 		}
 		keep := o.carIDs()
 		var notes []string
@@ -90,6 +118,28 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 			}
 			o.Delivery = &d
 		}
+		if rp != nil {
+			rt := *o.Ritual
+			if rp.placeID != nil {
+				pl, err := lookupPlace(r.Context(), tx, *rp.placeID, []any{"ritual", "place_id"}, o.placeIDs(), false)
+				if err != nil {
+					return err
+				}
+				if !pl.RitualKind() {
+					return placeFieldError([]any{"ritual", "place_id"}, "Прощання проводять у залі прощання або в морзі")
+				}
+				rt.PlaceID, rt.Place, rt.PlaceKind = pl.ID, pl.Name, pl.Kind
+				notes = append(notes, "прощання: "+pl.Name)
+			}
+			if rp.hasTime {
+				rt.Time = rp.time
+				notes = append(notes, "прощання: час "+rp.time)
+			}
+			if _, ok := addMinutes(rt.Time, rt.Minutes); !ok {
+				return core.ValidationError{Errs: seqError(nil, "ritual", "time", "Прощання має закінчитися до півночі")}
+			}
+			o.Ritual = &rt
+		}
 		if cp != nil {
 			c := *o.Carriers
 			if cp.carID != nil {
@@ -109,15 +159,24 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 				notes = append(notes, "винос: час "+cp.time)
 			}
 			if cp.hasStops {
-				if len(cp.stops) == 0 {
-					return core.FormError{Message: "Для виносу потрібна хоча б одна зупинка."}
-				}
 				c.Stops = cp.stops
 			}
 			o.Carriers = &c
 		}
-		in := Input{ServiceDate: o.ServiceDate, Military: o.Military, Delivery: o.Delivery, Carriers: o.Carriers}
-		if err := a.claimCars(r.Context(), tx, in, id, p, name, ip); err != nil {
+		// The carrying follows the ritual: it starts at its end, from its place.
+		if o.Ritual != nil && o.Carriers != nil {
+			c := *o.Carriers
+			if t, ok := addMinutes(o.Ritual.Time, o.Ritual.Minutes); ok {
+				c.Time = t
+			}
+			c.Departure = o.Ritual.Place
+			o.Carriers = &c
+		}
+		in := Input{ServiceDate: o.ServiceDate, Military: o.Military, Delivery: o.Delivery, Ritual: o.Ritual, Carriers: o.Carriers, TripMinutes: o.TripMinutes}
+		if err := checkSequence(in); err != nil {
+			return err
+		}
+		if err := a.claimOrder(r.Context(), tx, in, id, p, name, ip); err != nil {
 			return err
 		}
 		if err := SetAssignment(r.Context(), tx, o, p.ID, name, strings.Join(notes, "; "), a.Now()); err != nil {
@@ -138,7 +197,7 @@ func (a *api) writeOrder(w http.ResponseWriter, r *http.Request, p *core.Caller,
 		return err
 	}
 	var events []Event
-	if p.Can(ViewAll, Manage) {
+	if seesHistory(p) {
 		if events, err = OrderEvents(r.Context(), a.Read, id); err != nil {
 			return err
 		}

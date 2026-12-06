@@ -157,6 +157,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/transport/orders/{oid}/override": {
+        parameters: { query?: never; header?: never; path: { oid: number }; cookie?: never };
+        get?: never;
+        /** Manual override (`transport.orders.override`): body TransportOverrideInputDTO; no busy, order-of-time or status checks; logged */
+        put: { responses: { 200: { content: { "application/json": components["schemas"]["TransportOverrideResultDTO"] } } } };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transport/places": {
+        parameters: { query?: never; header?: never; path?: never; cookie?: never };
+        /** Mourning houses, morgues and cemeteries, inactive included (pickers filter) */
+        get: { responses: { 200: { content: { "application/json": { items: components["schemas"]["TransportPlaceDTO"][] } } } } };
+        put?: never;
+        /** Dispatcher: body TransportPlaceInputDTO; 409 for a duplicate name within the kind */
+        post: { responses: { 200: { content: { "application/json": components["schemas"]["TransportPlaceDTO"] } } } };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/transport/places/{pid}": {
+        parameters: { query?: never; header?: never; path: { pid: number }; cookie?: never };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Dispatcher: body TransportPlacePatchDTO (the kind cannot change) */
+        patch: { responses: { 200: { content: { "application/json": components["schemas"]["TransportPlaceDTO"] } } } };
+        trace?: never;
+    };
+    "/api/v1/transport/schedule": {
+        parameters: { query?: { from?: string; days?: number }; header?: never; path?: never; cookie?: never };
+        /** The weekly time sheet: who holds which car or hall when (days 1-14, default 7 from Monday) */
+        get: { responses: { 200: { content: { "application/json": components["schemas"]["TransportScheduleDTO"] } } } };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/push/key": {
         parameters: { query?: never; header?: never; path?: never; cookie?: never };
         /** The server's VAPID public key (base64url); empty when Web Push is not configured */
@@ -1706,19 +1755,127 @@ export interface components {
             departure: string;
             /** Crew size: 4 or 6 men */
             count: 4 | 6;
-            /** HH:MM, 24-hour */
+            /** HH:MM, 24-hour: the effective carrying time (the car's time); with a ritual it is the ritual's end */
             time: string;
+            /** Old rows only (free text); new orders have `final` and an empty cemetery_number */
             cemetery_number: string;
-            /** Transit stops (for the ceremony), at least one */
+            /** Transit stops (church etc.), optional */
             stops: string[];
-            /** The men the dispatcher assigned (at most `count`); empty until assigned. Ignored on input. */
+            /** The men the dispatcher assigned (at most `count`); empty until assigned. */
             bearers?: string[];
+            /** The last point of the route: a cemetery, or a morgue for cremation; null on old rows (show cemetery_number) */
+            final: components["schemas"]["TransportFinalDTO"] | null;
+            /** The time was computed from the ritual (ritual start + its length) */
+            time_from_ritual: boolean;
         };
+        /** TransportCarriersInputDTO: the bearers' part on input */
+        TransportCarriersInputDTO: {
+            car_number: string;
+            car_id?: number | null;
+            /** Ignored with a ritual (the ritual place); with the same car, the delivery's destination */
+            departure: string;
+            count: 4 | 6;
+            /** HH:MM; required only without a ritual (with one it is computed) */
+            time: string;
+            /** Optional transit stops */
+            stops: string[];
+            /** Required: cemetery -> a cemetery place; cremation -> a morgue place */
+            final: { kind: "cemetery" | "cremation"; place_id: number };
+        };
+        /** TransportFinalDTO: the last point of the carrying route */
+        TransportFinalDTO: { kind: "cemetery" | "cremation"; place_id: number | null; place: string };
+        /** TransportRitualDTO: the farewell ritual (in a mourning house or a morgue) */
+        TransportRitualDTO: {
+            place_id: number | null;
+            /** Name snapshot */
+            place: string;
+            place_kind: "mourning_house" | "morgue" | "";
+            /** HH:MM start */
+            time: string;
+            /** HH:MM end (may be 24:00) */
+            end: string;
+            minutes: number;
+        };
+        /** TransportCarBookingDTO: one car block an order holds, times "YYYY-MM-DDTHH:MM" */
+        TransportCarBookingDTO: {
+            car_number: string;
+            car_id: number | null;
+            start: string;
+            end: string;
+            part: "route" | "delivery" | "carry";
+        };
+        /** TransportPlaceDTO: a mourning house, morgue or cemetery kept by the dispatcher */
+        TransportPlaceDTO: {
+            id: number;
+            kind: "mourning_house" | "morgue" | "cemetery";
+            name: string;
+            address: string;
+            note: string;
+            active: boolean;
+        };
+        /** TransportPlaceInputDTO: name 2-200, address and note up to 300 */
+        TransportPlaceInputDTO: { kind: "mourning_house" | "morgue" | "cemetery"; name: string; address?: string; note?: string };
+        /** TransportPlacePatchDTO */
+        TransportPlacePatchDTO: { name?: string; address?: string; note?: string; active?: boolean };
+        /** TransportScheduleResourceDTO: a car or a place of the time sheet */
+        TransportScheduleResourceDTO: {
+            /** "car:12", "plate:АА1234ВВ" (free text not in the fleet), "place:3" */
+            key: string;
+            kind: "car" | "mourning_house" | "morgue";
+            id: number | null;
+            label: string;
+            note: string;
+            active: boolean;
+        };
+        /** TransportScheduleBookingDTO: one block on a resource, wall-clock "YYYY-MM-DDTHH:MM" (end may be the next day) */
+        TransportScheduleBookingDTO: {
+            resource: string;
+            start: string;
+            end: string;
+            part: "route" | "delivery" | "carry" | "ritual" | "run";
+            source: "order" | "run";
+            id: number;
+            status: string;
+            military: boolean;
+            /** The caller's own organisation */
+            mine: boolean;
+            /** Empty for other organisations when the caller does not see all */
+            organisation: string;
+            /** The deceased, «Рейс продукції», or empty when hidden */
+            title: string;
+            /** Blocks new bookings (done orders are shown with holds=false) */
+            holds: boolean;
+        };
+        /** TransportScheduleDTO: the time sheet of a range of days */
+        TransportScheduleDTO: {
+            /** Inclusive dates YYYY-MM-DD */
+            from: string;
+            to: string;
+            /** Default lengths: trip 120, ritual 60 */
+            trip_minutes: number;
+            ritual_minutes: number;
+            resources: components["schemas"]["TransportScheduleResourceDTO"][];
+            bookings: components["schemas"]["TransportScheduleBookingDTO"][];
+        };
+        /** TransportOverrideInputDTO: manual override, shape checks only */
+        TransportOverrideInputDTO: components["schemas"]["TransportOrderInputDTO"] & {
+            status: "submitted" | "accepted" | "in_progress" | "done" | "rejected" | "cancelled" | "bumped";
+            /** 15-600, default 60 */
+            ritual_minutes?: number;
+            /** 15-720, default 120 */
+            trip_minutes?: number;
+            /** Absent = keep; at most `count` */
+            bearers?: string[];
+            /** «Причина зміни», 3-500 characters */
+            reason: string;
+        };
+        /** TransportOverrideResultDTO: the saved order and the conflicts it has (computed, not enforced) */
+        TransportOverrideResultDTO: { order: components["schemas"]["TransportOrderDTO"]; warnings: string[] };
         /** TransportEventDTO: one line of an order's history (staff only) */
         TransportEventDTO: {
             ts: string;
             user_name: string;
-            kind: "created" | "edited" | "status" | "bearers" | "bumped" | "assignment" | "cargo";
+            kind: "created" | "edited" | "status" | "bearers" | "bumped" | "assignment" | "cargo" | "override";
             status: string;
             note: string;
         };
@@ -1771,6 +1928,14 @@ export interface components {
             kind?: "deceased";
             /** Goods loaded on this order (one entry: the order's organisation) */
             cargo?: components["schemas"]["ManifestDTO"];
+            /** The farewell ritual, or null */
+            ritual: components["schemas"]["TransportRitualDTO"] | null;
+            /** Car trip length in minutes (120 unless overridden) */
+            trip_minutes: number;
+            /** The car blocks this order holds (server-computed) */
+            car_bookings: components["schemas"]["TransportCarBookingDTO"][];
+            /** The caller may override it manually */
+            can_override: boolean;
         };
         /** TransportCarDTO: a car of the fleet registry */
         TransportCarDTO: {
@@ -1896,7 +2061,10 @@ export interface components {
         /** TransportAssignmentDTO: the dispatcher's change of car, time and stops of an open order */
         TransportAssignmentDTO: {
             delivery?: { car_id: number; time: string; stops: string[] };
-            carriers?: { car_id: number; time: string; stops: string[]; same_car: boolean };
+            /** `time` must be left out when the order has a ritual (the ritual sets it) */
+            carriers?: { car_id: number; time?: string; stops: string[]; same_car: boolean };
+            /** Only for an order that has a ritual */
+            ritual?: { place_id?: number; time?: string };
         };
         /** TransportBoardDTO: everything the dispatcher's day board shows, in one call */
         TransportBoardDTO: {
@@ -1912,8 +2080,11 @@ export interface components {
             notes: string;
             /** Military order: priority over the car (a busy car is taken from an ordinary order) */
             military?: boolean;
+            /** `destination` may be empty with a ritual (it then defaults to the ritual place) */
             delivery: components["schemas"]["TransportDeliveryDTO"] | null;
-            carriers: components["schemas"]["TransportCarriersDTO"] | null;
+            /** Farewell ritual: an active mourning house or morgue and the start time (1 hour) */
+            ritual?: { place_id: number; time: string } | null;
+            carriers: components["schemas"]["TransportCarriersInputDTO"] | null;
         };
         /** TransportStatusDTO */
         TransportStatusDTO: {

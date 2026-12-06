@@ -167,6 +167,21 @@ var goOwned = []string{
 	`CREATE INDEX IF NOT EXISTS ix_transport_cargo_item ON transport_cargo (item_id)`,
 	`CREATE INDEX IF NOT EXISTS ix_transport_cargo_order ON transport_cargo (order_id)`,
 	`CREATE INDEX IF NOT EXISTS ix_transport_cargo_stop ON transport_cargo (run_stop_id)`,
+	// Transport v3 (module transport): the places a ritual or a carrying-out ends at — mourning houses, morgues,
+	// cemeteries — kept by the dispatcher. name_key (lower case, spaces collapsed) makes a name unique per kind.
+	// Places are never deleted, only deactivated (orders keep a name snapshot and the id).
+	`CREATE TABLE IF NOT EXISTS transport_places (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind TEXT NOT NULL CHECK (kind IN ('mourning_house', 'morgue', 'cemetery')),
+		name TEXT NOT NULL,
+		name_key TEXT NOT NULL,
+		address TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		active INTEGER NOT NULL DEFAULT 1,
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		UNIQUE (kind, name_key)
+	)`,
 	// Daily reports: one row per store report (month) and day (YYYY-MM-DD). report_items stays the month's aggregate
 	// (the sum of its days, rebuilt in the same transaction as every day save), so the summary, the Excel export and
 	// the dashboard read the month directly. Each day is submitted (signed by the employee) and locked or unlocked (by
@@ -250,6 +265,18 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	{"report_days", "revision", "INTEGER NOT NULL DEFAULT 0"},
 	{"report_days", "saved_by_name", "TEXT NOT NULL DEFAULT ''"},
 	{"report_days", "saved_at", "INTEGER NOT NULL DEFAULT 0"},
+	// Transport v3: the farewell ritual (a place and a start; its length only changes through a manual override),
+	// the car trip length and the carriers' final point (a cemetery, or a morgue for cremation). Old rows get no
+	// ritual, the default lengths and final_kind '' (they keep their cemetery_number text).
+	{"transport_orders", "has_ritual", "INTEGER NOT NULL DEFAULT 0"},
+	{"transport_orders", "ritual_place_id", "INTEGER"},
+	{"transport_orders", "ritual_place", "TEXT NOT NULL DEFAULT ''"},
+	{"transport_orders", "ritual_time", "TEXT NOT NULL DEFAULT ''"},
+	{"transport_orders", "ritual_minutes", "INTEGER NOT NULL DEFAULT 60"},
+	{"transport_orders", "trip_minutes", "INTEGER NOT NULL DEFAULT 120"},
+	{"transport_orders", "final_kind", "TEXT NOT NULL DEFAULT ''"},
+	{"transport_orders", "final_place_id", "INTEGER"},
+	{"transport_orders", "final_place", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
@@ -268,7 +295,8 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 
 // GoOwnedTables are the table names created from goOwned.
 var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
-	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close"}
+	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
+	"transport_places"}
 
 type object struct {
 	kind, name, table, sql string

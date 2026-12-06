@@ -77,8 +77,8 @@ type Module struct {
 	// off (a restart runs it again).
 	DayClose func(ctx context.Context, tx *sql.Tx, now time.Time, n Notifier) error
 	// Overview returns the figures the caller may see; can reports whether the caller holds any of
-	// the given permission codes, period is the current YYYY-MM.
-	Overview func(ctx context.Context, q Querier, can func(codes ...string) bool, period string) ([]OverviewStat, error)
+	// the given permission codes, period is the current YYYY-MM, now is the current time in the business zone.
+	Overview func(ctx context.Context, q Querier, can func(codes ...string) bool, period string, now time.Time) ([]OverviewStat, error)
 	// Dashboard returns the module's blocks for the management dashboard (see DashboardFunc). Who may see the
 	// dashboard is decided once, by the management module's own permission, not by the module.
 	Dashboard DashboardFunc

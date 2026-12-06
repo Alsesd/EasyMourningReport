@@ -92,13 +92,18 @@ func normalise(v any, problems *[]string) any {
 		if t == time.Now().Format("2006-01") {
 			return "<current-period>"
 		}
+		// A second price of the current month is stored under "YYYY-MM_N".
+		if rest, ok := strings.CutPrefix(t, time.Now().Format("2006-01")+"_"); ok {
+			return "<current-period>_" + rest
+		}
 		// Dates of the current month (daily reports: the day, today, the month's first and last day).
 		if dateRE.MatchString(t) && strings.HasPrefix(t, time.Now().Format("2006-01")+"-") {
 			return "<current-month-date>"
 		}
-		// Today inside a text (messages and audit details name the day).
+		// Today (and the current month) inside a text (messages and audit details name the day or the month).
 		now := time.Now()
-		if r := strings.NewReplacer(now.Format("2006-01-02"), "<today>", now.Format("02.01.2006"), "<today>").Replace(t); r != t {
+		if r := strings.NewReplacer(now.Format("2006-01-02"), "<today>", now.Format("02.01.2006"), "<today>",
+			now.Format("2006-01"), "<current-period>").Replace(t); r != t {
 			return r
 		}
 	}

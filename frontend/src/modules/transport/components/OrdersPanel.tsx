@@ -4,10 +4,10 @@
  * the reply status, assign the car and read the history. Delivery and carriers of one deceased share a row.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Plus, Printer } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { transportApi, type OrderQuery } from "@/modules/transport/api";
 import { AssignmentForm } from "@/modules/transport/components/AssignmentForm";
 import { POLL_MS, useToday } from "@/modules/transport/hooks";
@@ -17,7 +17,7 @@ import { OrderForm } from "@/modules/transport/components/OrderForm";
 import { BearersForm } from "@/modules/transport/components/BearersForm";
 import { StatusForm } from "@/modules/transport/components/StatusDialog";
 import { uk, formatDateTime, formatDayReadable, shiftDay } from "@/modules/transport/i18n";
-import { TP } from "@/modules/transport/permissions";
+import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button, buttonClass } from "@/ui/Button";
@@ -64,7 +64,7 @@ function HistoryList({ id }: { id: number }) {
             <span className="font-medium">{e.kind === "status" ? <OrderStatus status={e.status} /> : t.events[e.kind]}</span>
             <span className="text-text-muted">{e.user_name}</span>
           </p>
-          {e.note && <p className="text-text-muted">{e.note}</p>}
+          {e.note && <p className="whitespace-pre-line break-words text-text-muted">{e.note}</p>}
         </li>
       ))}
     </ol>
@@ -75,12 +75,18 @@ export function OrdersPanel() {
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const desk = can(TP.create);
-  const staff = can(TP.manage, TP.viewAll);
+  const staff = can(...SEES_ALL);
   const manage = can(TP.manage);
+  const canOverride = can(TP.override);
+  // `?date=` opens that day and `&new=1` a new order on it (the time sheet's «Нове замовлення на цей день»).
+  const [params, setParams] = useSearchParams();
+  const askedDay = params.get("date");
+  const linkedDay = askedDay && /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? askedDay : null;
+  const linkedNew = params.get("new") === "1" && desk;
 
   const [mode, setMode] = useState<"day" | "history">("day");
   const today = useToday();
-  const [pickedDay, setPickedDay] = useState<string | null>(null);
+  const [pickedDay, setPickedDay] = useState<string | null>(linkedDay);
   const [pickedStart, setStart] = useState<string | null>(null);
   const [pickedFrom, setFrom] = useState<string | null>(null);
   const [pickedTo, setTo] = useState<string | null>(null);
@@ -97,7 +103,17 @@ export function OrdersPanel() {
   // "" all, "open" / "closed" a group, otherwise one status (sent to the server).
   const [status, setStatus] = useState("");
   const [message, setMessage] = useState<NoticeMessage | null>(null);
-  const [editing, setEditing] = useState<TransportOrderDTO | "new" | null>(null);
+  const [editing, setEditing] = useState<TransportOrderDTO | "new" | null>(linkedNew ? "new" : null);
+  const [overriding, setOverriding] = useState<TransportOrderDTO | null>(null);
+  // The link has done its job: drop it so a reload or the back button does not open the form again.
+  useEffect(() => {
+    if (params.has("date") || params.has("new")) {
+      const next = new URLSearchParams(params);
+      next.delete("date");
+      next.delete("new");
+      setParams(next, { replace: true });
+    }
+  }, [params, setParams]);
   const [replying, setReplying] = useState<{ order: TransportOrderDTO; status: string } | null>(null);
   const [history, setHistory] = useState<TransportOrderDTO | null>(null);
   const [assigning, setAssigning] = useState<TransportOrderDTO | null>(null);
@@ -291,6 +307,7 @@ export function OrdersPanel() {
                     onHistory={staff ? setHistory : undefined}
                     onBearers={manage ? setAssigning : undefined}
                     onAssign={manage ? setAssignCar : undefined}
+                    onOverride={canOverride ? setOverriding : undefined}
                   />
                 ))}
             </div>
@@ -346,6 +363,33 @@ export function OrdersPanel() {
                 void refresh();
               }}
             />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={overriding !== null} onOpenChange={(open) => !open && setOverriding(null)}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{t.overrideTitle}</DialogTitle>
+          </DialogHeader>
+          {overriding && (
+            <>
+              <p className="text-sm text-text-muted">
+                {overriding.organisation.name} · {overriding.deceased}
+              </p>
+              <OrderForm
+                day={day}
+                order={overriding}
+                mode="override"
+                onSaved={(text, saved, warnings) => {
+                  setOverriding(null);
+                  if (saved.service_date !== day && mode === "day") setDay(saved.service_date);
+                  if (warnings && warnings.length > 0) setMessage({ text: t.overrideWarnings(warnings.join("; ")), kind: "warn" });
+                  else notify(text);
+                  void refresh();
+                }}
+              />
+            </>
           )}
         </DialogContent>
       </Dialog>

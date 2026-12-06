@@ -7,10 +7,19 @@ import { transportApi } from "@/modules/transport/api";
 import { AuthProvider } from "@/platform/auth/AuthContext";
 import type { SessionDTO, TransportOrderDTO } from "@/platform/api/types";
 import { shiftDay, todayIso } from "@/platform/i18n";
-import type { Car } from "@/modules/transport/types";
+import type { Car, Place, Schedule } from "@/modules/transport/types";
 
 const car = (id: number, display: string, over: Partial<Car> = {}): Car => ({ id, plate: display.replace(/ /g, ""), display, nonstandard: false, label: "", active: true, ...over });
 const fleet = [car(1, "АА 1111 АА", { label: "Мерседес" }), car(2, "КК 7777 КК"), car(3, "ВС 5555 ВС")];
+const place = (id: number, kind: Place["kind"], name: string, active = true): Place => ({ id, kind, name, address: "", note: "", active });
+const places = [place(4, "mourning_house", "Зал «Світлиця»"), place(5, "morgue", "Морг №1"), place(7, "cemetery", "Байкове кладовище"), place(8, "cemetery", "Старе кладовище", false)];
+const emptySchedule = (from = todayIso()): Schedule => ({ from, to: from, trip_minutes: 120, ritual_minutes: 60, resources: [], bookings: [] });
+const final = { kind: "cemetery" as const, place_id: 7, place: "Байкове кладовище" };
+
+/** Choose the cemetery of the carrying part. */
+function pickCemetery(id = "7") {
+  fireEvent.change(screen.getByLabelText("Яке кладовище"), { target: { value: id } });
+}
 
 /** Choose a car in a fleet combobox by its plate. */
 function pickCar(label: string | RegExp, plate: string, index = 0) {
@@ -36,7 +45,7 @@ const dispatcher: SessionDTO = { ...base, user_id: 2, login: "boss", organisatio
 const order = (over: Partial<TransportOrderDTO>): TransportOrderDTO => ({
   id: 1, organisation: { id: 3, name: "Філія А" }, service_date: todayIso(), deceased: "Іваненко І. І.", notes: "", same_car: false, military: false,
   status: "submitted", reply_note: "", delivery: { car_number: "АА 1111 АА", departure: "вул. Квітуча, 5", time: "09:30", destination: "Морг", stops: [] },
-  carriers: null, sort_time: "09:30", submitted_by: "Оксана", created_at: "", updated_at: "", can_edit: true, next_statuses: [], events: [], ...over,
+  carriers: null, sort_time: "09:30", submitted_by: "Оксана", created_at: "", updated_at: "", can_edit: true, next_statuses: [], events: [], ritual: null, trip_minutes: 120, car_bookings: [], can_override: false, ...over,
 });
 
 function renderPage(session: SessionDTO) {
@@ -58,12 +67,14 @@ describe("TransportPage", () => {
     vi.restoreAllMocks();
     vi.spyOn(transportApi, "days").mockResolvedValue([]);
     vi.spyOn(transportApi, "cars").mockResolvedValue({ items: fleet });
+    vi.spyOn(transportApi, "places").mockResolvedValue({ items: places });
+    vi.spyOn(transportApi, "schedule").mockResolvedValue(emptySchedule());
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it("shows a desk its orders in time order with delivery and carriers together", async () => {
     vi.spyOn(transportApi, "orders").mockResolvedValue([
-      order({ id: 1, deceased: "Ранній", sort_time: "08:30", carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 6, time: "08:30", cemetery_number: "3", stops: ["Церква"] } }),
+      order({ id: 1, deceased: "Ранній", sort_time: "08:30", carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 6, time: "08:30", cemetery_number: "", stops: ["Церква"], final, time_from_ritual: false } }),
       order({ id: 2, deceased: "Пізній", sort_time: "12:00", status: "accepted", reply_note: "Авто виїде о 11:20", can_edit: false }),
     ]);
     renderPage(base);
@@ -71,6 +82,7 @@ describe("TransportPage", () => {
     expect(within(early).getByRole("region", { name: "Доставка" })).toBeDefined();
     expect(within(early).getByRole("region", { name: "Винос" })).toBeDefined();
     expect(within(early).getByText(/Церква/)).toBeDefined();
+    expect(within(early).getByText("Кладовище: Байкове кладовище")).toBeDefined();
     expect(within(early).getByRole("button", { name: /Скасувати замовлення/ })).toBeDefined();
     const late = screen.getByRole("article", { name: /Пізній/ });
     expect(within(late).getByText("Прийнято")).toBeDefined();
@@ -119,15 +131,19 @@ describe("TransportPage", () => {
     expect(screen.queryByLabelText(/Номер авто/)).toBeNull();
     pickCar("Автомобіль", "АА 1111 АА");
     fillDelivery();
-    fireEvent.change(screen.getByLabelText("Час виносу"), { target: { value: "1130" } });
-    fireEvent.change(screen.getByLabelText("Кладовище №"), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Зупинка 1"), { target: { value: "Дім жалоби" } });
+    fireEvent.change(screen.getByLabelText("Час виносу (час авто)"), { target: { value: "1130" } });
+    // One car, one block: from the pickup to the cemetery (the carrying trip is 2 hours).
+    expect(screen.getByText("Авто буде зайняте 09:30–13:30")).toBeDefined();
+    pickCemetery();
+    fireEvent.click(screen.getAllByRole("button", { name: "Додати зупинку" })[1]); // the carrying's
+    fireEvent.change(screen.getByLabelText("Зупинка 1"), { target: { value: "Церква" } });
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     // The same car carries from where the delivery ended; the desk typed neither again.
     expect(create.mock.calls[0][0]).toMatchObject({
       delivery: { car_id: 1, car_number: "АА 1111 АА", departure: "вул. Квітуча, 5", destination: "Кладовище №2" },
-      carriers: { car_id: 1, car_number: "АА 1111 АА", departure: "Кладовище №2", time: "11:30", cemetery_number: "3", stops: ["Дім жалоби"] },
+      ritual: null,
+      carriers: { car_id: 1, car_number: "АА 1111 АА", departure: "Кладовище №2", time: "11:30", stops: ["Церква"], final: { kind: "cemetery", place_id: 7 } },
     });
   });
 
@@ -146,14 +162,16 @@ describe("TransportPage", () => {
     pickCar("Автомобіль для виносу", "КК 7777 КК");
     fillDelivery();
     fireEvent.change(screen.getByLabelText("Звідки забирає винос"), { target: { value: "Морг" } });
-    fireEvent.change(screen.getByLabelText("Час виносу"), { target: { value: "1130" } });
-    fireEvent.change(screen.getByLabelText("Кладовище №"), { target: { value: "3" } });
-    fireEvent.change(screen.getByLabelText("Зупинка 1"), { target: { value: "Дім жалоби" } });
+    fireEvent.change(screen.getByLabelText("Час виносу (час авто)"), { target: { value: "1130" } });
+    // Two cars: each holds its own trip.
+    expect(screen.getByText("Авто доставки буде зайняте 09:30–11:30; авто виносу — 11:30–13:30")).toBeDefined();
+    fireEvent.click(screen.getByRole("radio", { name: "Кремація (морг)" }));
+    fireEvent.change(screen.getByLabelText("Який морг (кремація)"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
     expect(create.mock.calls[0][0]).toMatchObject({
       delivery: { car_id: 1 },
-      carriers: { car_id: 2, car_number: "КК 7777 КК", departure: "Морг" },
+      carriers: { car_id: 2, car_number: "КК 7777 КК", departure: "Морг", stops: [], final: { kind: "cremation", place_id: 5 } },
     });
   });
 
@@ -235,7 +253,7 @@ describe("TransportPage", () => {
   it("a dispatcher names the bearers of the ordered crew", async () => {
     const carrying = order({
       can_edit: false,
-      carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 4, time: "12:00", cemetery_number: "3", stops: ["Церква"], bearers: [] },
+      carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 4, time: "12:00", cemetery_number: "", stops: ["Церква"], bearers: [], final, time_from_ritual: false },
     });
     vi.spyOn(transportApi, "orders").mockResolvedValue([carrying]);
     const setBearers = vi.spyOn(transportApi, "setBearers").mockResolvedValue(carrying);
@@ -261,7 +279,7 @@ describe("TransportPage", () => {
     expect([...select.options].map((o) => o.value)).toEqual(["4", "6"]);
   });
 
-  it("requires a stop and the cemetery for the bearers, so the route is in the order", async () => {
+  it("requires the final point of the carrying; stops are optional; inactive cemeteries are not offered", async () => {
     vi.spyOn(transportApi, "orders").mockResolvedValue([]);
     const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));
     renderPage(base);
@@ -271,15 +289,97 @@ describe("TransportPage", () => {
     fireEvent.click(screen.getAllByRole("switch", { name: "Винос" })[0]); // bearers on
     pickCar("Автомобіль", "ВС 5555 ВС");
     fireEvent.change(screen.getByLabelText("Звідки забирає винос"), { target: { value: "Морг" } });
-    fireEvent.change(screen.getByLabelText("Час виносу"), { target: { value: "1130" } });
-    fireEvent.change(screen.getByLabelText("Кладовище №"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Час виносу (час авто)"), { target: { value: "1130" } });
+    const cemeteries = [...(screen.getByLabelText("Яке кладовище") as HTMLSelectElement).options].map((o) => o.textContent);
+    expect(cemeteries).toEqual(["Оберіть кладовище", "Байкове кладовище"]);
+    expect(screen.queryByLabelText("Кладовище №")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/хоча б одну зупинку/);
+    expect((await screen.findByRole("status")).textContent).toMatch(/кладовище або морг/);
     expect(create).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText("Зупинка 1"), { target: { value: "Дім жалоби" } });
+    pickCemetery();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
     await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
-    expect(create.mock.calls[0][0]).toMatchObject({ delivery: null, carriers: { car_id: 3, car_number: "ВС 5555 ВС", departure: "Морг", count: 6, time: "11:30", cemetery_number: "3", stops: ["Дім жалоби"] } });
+    expect(create.mock.calls[0][0]).toMatchObject({
+      delivery: null,
+      carriers: { car_id: 3, car_number: "ВС 5555 ВС", departure: "Морг", count: 6, time: "11:30", stops: [], final: { kind: "cemetery", place_id: 7 } },
+    });
+  });
+
+  it("a ritual takes the hall for an hour and the carrying leaves right after it, in the same car", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    fireEvent.change(screen.getByLabelText("Прізвище та ініціали померлого"), { target: { value: "Петренко П. П." } });
+    fireEvent.change(screen.getByLabelText("Звідки забирає"), { target: { value: "вул. Квітуча, 5" } });
+    fireEvent.change(screen.getByLabelText("Час доставки"), { target: { value: "0900" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Прощання" }));
+    const hall = screen.getByLabelText("Де прощання") as HTMLSelectElement;
+    expect([...hall.querySelectorAll("optgroup")].map((g) => g.label)).toEqual(["Зали прощання", "Морги"]);
+    fireEvent.change(hall, { target: { value: "4" } });
+    // An empty delivery destination becomes the hall.
+    expect((screen.getByLabelText("Кінцевий пункт") as HTMLInputElement).value).toBe("Зал «Світлиця»");
+    fireEvent.change(screen.getByLabelText("Початок прощання"), { target: { value: "0830" } });
+    fireEvent.click(screen.getAllByRole("switch", { name: "Винос" })[0]);
+    // No carrying time of its own: it follows the ritual.
+    expect(screen.queryByLabelText("Час виносу (час авто)")).toBeNull();
+    expect(screen.getByText("Звідки: Зал «Світлиця»")).toBeDefined();
+    pickCemetery();
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/раніше, ніж авто забере померлого \(09:00\)/);
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Початок прощання"), { target: { value: "1000" } });
+    expect(screen.getByText("Триває 1 год: до 11:00")).toBeDefined();
+    expect(screen.getByText("Винос о 11:00 — одразу після прощання")).toBeDefined();
+    expect(screen.getByText("Авто буде зайняте 09:00–13:00")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0][0]).toMatchObject({
+      delivery: { car_id: 1, time: "09:00", destination: "Зал «Світлиця»" },
+      ritual: { place_id: 4, time: "10:00" },
+      carriers: { car_id: 1, departure: "Зал «Світлиця»", time: "11:00", final: { kind: "cemetery", place_id: 7 } },
+    });
+  });
+
+  it("refuses a carrying in the same car before the delivery", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    pickCar("Автомобіль", "АА 1111 АА");
+    fillDelivery();
+    fireEvent.click(screen.getAllByRole("switch", { name: "Винос" })[0]);
+    fireEvent.change(screen.getByLabelText("Час виносу (час авто)"), { target: { value: "0800" } });
+    pickCemetery();
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/не може бути раніше доставки \(09:30\)/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("says when the chosen car and hall are already busy that day, leaving out the order being edited", async () => {
+    const today = todayIso();
+    const busy = (resource: string, id: number, start: string, end: string, part: Schedule["bookings"][number]["part"] = "route") => ({
+      resource, start: `${today}T${start}`, end: `${today}T${end}`, part, source: "order" as const, id, status: "accepted", military: false, mine: false, organisation: "", title: "", holds: true,
+    });
+    vi.spyOn(transportApi, "schedule").mockResolvedValue({
+      ...emptySchedule(),
+      bookings: [busy("car:1", 9, "12:00", "14:00"), busy("car:1", 1, "09:30", "11:30"), busy("place:4", 9, "15:00", "16:00", "ritual")],
+    });
+    vi.spyOn(transportApi, "orders").mockResolvedValue([order({ id: 1, delivery: { car_number: "АА 1111 АА", car_id: 1, departure: "Дім", time: "09:30", destination: "Морг", stops: [] } })]);
+    renderPage(base);
+    const card = await screen.findByRole("article", { name: /Іваненко/ });
+    fireEvent.click(within(card).getByRole("button", { name: /Редагувати|Змінити/ }));
+    expect(await screen.findByText("Того дня авто зайняте:")).toBeDefined();
+    expect(screen.getByText("12:00–14:00")).toBeDefined(); // its own 09:30 block is not counted
+    fireEvent.change(screen.getByLabelText("Час доставки"), { target: { value: "1300" } });
+    expect(screen.getByText("Обраний час перетинається із зайнятим.")).toBeDefined();
+    fireEvent.click(screen.getByRole("switch", { name: "Прощання" }));
+    fireEvent.change(screen.getByLabelText("Де прощання"), { target: { value: "4" } });
+    expect(screen.getByText("Того дня зал зайнятий:")).toBeDefined();
+    expect(transportApi.schedule).toHaveBeenCalledWith({ from: today, days: 1 });
   });
 
   it("shows the car once on a card and flags an order that has none", async () => {
@@ -289,7 +389,8 @@ describe("TransportPage", () => {
         deceased: "Одне авто",
         same_car: true,
         delivery: { car_number: "АА 1111 АА", departure: "Дім", time: "09:00", destination: "Морг", stops: [] },
-        carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 4, time: "11:00", cemetery_number: "3", stops: ["Церква"], bearers: [] },
+        carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 4, time: "11:00", cemetery_number: "3", stops: ["Церква"], bearers: [], final: null, time_from_ritual: false },
+        car_bookings: [{ car_number: "АА 1111 АА", car_id: 1, start: `${todayIso()}T09:00`, end: `${todayIso()}T13:00`, part: "route" }],
         sort_time: "09:00",
       }),
       order({ id: 2, deceased: "Без авто", delivery: { car_number: "", departure: "Дім", time: "12:00", destination: "Морг", stops: [] }, sort_time: "12:00" }),
@@ -300,6 +401,9 @@ describe("TransportPage", () => {
     expect(within(one).getByText("Одне авто на доставку й винос")).toBeDefined();
     // The carrying leg continues from the delivery's end point: it is not repeated as another "from".
     expect(within(within(one).getByRole("region", { name: "Винос" })).queryByText(/Морг/)).toBeNull();
+    // An old row names its cemetery by number; the car's one block is shown.
+    expect(within(one).getByText("Кладовище № 3")).toBeDefined();
+    expect(within(one).getByText("Авто зайняте 09:00–13:00")).toBeDefined();
     const none = screen.getByRole("article", { name: /Без авто/ });
     expect(within(none).getByText("Авто не призначено")).toBeDefined();
   });
@@ -394,5 +498,45 @@ describe("TransportPage", () => {
     fireEvent.change(screen.getByLabelText("Статус"), { target: { value: "military" } });
     await waitFor(() => expect(screen.queryByRole("article", { name: /Звичайний/ })).toBeNull());
     expect(screen.getByRole("article", { name: /Військовий/ })).toBeDefined();
+  });
+
+  it("an override holder corrects any order with a reason and sees the conflicts it left", async () => {
+    const corrector: SessionDTO = { ...dispatcher, permissions: ["transport.orders.manage", "transport.orders.override"] };
+    const done = order({
+      status: "done",
+      can_edit: false,
+      can_override: true,
+      delivery: { car_number: "АА 1111 АА", car_id: 1, departure: "Дім", time: "09:00", destination: "Зал «Світлиця»", stops: [] },
+      ritual: { place_id: 4, place: "Зал «Світлиця»", place_kind: "mourning_house", time: "10:00", end: "11:00", minutes: 60 },
+      carriers: { car_number: "АА 1111 АА", car_id: 1, departure: "Зал «Світлиця»", count: 4, time: "11:00", cemetery_number: "", stops: [], bearers: ["Петренко О."], final, time_from_ritual: true },
+      same_car: true,
+    });
+    vi.spyOn(transportApi, "orders").mockResolvedValue([done, order({ id: 2, deceased: "Інший" })]);
+    const override = vi.spyOn(transportApi, "override").mockResolvedValue({ order: done, warnings: ["Авто АА 1111 АА уже зайняте: 12:00–14:00. Оберіть інший час або авто."] });
+    renderPage(corrector);
+    const card = await screen.findByRole("article", { name: /Іваненко/ });
+    expect(within(card).getByText(/Прощання: Зал «Світлиця»/)).toBeDefined();
+    // Only orders that say so can be corrected.
+    expect(within(screen.getByRole("article", { name: /Інший/ })).queryByRole("button", { name: "Коригувати" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Коригувати" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ручне коригування" });
+    expect(await within(dialog).findByText(/Перевірки зайнятості й порядку часу не застосовуються/)).toBeDefined();
+    // The carrying time that only followed the ritual stays empty, so it keeps following it.
+    expect((within(dialog).getByLabelText("Час виносу (час авто)") as HTMLInputElement).value).toBe("");
+    fireEvent.change(within(dialog).getByLabelText("Статус"), { target: { value: "accepted" } });
+    fireEvent.change(within(dialog).getByLabelText("Тривалість прощання, хв"), { target: { value: "90" } });
+    // The form shows where the longer ritual puts the carrying (the server computes it the same way).
+    expect(within(dialog).getByText(/Винос о 11:30/)).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти коригування" }));
+    expect((await within(dialog).findByRole("status")).textContent).toMatch(/причину зміни/);
+    expect(override).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText("Причина зміни"), { target: { value: "Родина перенесла прощання" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти коригування" }));
+    await waitFor(() => expect(override).toHaveBeenCalledTimes(1));
+    const [id, input] = override.mock.calls[0];
+    expect(id).toBe(1);
+    expect(input).toMatchObject({ status: "accepted", ritual_minutes: 90, trip_minutes: 120, reason: "Родина перенесла прощання", ritual: { place_id: 4, time: "10:00" }, carriers: { time: "" } });
+    expect(input).not.toHaveProperty("bearers"); // unchanged bearers are kept
+    expect((await screen.findByText(/Збережено, але є накладки: Авто АА 1111 АА уже зайняте/)).textContent).toBeTruthy();
   });
 });

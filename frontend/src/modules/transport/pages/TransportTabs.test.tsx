@@ -8,7 +8,9 @@ import { ApiError } from "@/platform/api/client";
 import { AuthProvider } from "@/platform/auth/AuthContext";
 import type { SessionDTO, TransportOrderDTO } from "@/platform/api/types";
 import { todayIso } from "@/platform/i18n";
-import type { Car, ProductRequest, Run } from "@/modules/transport/types";
+import type { Car, Place, ProductRequest, Run, Schedule } from "@/modules/transport/types";
+import { shiftDay } from "@/platform/i18n";
+import { weekLabel, weekStart } from "@/modules/transport/timesheet";
 
 const desk: SessionDTO = { user_id: 1, login: "desk", full_name: "Оксана", organisation: { id: 3, name: "Філія А" }, roles: [], permissions: ["transport.orders.create"], modules: ["transport"], period: "2026-11" };
 const boss: SessionDTO = { ...desk, user_id: 2, organisation: null, permissions: ["transport.orders.manage"] };
@@ -17,6 +19,21 @@ const viewer: SessionDTO = { ...boss, permissions: ["transport.orders.view_all"]
 const car = (id: number, display: string): Car => ({ id, plate: display.replace(/ /g, ""), display, nonstandard: false, label: "", active: true });
 const cars = [car(1, "АА 1111 АА"), car(2, "КК 7777 КК")];
 const today = todayIso();
+const place = (id: number, kind: Place["kind"], name: string, active = true): Place => ({ id, kind, name, address: "", note: "", active });
+const places = [place(4, "mourning_house", "Зал «Світлиця»"), place(5, "morgue", "Морг №1"), place(7, "cemetery", "Байкове кладовище")];
+type Booking = Schedule["bookings"][number];
+const booking = (over: Partial<Booking> = {}): Booking => ({
+  resource: "car:1", start: `${today}T09:00`, end: `${today}T13:00`, part: "route", source: "order", id: 1, status: "accepted", military: false, mine: false,
+  organisation: "Філія А", title: "Іваненко І. І.", holds: true, ...over,
+});
+const schedule = (bookings: Booking[] = []): Schedule => ({
+  from: weekStart(today), to: shiftDay(weekStart(today), 6), trip_minutes: 120, ritual_minutes: 60,
+  resources: [
+    { key: "car:1", kind: "car", id: 1, label: "АА 1111 АА", note: "Мерседес", active: true },
+    { key: "place:4", kind: "mourning_house", id: 4, label: "Зал «Світлиця»", note: "", active: true },
+  ],
+  bookings,
+});
 
 const request = (over: Partial<ProductRequest> = {}): ProductRequest => ({
   id: 5, organisation_id: 3, organisation_name: "Філія А", need_date: today, deceased: "", notes: "", status: "submitted", reply_note: "", submitted_by_name: "Оксана",
@@ -26,7 +43,7 @@ const request = (over: Partial<ProductRequest> = {}): ProductRequest => ({
 const order = (over: Partial<TransportOrderDTO> = {}): TransportOrderDTO => ({
   id: 1, organisation: { id: 3, name: "Філія А" }, service_date: today, deceased: "Іваненко І. І.", notes: "", same_car: false, military: false, status: "submitted", reply_note: "",
   delivery: { car_number: "", car_id: null, departure: "Дім", time: "09:30", destination: "Морг", stops: [] }, carriers: null, sort_time: "09:30", submitted_by: "Оксана",
-  created_at: "", updated_at: "", can_edit: false, next_statuses: ["accepted"], events: [], ...over,
+  created_at: "", updated_at: "", can_edit: false, next_statuses: ["accepted"], events: [], ritual: null, trip_minutes: 120, car_bookings: [], can_override: false, ...over,
 });
 const run = (over: Partial<Run> = {}): Run => ({
   id: 9, kind: "goods", service_date: today, car: cars[0], time: "10:00", departure: "Склад", notes: "", status: "planned", created_by_name: "", created_at: "", updated_at: "",
@@ -56,21 +73,29 @@ describe("transport tabs", () => {
     vi.spyOn(transportApi, "cars").mockResolvedValue({ items: cars });
     vi.spyOn(transportApi, "requests").mockResolvedValue([]);
     vi.spyOn(transportApi, "board").mockResolvedValue({ orders: [], runs: [], open_requests: [], cars });
+    vi.spyOn(transportApi, "places").mockResolvedValue({ items: places });
+    vi.spyOn(transportApi, "schedule").mockResolvedValue(schedule());
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it("offers tabs by permission and falls back from a forbidden ?tab=", async () => {
     const { unmount } = renderPage(desk, "/?tab=fleet");
     await screen.findByRole("tablist");
-    expect(tabNames()).toEqual(["Замовлення", "Продукція"]);
+    expect(tabNames()).toEqual(["Замовлення", "Графік", "Продукція"]);
     expect(screen.getByRole("tab", { name: "Замовлення" }).getAttribute("aria-selected")).toBe("true");
     unmount();
     renderPage(viewer);
     await screen.findByRole("tablist");
-    expect(tabNames()).toEqual(["Замовлення", "Продукція", "Рейси"]);
+    expect(tabNames()).toEqual(["Замовлення", "Графік", "Продукція", "Рейси"]);
     cleanupTabs();
     renderPage(boss, "/?tab=fleet");
     expect((await screen.findByRole("tab", { name: "Автопарк" })).getAttribute("aria-selected")).toBe("true");
+    expect(tabNames()).toEqual(["Замовлення", "Графік", "Продукція", "Рейси", "Автопарк", "Місця"]);
+    cleanupTabs();
+    // Override alone: the orders (to correct them) and the time sheet.
+    renderPage({ ...boss, permissions: ["transport.orders.override"] }, "/?tab=places");
+    await screen.findByRole("tablist");
+    expect(tabNames()).toEqual(["Замовлення", "Графік"]);
   });
 
   it("a dispatcher adds a car with a normalised plate", async () => {
@@ -227,6 +252,94 @@ describe("transport tabs", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Прийняти" }));
     fireEvent.click(await screen.findByRole("button", { name: "Застосувати" }));
     expect((await screen.findByRole("status")).textContent).toMatch(/уже зайняте: 09:00/);
+  });
+
+  it("the time sheet shows the week: busy and free time per car and hall, and the day's detail", async () => {
+    vi.spyOn(transportApi, "schedule").mockResolvedValue(schedule([booking(), booking({ resource: "place:4", part: "ritual", start: `${today}T10:00`, end: `${today}T11:00` })]));
+    renderPage(boss, "/?tab=timesheet");
+    expect(await screen.findByText(weekLabel(weekStart(today)))).toBeDefined();
+    expect(transportApi.schedule).toHaveBeenCalledWith({ from: weekStart(today), days: 7 });
+    const cell = (await screen.findAllByRole("button", { name: /^АА 1111 АА, .*: зайнято 09:00–13:00 \(Іваненко І\. І\., Філія А\); вільно 06:00–09:00, 13:00–22:00$/ }))[0];
+    expect(screen.getAllByRole("button", { name: /^Зал «Світлиця», .*: зайнято 10:00–11:00/ }).length).toBeGreaterThan(0);
+    fireEvent.click(cell);
+    const detail = await screen.findByRole("region", { name: /АА 1111 АА/ });
+    expect(within(detail).getByText("Доставка й винос")).toBeDefined();
+    expect(within(detail).getByText("Іваненко І. І., Філія А")).toBeDefined();
+    expect(within(detail).getByText("06:00–09:00, 13:00–22:00")).toBeDefined();
+    expect(within(detail).queryByRole("button", { name: "Нове замовлення на цей день" })).toBeNull(); // staff do not order
+    // The filter keeps the halls only.
+    fireEvent.click(screen.getByRole("button", { name: "Зали й морги" }));
+    expect(screen.getByRole("button", { name: "Зали й морги" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryAllByRole("button", { name: /^АА 1111 АА, / })).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Наступний тиждень" }));
+    await waitFor(() => expect(transportApi.schedule).toHaveBeenLastCalledWith({ from: shiftDay(weekStart(today), 7), days: 7 }));
+    expect(screen.getByRole("button", { name: "Цей тиждень" })).toBeDefined();
+  });
+
+  it("a desk sees other desks' bookings only as busy and starts an order for the chosen day", async () => {
+    vi.spyOn(transportApi, "schedule").mockResolvedValue(schedule([booking({ title: "", organisation: "" })]));
+    renderPage(desk, "/?tab=timesheet");
+    const cell = (await screen.findAllByRole("button", { name: /^АА 1111 АА, .*: зайнято 09:00–13:00; вільно/ }))[0];
+    fireEvent.click(cell);
+    const detail = await screen.findByRole("region", { name: /АА 1111 АА/ });
+    expect(within(detail).getByText("Зайнято")).toBeDefined();
+    fireEvent.click(within(detail).getByRole("button", { name: "Нове замовлення на цей день" }));
+    expect(await screen.findByRole("dialog", { name: "Нове замовлення" })).toBeDefined();
+    // Behind the modal dialog the tabs are hidden from the accessibility tree.
+    expect(screen.getByRole("tab", { name: "Замовлення", hidden: true }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("a dispatcher keeps the places: grouped by kind, add, edit, take out of work", async () => {
+    const addPlace = vi.spyOn(transportApi, "addPlace").mockResolvedValue(place(9, "morgue", "Морг №3"));
+    const updatePlace = vi.spyOn(transportApi, "updatePlace").mockResolvedValue(place(4, "mourning_house", "Зал №2"));
+    renderPage(boss, "/?tab=places");
+    const halls = await screen.findByRole("region", { name: /Зали прощання/ });
+    expect(within(halls).getByText("Зал «Світлиця»")).toBeDefined();
+    expect(within(screen.getByRole("region", { name: /Кладовища/ })).getByText("Байкове кладовище")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Додати місце" }));
+    expect((await screen.findByRole("status")).textContent).toMatch(/Назва/);
+    expect(addPlace).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("Тип місця"), { target: { value: "morgue" } });
+    fireEvent.change(screen.getByLabelText("Назва"), { target: { value: " Морг №3 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати місце" }));
+    await waitFor(() => expect(addPlace).toHaveBeenCalledWith({ kind: "morgue", name: "Морг №3", address: "", note: "" }));
+
+    fireEvent.click(within(halls).getByRole("button", { name: "Змінити: Зал «Світлиця»" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Назва"), { target: { value: "Зал №2" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await waitFor(() => expect(updatePlace).toHaveBeenCalledWith(4, { name: "Зал №2", address: "", note: "" }));
+
+    fireEvent.click(within(halls).getByRole("button", { name: "Вивести з роботи: Зал «Світлиця»" }));
+    const confirm = await screen.findByRole("dialog");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Вивести з роботи" }));
+    await waitFor(() => expect(updatePlace).toHaveBeenCalledWith(4, { active: false }));
+  });
+
+  it("the dispatcher moves a ritual; the carrying time follows it and is not sent", async () => {
+    const withRitual = order({
+      status: "accepted",
+      same_car: true,
+      delivery: { car_number: "АА 1111 АА", car_id: 1, departure: "Дім", time: "09:00", destination: "Зал «Світлиця»", stops: [] },
+      ritual: { place_id: 4, place: "Зал «Світлиця»", place_kind: "mourning_house", time: "10:00", end: "11:00", minutes: 60 },
+      carriers: { car_number: "АА 1111 АА", car_id: 1, departure: "Зал «Світлиця»", count: 4, time: "11:00", cemetery_number: "", stops: [], bearers: [], final: { kind: "cemetery", place_id: 7, place: "Байкове кладовище" }, time_from_ritual: true },
+    });
+    vi.spyOn(transportApi, "orders").mockResolvedValue([withRitual]);
+    const assign = vi.spyOn(transportApi, "assign").mockResolvedValue(withRitual);
+    renderPage(boss);
+    fireEvent.click(await screen.findByRole("button", { name: "Змінити авто й час" }));
+    const dialog = await screen.findByRole("dialog", { name: /Авто, час і зупинки/ });
+    expect(within(dialog).queryByLabelText("Час виносу (час авто)")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText("Початок прощання"), { target: { value: "1100" } });
+    expect(within(dialog).getByText("Винос о 12:00 — одразу після прощання")).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith(1, {
+        delivery: { car_id: 1, time: "09:00", stops: [] },
+        carriers: { car_id: 1, stops: [], same_car: true },
+        ritual: { place_id: 4, time: "11:00" },
+      }),
+    );
   });
 });
 

@@ -1,6 +1,6 @@
 /**
- * The day's carrying schedule for printing: who carries, from where, at what time, with which stops and to
- * which cemetery. Only orders with a carriers part that are not rejected or cancelled, ordered by carrying time.
+ * The day's carrying schedule for printing: who carries, from where, at what time, after which ritual, with which
+ * stops and to which final point (a cemetery, or a morgue for cremation). Only orders with a carriers part that are not rejected or cancelled, ordered by carrying time.
  */
 
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Printer } from "lucide-react";
 import { transportApi } from "@/modules/transport/api";
 import { uk, formatDayReadable, todayIso } from "@/modules/transport/i18n";
+import { finalText } from "@/modules/transport/components/OrderCard";
 import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button } from "@/ui/Button";
 import { PageHeader } from "@/ui/PageHeader";
@@ -56,8 +57,9 @@ export default function TransportSchedulePage() {
             <tr className="border-b-2 border-ink text-sm">
               <th className="py-2 pr-3 font-semibold">{t.scheduleTime}</th>
               <th className="py-2 pr-3 font-semibold">{t.deceased}</th>
+              <th className="py-2 pr-3 font-semibold">{t.scheduleRitual}</th>
               <th className="py-2 pr-3 font-semibold">{t.scheduleWhere}</th>
-              <th className="py-2 pr-3 font-semibold">{t.scheduleCemetery}</th>
+              <th className="py-2 pr-3 font-semibold">{t.scheduleFinal}</th>
               <th className="py-2 font-semibold">{t.scheduleWho}</th>
             </tr>
           </thead>
@@ -74,11 +76,23 @@ export default function TransportSchedulePage() {
                     <span className="block text-sm text-text-muted">{o.organisation.name}</span>
                   </td>
                   <td className="py-2.5 pr-3">
+                    {o.ritual ? (
+                      <>
+                        {o.ritual.place || "—"}
+                        <span className="figure block text-sm text-text-muted">
+                          {o.ritual.time}–{o.ritual.end}
+                        </span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="py-2.5 pr-3">
                     {c.departure}
                     {c.stops.length > 0 && <span className="block text-sm text-text-muted">→ {c.stops.join(" → ")}</span>}
                     {c.car_number && <span className="block text-sm text-text-muted">{t.car}: {c.car_number}</span>}
                   </td>
-                  <td className="figure py-2.5 pr-3">{c.cemetery_number || "—"}</td>
+                  <td className="py-2.5 pr-3">{finalText(c) || "—"}</td>
                   <td className="py-2.5">
                     <span className="block text-sm text-text-muted">{t.crew(c.count)}</span>
                     {bearers.length > 0 ? (
