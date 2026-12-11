@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { ukPlatform as uk } from "@/platform/i18n";
 import { cn } from "@/ui/utils";
 
 interface MakerMarkProps {
@@ -35,7 +36,6 @@ export function MakerMark({ className }: MakerMarkProps) {
         "inline-flex items-center gap-2 select-none",
         className
       )}
-      aria-label="Made by Alsesd"
     >
       <button
         type="button"
@@ -43,7 +43,7 @@ export function MakerMark({ className }: MakerMarkProps) {
           "inline-flex h-11 w-11 items-center justify-center rounded-full font-serif text-sm font-semibold italic transition-colors",
           revealed ? "bg-primary text-primary-fg" : "text-text-muted hover:bg-surface-raised hover:text-primary",
         )}
-        aria-label={revealed ? "Hide creator credit" : "Reveal creator credit"}
+        aria-label={revealed ? uk.common.makerHideCredit : uk.common.makerRevealCredit}
         aria-expanded={revealed}
         onClick={() => setRevealed((prev) => !prev)}
       >
@@ -58,10 +58,10 @@ export function MakerMark({ className }: MakerMarkProps) {
             : "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
         )}
       >
-        <span className="text-xs text-text-muted">
+        <span lang="en" className="text-xs text-text-muted">
           made by
         </span>
-        <span className="font-serif text-sm font-semibold italic text-primary">
+        <span lang="en" className="font-serif text-sm font-semibold italic text-primary">
           Alsesd
         </span>
       </span>

@@ -15,6 +15,13 @@ export function isOpen(status: string): boolean {
   return (OPEN_STATUSES as readonly string[]).includes(status);
 }
 
+/** The statuses whose order still holds its car (Go `holdsCar`); a bumped order is open but its car is taken away. */
+export const HOLDS_CAR_STATUSES = ["submitted", "accepted", "in_progress"] as const;
+
+export function holdsCar(status: string): boolean {
+  return (HOLDS_CAR_STATUSES as readonly string[]).includes(status);
+}
+
 /** Whole calendar days from today to day (negative in the past). */
 export function daysFrom(today: string, day: string): number {
   const at = (d: string) => {

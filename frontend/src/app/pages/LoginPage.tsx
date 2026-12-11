@@ -136,9 +136,8 @@ export function LoginPage() {
       markFreshPasswordLogin();
       navigate(target(newSession), { replace: true });
     } catch (err) {
+      // The API client gives Ukrainian text for every failure; anything else gets the shared network message.
       if (err instanceof ApiError) {
-        setError(err.message);
-      } else if (err instanceof Error) {
         setError(err.message);
       } else {
         setError(uk.auth.networkError);
@@ -163,7 +162,7 @@ export function LoginPage() {
           </div>
         </div>
         <div className="mt-8 max-w-[520px] lg:my-auto">
-          <h1 className="font-serif text-[2.5rem] font-semibold leading-none text-text-main sm:text-[3.25rem] lg:text-[clamp(52px,5vw,72px)]">
+          <h1 className="font-serif text-[2.5rem] font-semibold leading-none text-text-main sm:text-[3.25rem] lg:text-[clamp(3.25rem,5vw,4.5rem)]">
             {uk.appTitle}
           </h1>
           <div className="ledger mt-5 max-w-[420px] pt-3">

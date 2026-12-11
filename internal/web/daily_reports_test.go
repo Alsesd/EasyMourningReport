@@ -466,3 +466,60 @@ func TestOnlyStoreSubmittedDaysCount(t *testing.T) {
 		t.Fatalf("after the late submission: %d", g)
 	}
 }
+
+// A day the store submitted on time and a reviewer unlocked the same day is locked again at midnight, not missed.
+func TestADaySubmittedThenUnlockedTheSameDayIsNotMissed(t *testing.T) {
+	e, clerk, boss, p1, _ := dailyEnv(t)
+	e.closeDays("2026-11-02") // first close: records only
+	e.setDay("2026-11-02")
+	d := e.dayJSON(clerk, "PUT", "/api/v1/store/reports/2026-11/days/2026-11-02", qtyBody("submit", [3]int64{p1, 25000, 2}), 200)
+	adminDay := fmt.Sprintf("/api/v1/admin/reports/%d/days/2026-11-02", *d.ReportID)
+	e.dayJSON(boss, "PATCH", adminDay, `{"status":"draft"}`, 200) // a correction, left undone
+	e.closeDays("2026-11-03")
+	got := e.dayJSON(boss, "GET", adminDay, "", 200)
+	if got.Status != "submitted" || got.Missed || got.AutoLockedAt == "" || got.Submission == nil {
+		t.Fatalf("re-locked day: %+v", got)
+	}
+	var n int
+	e.st.R.QueryRow("SELECT COUNT(*) FROM notifications WHERE kind = 'report.day_missed' AND body LIKE '%02.11.2026%'").Scan(&n)
+	if n != 0 {
+		t.Fatalf("no missed notice for a day submitted on time: %d", n)
+	}
+	w := e.do("GET", "/api/v1/admin/missed-days?period=2026-11", "", nil, boss)
+	if w.Code != 200 || strings.Contains(w.Body.String(), "2026-11-02") {
+		t.Fatalf("missed list: %d %s", w.Code, w.Body)
+	}
+	if m := e.monthDays(clerk, "/api/v1/store/reports/2026-11/days"); m.Days[0].Status != "submitted" {
+		t.Fatalf("month: %+v", m)
+	}
+}
+
+// Day quantities are capped: an oversized number would overflow the SQL money sums and break every month view.
+func TestDayQuantitiesAreCapped(t *testing.T) {
+	e, clerk, boss, p1, _ := dailyEnv(t)
+	path := "/api/v1/store/reports/2026-11/days/2026-11-02"
+	for _, body := range []string{
+		qtyBody("draft", [3]int64{p1, 25000, 999999999999999999}),
+		qtyBody("draft", [3]int64{p1, 25000, 100001}),
+	} {
+		w := e.do("PUT", path, body, nil, clerk)
+		if w.Code != 422 || len(errorLocs(t, w.Body.String())) != 1 || errorLocs(t, w.Body.String())[0] != "body.quantities.0.quantity: Забагато" {
+			t.Fatalf("too many: %d %s", w.Code, w.Body)
+		}
+	}
+	calc := fmt.Sprintf(`{"action":"draft","quantities":[{"product_id":%d,"price_cents":25000,"quantity":1,"quantity_calc":100001}]}`, p1)
+	if w := e.do("PUT", path, calc, nil, clerk); w.Code != 422 || !strings.Contains(w.Body.String(), `"quantity_calc"`) {
+		t.Fatalf("calc: %d %s", w.Code, w.Body)
+	}
+	// The cap itself is accepted, and the month and the review list still read.
+	d := e.dayJSON(clerk, "PUT", path, qtyBody("draft", [3]int64{p1, 25000, 100000}), 200)
+	if d.qty(p1) != 100000 {
+		t.Fatalf("at the cap: %+v", d)
+	}
+	if m := e.monthDays(clerk, "/api/v1/store/reports/2026-11/days"); m.TotalCents != 100000*25000 {
+		t.Fatalf("month total: %d", m.TotalCents)
+	}
+	if w := e.do("GET", "/api/v1/admin/reports?period=2026-11", "", nil, boss); w.Code != 200 {
+		t.Fatalf("review list: %d %s", w.Code, w.Body)
+	}
+}

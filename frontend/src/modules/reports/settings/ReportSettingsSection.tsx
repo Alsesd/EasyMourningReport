@@ -7,10 +7,11 @@ import { uk } from "@/modules/reports/i18n";
 import type { AdminSectionProps } from "@/platform/modules";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Switch } from "@/ui/Switch";
+import { QueryError } from "@/ui/QueryError";
 
 export default function ReportSettingsSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, isError, error, refetch } = useQuery({
     queryKey: ["reportSettings"],
     queryFn: () => reportsApi.reportSettings(),
   });
@@ -29,6 +30,8 @@ export default function ReportSettingsSection({ notify }: AdminSectionProps) {
       <div className="divide-y divide-border">
         {isLoading ? (
           <SkeletonRows rows={3} />
+        ) : isError && rows.length === 0 ? (
+          <QueryError error={error} onRetry={() => void refetch()} className="px-1" />
         ) : visible.length === 0 ? (
           <p className="py-6 text-sm text-text-muted">{uk.settings.reportSettings.empty}</p>
         ) : (

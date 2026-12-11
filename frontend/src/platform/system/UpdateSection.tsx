@@ -9,6 +9,7 @@ import type { AdminSectionProps } from "@/platform/modules";
 import type { UpdateStatusDTO } from "@/platform/api/types";
 import { Button } from "@/ui/Button";
 import { StateDot } from "@/ui/StateDot";
+import { QueryError } from "@/ui/QueryError";
 
 const t = uk.system.update;
 
@@ -16,7 +17,7 @@ export default function UpdateSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
   // "waiting" starts when the install is requested and ends with a page reload once the restarted program answers.
   const [waiting, setWaiting] = useState(false);
-  const { data: status, isError } = useQuery({
+  const { data: status, isError, error, refetch } = useQuery({
     queryKey: ["adminUpdate"],
     queryFn: () => systemApi.update(),
     refetchInterval: waiting ? 1500 : 30000,
@@ -44,7 +45,11 @@ export default function UpdateSection({ notify }: AdminSectionProps) {
   }, [waiting, status, isError]);
   const restarting = waiting && (isError || status?.state === "restarting" || status?.state === "downloading");
 
-  if (!status) return <p className="text-sm text-text-muted">{uk.common.loading}</p>;
+  if (!status) {
+    // While the program restarts after an install, a failed answer is expected: keep waiting.
+    if (isError && !waiting) return <QueryError error={error} onRetry={() => void refetch()} />;
+    return <p className="text-sm text-text-muted">{uk.common.loading}</p>;
+  }
 
   return (
     <div className="max-w-2xl space-y-6">

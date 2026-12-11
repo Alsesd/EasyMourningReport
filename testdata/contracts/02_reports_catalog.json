@@ -37,6 +37,7 @@
             "reports.review",
             "reports.settings.manage",
             "transport.orders.manage",
+            "transport.orders.override",
             "transport.orders.view_all"
           ],
           "modules": [
@@ -78,6 +79,7 @@
             "reports.review",
             "reports.settings.manage",
             "transport.orders.manage",
+            "transport.orders.override",
             "transport.orders.view_all"
           ],
           "modules": [
@@ -487,7 +489,7 @@
               "price_cents": 3000
             },
             {
-              "period": "2026-11_1",
+              "period": "<current-period>_1",
               "price_cents": 2550
             }
           ]
@@ -590,7 +592,7 @@
                 "price_cents": 3000
               },
               {
-                "period": "2026-11_1",
+                "period": "<current-period>_1",
                 "price_cents": 2550
               }
             ]
@@ -2325,7 +2327,7 @@
               "price_cents": 3000
             },
             {
-              "period": "2026-11_1",
+              "period": "<current-period>_1",
               "price_cents": 2550
             }
           ]
@@ -2396,7 +2398,7 @@
                 "price_cents": 3000
               },
               {
-                "period": "2026-11_1",
+                "period": "<current-period>_1",
                 "price_cents": 2550
               }
             ]
@@ -2633,7 +2635,7 @@
           },
           {
             "action": "змінено ціну товару",
-            "detail": "Wreath big · 25.50 → 25.50 з 2026-11",
+            "detail": "Wreath big · 25.50 → 25.50 з <current-period>",
             "id": 12,
             "ip": "testclient",
             "login": "boss",
@@ -2642,7 +2644,7 @@
           },
           {
             "action": "змінено ціну товару",
-            "detail": "Wreath big · 25.50 → 30.00 з 2026-11",
+            "detail": "Wreath big · 25.50 → 30.00 з <current-period>",
             "id": 11,
             "ip": "testclient",
             "login": "boss",

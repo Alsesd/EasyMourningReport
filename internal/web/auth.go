@@ -7,15 +7,15 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"legkyi/internal/platform"
 )
 
 func normLogin(raw string) string { return strings.ToLower(strings.TrimSpace(raw)) }
 
-// currentPeriod is the server's local calendar month, YYYY-MM (tests pin it via Deps.Now).
-func (a *App) currentPeriod() string { return a.now().In(time.Local).Format("2006-01") }
+// currentPeriod is the calendar month in the business zone (APP_TIMEZONE; the machine's local time when Zone is nil),
+// YYYY-MM (tests pin it via Deps.Now).
+func (a *App) currentPeriod() string { return a.now().In(a.zone()).Format("2006-01") }
 
 type organisationRef struct {
 	ID   int64  `json:"id"`
@@ -176,8 +176,13 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 	if err != nil {
 		return err
 	}
+	current := body.String("current_password", 1, 256)
 	pw := body.String("password", platform.MinPasswordLength, 256)
 	if err := body.Err(); err != nil {
+		return err
+	}
+	// Whoever sits at a signed-in browser must not be able to take the account over: the current password first.
+	if err := a.confirmPassword(r, p, current, "зміна власного пароля"); err != nil {
 		return err
 	}
 	if problem := platform.PasswordProblem(pw); problem != "" {
@@ -189,25 +194,62 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 	}
 	ip := a.Trusted.ClientIP(r)
 	var token, device string
+	var removedKeys int64
 	err = a.write(r.Context(), func(tx *sql.Tx) error {
 		if _, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ?", hash, p.User.ID); err != nil {
 			return err
 		}
+		// Like a reset: a passkey registered from a hijacked session must not survive the new password.
+		res, err := tx.Exec("DELETE FROM passkeys WHERE user_id = ?", p.User.ID)
+		if err != nil {
+			return err
+		}
+		removedKeys, _ = res.RowsAffected()
 		// Every device is signed out; this one gets a fresh session.
 		if err := endUserSessions(tx, p.User.ID); err != nil {
 			return err
 		}
-		var err error
 		if token, device, err = startSession(tx, p.User.ID, a.now(), a.metaOf(r)); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено власний пароль", "")
+		detail := ""
+		if removedKeys > 0 {
+			detail = "ключі доступу видалено: " + strconv.FormatInt(removedKeys, 10)
+		}
+		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено власний пароль", detail)
 	})
 	if err != nil {
 		return err
 	}
 	SessionFrom(r).Start(p.User.ID, token, device)
-	writeJSON(w, http.StatusOK, messageDTO{"Ваш пароль змінено."})
+	msg := "Ваш пароль змінено."
+	if removedKeys > 0 {
+		msg = "Ваш пароль змінено. Ключі доступу видалено, додайте їх знову."
+	}
+	writeJSON(w, http.StatusOK, messageDTO{msg})
+	return nil
+}
+
+// confirmPassword checks the caller's current password, rate-limited and audited like a sign-in: the step-up for
+// changes that would let whoever sits at a signed-in browser keep the account (a new password, a new passkey).
+func (a *App) confirmPassword(r *http.Request, p *platform.Principal, current, action string) error {
+	ip, key := a.Trusted.ClientIP(r), normLogin(p.User.Login)
+	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
+		return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
+			Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+	}
+	var hash string
+	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = ?", p.User.ID).Scan(&hash); err != nil {
+		return err
+	}
+	if !platform.CheckPassword(current, hash) {
+		a.Limiter.RecordFailure(ip, key)
+		if err := a.audit(r, ip, p.User.Login, p.User.RoleLabel(), "невдале підтвердження пароля", action); err != nil {
+			return err
+		}
+		return FormError{Message: "Поточний пароль неправильний."}
+	}
+	a.Limiter.Clear(ip, key)
 	return nil
 }
 

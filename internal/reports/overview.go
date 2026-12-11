@@ -3,12 +3,13 @@ package reports
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"legkyi/internal/core"
 )
 
 // Overview adds the report figures to the administration overview.
-func Overview(ctx context.Context, q core.Querier, can func(codes ...string) bool, period string) ([]core.OverviewStat, error) {
+func Overview(ctx context.Context, q core.Querier, can func(codes ...string) bool, period string, _ time.Time) ([]core.OverviewStat, error) {
 	var stats []core.OverviewStat
 	one := func(query string, args ...any) (int, error) {
 		var n int

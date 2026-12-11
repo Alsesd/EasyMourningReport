@@ -284,7 +284,43 @@ func (a *App) listPasskeys(w http.ResponseWriter, r *http.Request, p *platform.P
 	return nil
 }
 
+// passkeyRecentSignIn: right after a sign-in (password or passkey) a passkey may be added without confirming the
+// password again (the offer after the first sign-in); later the current password is required.
+const passkeyRecentSignIn = 5 * time.Minute
+
+// signedInRecently reports whether the caller's session was started (signed in, or renewed by a password change)
+// within passkeyRecentSignIn.
+func (a *App) signedInRecently(r *http.Request) bool {
+	s := SessionFrom(r)
+	if s == nil || s.Token == "" {
+		return false
+	}
+	var created int64
+	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT created_at FROM user_sessions WHERE token_hash = ?", hashToken(s.Token)).Scan(&created); err != nil {
+		return false
+	}
+	return a.now().Sub(time.Unix(created, 0)) <= passkeyRecentSignIn
+}
+
 func (a *App) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request, p *platform.Principal) error {
+	body, err := ReadBody(r)
+	if err != nil {
+		return err
+	}
+	current := body.OptString("current_password", "", 256)
+	if err := body.Err(); err != nil {
+		return err
+	}
+	// A key registered from someone else's device would keep the account for them: outside the minutes after a
+	// sign-in, the current password must confirm it is the owner.
+	if !a.signedInRecently(r) {
+		if current == "" {
+			return HTTPError{Status: 403, Code: "password_required", Detail: "Підтвердьте поточний пароль, щоб додати ключ доступу."}
+		}
+		if err := a.confirmPassword(r, p, current, "додавання ключа доступу"); err != nil {
+			return err
+		}
+	}
 	rpID, _, err := a.relyingParty(r)
 	if err != nil {
 		return err

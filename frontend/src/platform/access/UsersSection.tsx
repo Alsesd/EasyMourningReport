@@ -14,6 +14,7 @@ import { useConfirm } from "@/ui/ConfirmDialog";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminSectionProps } from "@/platform/modules";
 import { MIN_PASSWORD_LENGTH, PASSWORD_RULE, isAcceptablePassword } from "@/platform/passwordPolicy";
+import { QueryError } from "@/ui/QueryError";
 
 const PLATFORM = "platform";
 
@@ -240,7 +241,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  const { data: users = [], isLoading } = useQuery({ queryKey: ["access", "users"], queryFn: () => accessApi.users() });
+  const { data: users = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ["access", "users"], queryFn: () => accessApi.users() });
   const { data: roles = [] } = useQuery({ queryKey: ["access", "roles"], queryFn: () => accessApi.roles() });
   const { data: organisations = [] } = useQuery({
     queryKey: ["access", "organisations"],
@@ -352,6 +353,8 @@ export default function UsersSection({ notify }: AdminSectionProps) {
         <div className="divide-y divide-border">
           {isLoading ? (
             <p className="p-6 text-sm text-text-muted">{uk.common.loading}</p>
+          ) : isError && users.length === 0 ? (
+            <QueryError error={error} onRetry={() => void refetch()} className="px-1" />
           ) : visible.length === 0 ? (
             <p className="p-6 text-sm text-text-muted text-center">{uk.access.noUsers}</p>
           ) : (

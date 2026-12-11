@@ -42,6 +42,30 @@ describe("api client", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 204, json: () => Promise.reject(new Error("no body")) })));
     expect(await api.get("/none")).toBeNull();
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false, status: 502, statusText: "Bad Gateway", json: () => Promise.reject(new Error("not json")) })));
-    await expect(api.get("/bad")).rejects.toMatchObject({ status: 502, message: "HTTP 502: Bad Gateway" });
+    await expect(api.get("/bad")).rejects.toMatchObject({ status: 502, message: "Сервер тимчасово недоступний. Спробуйте пізніше." });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false, status: 500, statusText: "Internal Server Error", json: () => Promise.reject(new Error("not json")) })));
+    await expect(api.get("/bad")).rejects.toMatchObject({ status: 500, message: "Помилка сервера (код 500)." });
+  });
+
+  it("turns a network failure into a Ukrainian ApiError with status 0", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("Failed to fetch"))));
+    const err = await api.get("/x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 0, message: "Помилка зв’язку із сервером. Перевірте з’єднання." });
+  });
+
+  it("rethrows an abort unchanged", async () => {
+    const abort = new DOMException("x", "AbortError");
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(abort)));
+    await expect(api.get("/x")).rejects.toBe(abort);
+  });
+
+  it("never shows the browser's English status text", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("<html>bad gateway</html>", { status: 502, statusText: "Bad Gateway" }))));
+    const err = (await api.get("/x").catch((e: unknown) => e)) as ApiError;
+    expect(err.status).toBe(502);
+    expect(err.message).not.toMatch(/HTTP|Bad Gateway/);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("<html>portal</html>", { status: 200 }))));
+    await expect(api.get("/x")).rejects.toBeInstanceOf(ApiError);
   });
 });

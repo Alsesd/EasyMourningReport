@@ -253,3 +253,49 @@ func TestFirstUserOfANewOrganisationGetsTheDeskRoleOnAFreshDatabase(t *testing.T
 		t.Fatalf("the first user must hold the desk role, got %d", n)
 	}
 }
+
+// A division manager may edit only colleagues who hold no more than they do (as for a password reset or a delete).
+func TestOrgManagerCannotEditStrongerColleague(t *testing.T) {
+	e := newEnv(t, nil)
+	boss := e.as("boss", "Boss-pass1")
+	a := boss.json("POST", "/api/v1/organisations", `{"name":"A","first_user":{"login":"clerka","password":"Clerk-pass1"}}`, 201)
+	aid := itoa(int(num(a["id"])))
+	mgrRole := boss.json("POST", "/api/v1/roles", `{"name":"Керівник підрозділу","permissions":["org.users.manage","reports.submit"]}`, 201)
+	dispRole := boss.json("POST", "/api/v1/roles", `{"name":"Диспетчер","permissions":["transport.orders.manage","reports.submit"]}`, 201)
+	boss.json("POST", "/api/v1/users", `{"login":"mgr","password":"Mgr-pass-1234","organisation_id":`+aid+`,"role_ids":[`+itoa(int(num(mgrRole["id"])))+`]}`, 201)
+	disp := boss.json("POST", "/api/v1/users", `{"login":"disp","password":"Disp-pass-1234","organisation_id":`+aid+`,"role_ids":[`+itoa(int(num(dispRole["id"])))+`]}`, 201)
+	dispSession := e.as("disp", "Disp-pass-1234")
+	mgr := e.as("mgr", "Mgr-pass-1234")
+
+	did := itoa(int(num(disp["id"])))
+	mgr.json("PUT", "/api/v1/users/"+did, `{"login":"xx","active":false,"role_ids":[]}`, 403)
+	if n := count(e, "SELECT COUNT(*) FROM users WHERE id = ? AND login = 'disp' AND active = 1", num(disp["id"])); n != 1 {
+		t.Fatal("the refused edit changed the colleague")
+	}
+	dispSession.json("GET", "/api/v1/session", "", 200) // still signed in
+
+	// A weaker colleague can still be edited.
+	weak := mgr.json("POST", "/api/v1/users", `{"login":"newbie","password":"Newbie-pass-1234","role_ids":[`+itoa(int(num(mgrRole["id"])))+`]}`, 201)
+	mgr.json("PUT", "/api/v1/users/"+itoa(int(num(weak["id"]))), `{"login":"newbie2","active":false,"role_ids":[]}`, 200)
+}
+
+// A role held by platform staff (no division) cannot be moved into a division.
+func TestRoleHeldByPlatformUsersCannotMoveIntoADivision(t *testing.T) {
+	e := newEnv(t, nil)
+	boss := e.as("boss", "Boss-pass1")
+	a := boss.json("POST", "/api/v1/organisations", `{"name":"A"}`, 201)
+	aid := itoa(int(num(a["id"])))
+	role := boss.json("POST", "/api/v1/roles", `{"name":"Диспетчер","permissions":["transport.orders.manage"]}`, 201)
+	rid := itoa(int(num(role["id"])))
+	boss.json("POST", "/api/v1/users", `{"login":"dispatcher","password":"Disp-pass-1234","role_ids":[`+rid+`]}`, 201)
+	w := boss.do("PUT", "/api/v1/roles/"+rid, `{"name":"Диспетчер","organisation_id":`+aid+`,"permissions":["transport.orders.manage"]}`)
+	if w.Code != 422 || !strings.Contains(w.Body.String(), "Роль призначено користувачам інших підрозділів") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if n := count(e, "SELECT COUNT(*) FROM roles WHERE id = ? AND organisation_id IS NULL", num(role["id"])); n != 1 {
+		t.Fatal("the role moved")
+	}
+	// Held by nobody, it moves.
+	free := boss.json("POST", "/api/v1/roles", `{"name":"Вільна","permissions":["transport.orders.manage"]}`, 201)
+	boss.json("PUT", "/api/v1/roles/"+itoa(int(num(free["id"]))), `{"name":"Вільна","organisation_id":`+aid+`,"permissions":["transport.orders.manage"]}`, 200)
+}

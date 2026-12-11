@@ -32,6 +32,10 @@ describe("NotificationBell", () => {
     vi.spyOn(notificationsApi, "list").mockResolvedValue({ unread: 2, items: [item(2), item(1, { read: true })] });
     renderBell();
     const bell = await screen.findByRole("button", { name: "Сповіщення, непрочитаних: 2" });
+    // The count is drawn in the page ink on amber: readable in both themes (white failed in dark, about 2.1:1).
+    const badge = within(bell).getByText("2");
+    expect(badge.className).toContain("text-page");
+    expect(badge.className).not.toContain("text-white");
     fireEvent.click(bell);
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Замовлення 2: прийнято")).toBeDefined();

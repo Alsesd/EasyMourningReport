@@ -1,6 +1,6 @@
 /** Server errors in the words of the dispatcher and the desks. */
 
-import { ApiError } from "@/platform/api/client";
+import { ApiError, statusMessage } from "@/platform/api/client";
 import { uk } from "./i18n";
 
 const t = uk.transport;
@@ -14,9 +14,10 @@ export function errorCode(err: unknown): string | undefined {
   return undefined;
 }
 
-/** `car_required` has its own sentence; a busy-car 409 carries the server's Ukrainian detail, with a fallback if it is empty. */
+/** `car_required` has its own sentence; a busy car or hall (409) carries the server's Ukrainian detail (it names the busy block), with a fallback if it is empty. */
 export function transportError(err: unknown): string {
   if (errorCode(err) === "car_required") return t.carRequired;
-  if (err instanceof ApiError && err.status === 409 && /^HTTP 409/.test(err.message)) return t.carBusyFallback;
+  // A 409 without a detail of its own carries only the client's generic status text.
+  if (err instanceof ApiError && err.status === 409 && err.message === statusMessage(409)) return t.carBusyFallback;
   return err instanceof Error ? err.message : uk.common.error;
 }

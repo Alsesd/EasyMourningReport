@@ -7,10 +7,11 @@ const car = (id: number, display: string): Car => ({ id, plate: display.replace(
 const cars = [car(1, "АА 1111 АА"), car(2, "КК 7777 КК")];
 const order = (id: number, over: Partial<TransportOrderDTO>): TransportOrderDTO => ({
   id, organisation: { id: 3, name: "Філія А" }, service_date: "2026-11-09", deceased: `П${id}`, notes: "", same_car: false, military: false, status: "accepted", reply_note: "",
-  delivery: null, carriers: null, sort_time: "09:00", submitted_by: "", created_at: "", updated_at: "", can_edit: false, next_statuses: [], events: [], ...over,
+  delivery: null, carriers: null, sort_time: "09:00", submitted_by: "", created_at: "", updated_at: "", can_edit: false, next_statuses: [], events: [],
+  ritual: null, trip_minutes: 120, car_bookings: [], can_override: false, ...over,
 });
 const delivery = (time: string, car_id: number | null, car_number = "") => ({ car_number, car_id, departure: "а", time, destination: "б", stops: [] });
-const carry = (time: string, car_id: number | null, car_number = "") => ({ car_number, car_id, departure: "б", count: 4 as const, time, cemetery_number: "1", stops: ["в"] });
+const carry = (time: string, car_id: number | null, car_number = "") => ({ car_number, car_id, departure: "б", count: 4 as const, time, cemetery_number: "", stops: ["в"], final: { kind: "cemetery" as const, place_id: 7, place: "Байкове" }, time_from_ritual: false });
 const run = (id: number, time: string, c: Car, status: Run["status"] = "planned"): Run => ({
   id, kind: "goods", service_date: "2026-11-09", car: c, time, departure: "Склад", notes: "", status, created_by_name: "", created_at: "", updated_at: "", stops: [], manifest: [],
 });

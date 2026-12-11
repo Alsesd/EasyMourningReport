@@ -52,10 +52,10 @@ describe("AdminLayout", () => {
   it("keeps the maker mark Easter egg", () => {
     renderLayout();
     // The rail (desktop) and the top bar (mobile) each carry the mark; CSS shows one of them.
-    const trigger = screen.getAllByRole("button", { name: "Reveal creator credit" })[0];
+    const trigger = screen.getAllByRole("button", { name: "Показати автора" })[0];
     fireEvent.click(trigger);
     expect(screen.getAllByText("Alsesd").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Hide creator credit" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Сховати автора" })).toBeDefined();
   });
 
   it("shows who is signed in through the account menu", () => {

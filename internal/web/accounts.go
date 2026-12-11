@@ -651,6 +651,11 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if err != nil {
 			return err
 		}
+		// Like a password reset or a delete: a division manager may only change accounts that hold no more than
+		// they do (no disabling or renaming a dispatcher or a reviewer).
+		if !p.Can(platform.UsersManage) && !a.rules().HoldsNoMoreThan(p, user) {
+			return HTTPError{Status: 403, Detail: "Недостатньо прав для зміни цього користувача."}
+		}
 		org, err := platform.ResolveTargetOrganisation(ctx, tx, p, orgID)
 		if err != nil {
 			return err
@@ -1089,7 +1094,7 @@ func (a *App) updateRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if !sameInt64Ptr(oid, role.OrgID) && oid != nil {
 			var elsewhere int
 			if err := tx.QueryRowContext(ctx, `SELECT COUNT(u.id) FROM users u JOIN user_roles ur ON ur.user_id = u.id
-				WHERE ur.role_id = ? AND u.organisation_id != ?`, rid, *oid).Scan(&elsewhere); err != nil {
+				WHERE ur.role_id = ? AND u.organisation_id IS NOT ?`, rid, *oid).Scan(&elsewhere); err != nil { // platform users (NULL) count too
 				return err
 			}
 			if elsewhere > 0 {

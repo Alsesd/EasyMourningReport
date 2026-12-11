@@ -350,7 +350,7 @@ func (a *App) overview(w http.ResponseWriter, r *http.Request, p *platform.Princ
 		if m.Overview == nil {
 			continue
 		}
-		stats, err := m.Overview(ctx, a.Store.R, p.Can, a.currentPeriod())
+		stats, err := m.Overview(ctx, a.Store.R, p.Can, a.currentPeriod(), a.now().In(a.zone()))
 		if err != nil {
 			return err
 		}

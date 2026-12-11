@@ -327,7 +327,7 @@ func TestAuditRowsText(t *testing.T) {
 	e.login("Ghost ", "x")
 	e.login("boss", "bad")
 	c := sessionCookie(e.login("boss", "Boss-pass1"))
-	changed := e.do("PUT", "/api/v1/me/password", `{"password":"Another-pass1"}`, nil, c)
+	changed := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"Another-pass1"}`, nil, c)
 	e.do("POST", "/api/v1/auth/logout", "", nil, sessionCookie(changed)) // the old cookie died with the password change
 	got := e.audit()
 	ts := "2026-11-06 10:00:00.000000"
@@ -390,7 +390,7 @@ func TestDisabledAccountsAndArchivedOrganisations(t *testing.T) {
 	// A rolled-back write must not leave an audit row behind.
 	e.st.W.Exec("UPDATE users SET active = 1")
 	before := len(e.audit())
-	r := e.do("PUT", "/api/v1/me/password", `{"password":"short"}`, nil, sessionCookie(e.login("clerk", "pw")))
+	r := e.do("PUT", "/api/v1/me/password", `{"current_password":"pw","password":"short"}`, nil, sessionCookie(e.login("clerk", "pw")))
 	if r.Code != 422 || len(e.audit()) != before+1 { // +1 is the successful login above
 		t.Fatalf("%d audit rows %d->%d", r.Code, before, len(e.audit()))
 	}
@@ -401,7 +401,7 @@ func TestEffectivePermissions(t *testing.T) {
 	r := e.login("boss", "Boss-pass1")
 	var dto sessionDTO
 	json.Unmarshal(r.Body.Bytes(), &dto)
-	want := "management.dashboard.view,platform.audit.view,platform.organisations.manage,platform.roles.manage,platform.system.manage,platform.users.manage,reports.catalog.manage,reports.review,reports.settings.manage,transport.orders.manage,transport.orders.view_all"
+	want := "management.dashboard.view,platform.audit.view,platform.organisations.manage,platform.roles.manage,platform.system.manage,platform.users.manage,reports.catalog.manage,reports.review,reports.settings.manage,transport.orders.manage,transport.orders.override,transport.orders.view_all"
 	if strings.Join(dto.Permissions, ",") != want {
 		t.Fatalf("%v", dto.Permissions)
 	}
@@ -462,4 +462,44 @@ func (e *env) dropped(method, path string, cookies ...*http.Cookie) (aborted boo
 	}()
 	e.do(method, path, "", nil, cookies...)
 	return false
+}
+
+// Changing your own password asks for the current one (rate limited like a sign-in) and removes your passkeys.
+func TestOwnPasswordChangeNeedsTheCurrentOneAndRemovesPasskeys(t *testing.T) {
+	e := newEnv(t, nil)
+	c := sessionCookie(e.login("boss", "Boss-pass1"))
+	if w := e.registerPasskey(t, newAuthenticator(t), c, okFlag|flagAT); w.Code != 200 {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := e.do("PUT", "/api/v1/me/password", `{"password":"Another-pass1"}`, nil, c); w.Code != 422 || !strings.Contains(w.Body.String(), "current_password") {
+		t.Fatalf("missing: %d %s", w.Code, w.Body)
+	}
+	var hash string
+	e.st.R.QueryRow("SELECT password_hash FROM users WHERE login = 'boss'").Scan(&hash)
+	for i := 0; i < 5; i++ {
+		w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Wrong-pass1","password":"Another-pass1"}`, nil, c)
+		if w.Code != 422 || !strings.Contains(w.Body.String(), "Поточний пароль неправильний.") {
+			t.Fatalf("wrong %d: %d %s", i, w.Code, w.Body)
+		}
+	}
+	var now string
+	e.st.R.QueryRow("SELECT password_hash FROM users WHERE login = 'boss'").Scan(&now)
+	if now != hash {
+		t.Fatal("a wrong current password changed the hash")
+	}
+	if w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"Another-pass1"}`, nil, c); w.Code != 429 || w.Header().Get("Retry-After") == "" {
+		t.Fatalf("rate limit: %d", w.Code)
+	}
+	if n := count(e, "SELECT COUNT(*) FROM audit_log WHERE action = 'невдале підтвердження пароля' AND detail = 'зміна власного пароля'"); n != 5 {
+		t.Fatalf("audit: %d", n)
+	}
+	e.lim.Clear("testclient", "boss")
+	e.now = e.now.Add(20 * time.Minute)
+	w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"Another-pass1"}`, nil, c)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "Ключі доступу видалено") {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	if n := count(e, "SELECT COUNT(*) FROM passkeys"); n != 0 {
+		t.Fatalf("passkeys left: %d", n)
+	}
 }

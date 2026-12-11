@@ -337,14 +337,26 @@ func (a *api) readStoreDay(w http.ResponseWriter, r *http.Request, p *core.Calle
 	return nil
 }
 
+// maxQuantity caps a day line's quantities. With a price of at most maxCents, a month of lines stays far inside
+// int64 when SQL sums quantity * unit_price_cents (an overflow there turns the sum into a REAL and the reads fail).
+const maxQuantity = 100_000
+
 func readSaveLines(body *core.Body) []saveLine {
 	var lines []saveLine
 	for _, item := range body.ObjectList("quantities", 5000) {
+		qty := item.Int("quantity", 0, false)
+		if qty > maxQuantity {
+			item.Fail("quantity", "Забагато", "value_error")
+		}
+		calc := item.OptIntMin("quantity_calc", 0)
+		if calc != nil && *calc > maxQuantity {
+			item.Fail("quantity_calc", "Забагато", "value_error")
+		}
 		lines = append(lines, saveLine{
 			product: item.Int("product_id", 0, true),
 			price:   item.Int("price_cents", 0, false),
-			qty:     item.Int("quantity", 0, false),
-			calc:    item.OptIntMin("quantity_calc", 0),
+			qty:     qty,
+			calc:    calc,
 		})
 	}
 	return lines

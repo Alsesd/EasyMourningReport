@@ -1,5 +1,6 @@
 /**
- * Transport: one page, four tabs (URL `?tab=`): orders, product requests, the dispatcher's day board, the fleet.
+ * Transport: one page, six tabs (URL `?tab=`): orders, the week's time sheet, product requests, the dispatcher's day
+ * board, the fleet and the places (mourning houses, morgues, cemeteries).
  * A tab is offered only to people whose permissions allow it; an unknown or forbidden `?tab=` opens the first one.
  */
 
@@ -9,21 +10,25 @@ import { BoardPanel } from "@/modules/transport/components/BoardPanel";
 import { ProductsPanel } from "@/modules/transport/components/ProductsPanel";
 import { FleetPanel } from "@/modules/transport/components/FleetPanel";
 import { OrdersPanel } from "@/modules/transport/components/OrdersPanel";
+import { PlacesPanel } from "@/modules/transport/components/PlacesPanel";
+import { TimesheetPanel } from "@/modules/transport/components/TimesheetPanel";
 import { uk } from "@/modules/transport/i18n";
-import { TP } from "@/modules/transport/permissions";
+import { ANY_TRANSPORT, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { PageHeader } from "@/ui/PageHeader";
 import { cn } from "@/ui/utils";
 
 const t = uk.transport;
 
-type TabId = "orders" | "products" | "board" | "fleet";
+type TabId = "orders" | "timesheet" | "products" | "board" | "fleet" | "places";
 
 const TABS: { id: TabId; permissions: string[] }[] = [
-  { id: "orders", permissions: [TP.create, TP.manage, TP.viewAll] },
+  { id: "orders", permissions: [TP.create, TP.manage, TP.viewAll, TP.override] },
+  { id: "timesheet", permissions: ANY_TRANSPORT },
   { id: "products", permissions: [TP.create, TP.manage, TP.viewAll] },
   { id: "board", permissions: [TP.manage, TP.viewAll] },
   { id: "fleet", permissions: [TP.manage] },
+  { id: "places", permissions: [TP.manage] },
 ];
 
 export default function TransportPage() {
@@ -83,7 +88,9 @@ export default function TransportPage() {
           {current.id === "orders" && <OrdersPanel />}
           {current.id === "products" && <ProductsPanel />}
           {current.id === "board" && <BoardPanel />}
+          {current.id === "timesheet" && <TimesheetPanel />}
           {current.id === "fleet" && <FleetPanel />}
+          {current.id === "places" && <PlacesPanel />}
         </div>
       )}
     </div>

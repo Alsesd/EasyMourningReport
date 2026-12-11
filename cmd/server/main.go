@@ -105,7 +105,9 @@ func serve(exe string) (bool, error) {
 	if err := st.EnsureSchema(); err != nil {
 		return false, err
 	}
-	if err := seed(st); err != nil {
+	// The business zone (APP_TIMEZONE): "today" for the seed, the modules and the reminders.
+	sched := schedulerConfig()
+	if err := seed(st, sched.Loc); err != nil {
 		return false, err
 	}
 	backups := &store.Backups{Store: st, Dir: cfg.BackupsDir, Keep: cfg.BackupKeep}
@@ -181,7 +183,6 @@ func serve(exe string) (bool, error) {
 		// Only the local cloudflared may set the client address (X-Forwarded-For).
 		Trusted: web.ParseTrustedHosts(orEnv("FORWARDED_ALLOW_IPS", "127.0.0.1")),
 	}
-	sched := schedulerConfig()
 	deps.Zone = sched.Loc // modules count days and months in the business zone, not the machine's
 	handler := web.New(deps)
 	// Background jobs (the modules' daily reminders, notification pruning).
@@ -273,18 +274,21 @@ func atoiEnv(k string, def int) int {
 	return def
 }
 
-func seed(st *store.Store) error {
+// seed runs the first-run seed and the modules' backfills. now is in the business zone loc, so a module's "today"
+// is the desks' day, not the machine's.
+func seed(st *store.Store, loc *time.Location) error {
 	tx, err := st.W.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if err := platform.Seed(tx, os.Getenv, os.Stdout, time.Now(), registry.Installed().Seeds()...); err != nil {
+	now := time.Now().In(loc)
+	if err := platform.Seed(tx, os.Getenv, os.Stdout, now, registry.Installed().Seeds()...); err != nil {
 		return err
 	}
 	// Idempotent, insert-only backfills of the modules (e.g. the transport fleet from existing orders).
 	for _, startup := range registry.Installed().Startups() {
-		if err := startup(context.Background(), tx, time.Now()); err != nil {
+		if err := startup(context.Background(), tx, now); err != nil {
 			return err
 		}
 	}

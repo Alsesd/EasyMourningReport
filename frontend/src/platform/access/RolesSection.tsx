@@ -13,6 +13,7 @@ import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminSectionProps } from "@/platform/modules";
+import { QueryError } from "@/ui/QueryError";
 
 type Scope = "platform" | "organisation";
 
@@ -164,7 +165,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
-  const { data: roles = [], isLoading } = useQuery({ queryKey: ["access", "roles"], queryFn: () => accessApi.roles() });
+  const { data: roles = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ["access", "roles"], queryFn: () => accessApi.roles() });
   const { data: permissions = [] } = useQuery({ queryKey: ["access", "permissions"], queryFn: () => accessApi.permissions() });
   const { data: organisations = [] } = useQuery({ queryKey: ["access", "organisations"], queryFn: () => accessApi.organisations() });
   const labels = useMemo(() => new Map(permissions.map((p) => [p.code, p.label])), [permissions]);
@@ -232,6 +233,8 @@ export default function RolesSection({ notify }: AdminSectionProps) {
         <div className="divide-y divide-border">
           {isLoading ? (
             <SkeletonRows rows={3} className="border-t-0" />
+          ) : isError && roles.length === 0 ? (
+            <QueryError error={error} onRetry={() => void refetch()} className="px-1" />
           ) : (
             roles.map((role) => {
               const editing = editingId === role.id;

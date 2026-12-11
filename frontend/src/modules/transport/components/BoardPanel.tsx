@@ -5,7 +5,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CarFront, PackageOpen, Pencil, Plus, Route, Truck } from "lucide-react";
+import { Building2, CarFront, PackageOpen, Pencil, Plus, Route, Truck } from "lucide-react";
 import { transportApi } from "@/modules/transport/api";
 import { buildLanes, type Lane, type LaneEntry } from "@/modules/transport/board";
 import { AssignmentForm } from "@/modules/transport/components/AssignmentForm";
@@ -64,6 +64,14 @@ function LaneRow({
               <p className="text-sm text-text-muted">
                 {o.organisation.name} · {parts}
               </p>
+              {o.ritual && (
+                <p className="flex items-center gap-1.5 text-sm text-text-main">
+                  <Building2 className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span>
+                    {t.ritual}: {o.ritual.place || "—"} · <span className="figure">{o.ritual.time}–{o.ritual.end}</span>
+                  </span>
+                </p>
+              )}
             </div>
           </div>
           <OrderStatus status={o.status} />

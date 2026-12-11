@@ -1,5 +1,5 @@
 import { dropPushSubscription } from "@/platform/device/push";
-import React, { createContext, useContext } from "react";
+import React, { createContext, useCallback, useContext, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/platform/api/client";
 import { passkeyApi, type PasskeyLoginOptions } from "@/platform/auth/passkeys";
@@ -9,6 +9,11 @@ import type { SessionDTO, LoginDTO, MessageDTO } from "@/platform/api/types";
 interface AuthContextType {
   session: SessionDTO | null;
   isLoading: boolean;
+  /**
+   * The session could not be read (network down, 5xx, the request paused offline) and nothing is known yet.
+   * Not the same as signed out (a 401): the routes show a retry instead of sending the person to /login.
+   */
+  connectionError: boolean;
   isAuthenticated: boolean;
   login: (credentials: LoginDTO) => Promise<SessionDTO>;
   /** Biometric sign-in with a registered passkey. */
@@ -27,6 +32,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const {
     data: session,
     isLoading,
+    isError,
+    fetchStatus,
     refetch,
   } = useQuery<SessionDTO | null>({
     queryKey: ["session"],
@@ -48,6 +55,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     staleTime: 5 * 60 * 1000,
   });
+  const connectionError = session === undefined && (isError || fetchStatus === "paused");
+
+  // A tab coming back into view re-checks the session, so one that ended meanwhile (or expired) is noticed
+  // before the next action fails.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void queryClient.invalidateQueries({ queryKey: ["session"] });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [queryClient]);
 
   const loginMutation = useMutation({
     mutationFn: async (credentials: LoginDTO) => {
@@ -92,9 +110,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await logoutMutation.mutateAsync();
   };
 
-  const refetchSession = async () => {
+  const refetchSession = useCallback(async () => {
     await refetch();
-  };
+  }, [refetch]);
 
   const can = (...codes: string[]) =>
     Boolean(session && codes.some((code) => session.permissions?.includes(code)));
@@ -104,6 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         session: session ?? null,
         isLoading,
+        connectionError,
         isAuthenticated: Boolean(session),
         login,
         loginWithPasskey,

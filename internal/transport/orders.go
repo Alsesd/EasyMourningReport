@@ -67,16 +67,72 @@ type Delivery struct {
 	Stops                []string // optional transit stops
 }
 
-// Carriers is the bearers' part ("на плечах"): how many men, when, the transit stops on the way (for the
-// ceremony: at least one) and the cemetery number at the end.
+// Carriers is the bearers' part ("на плечах"): how many men, when the car takes the coffin (right after the ritual
+// when there is one), the optional stops on the way (a church) and the final point: a cemetery, or a morgue for a
+// cremation.
 type Carriers struct {
 	CarNumber, Departure string // the car that takes the coffin: the delivery's car or another one
 	CarID                int64  // the fleet car, 0 = none
 	Count                int    // 4 or 6 men
-	Time                 string
-	CemeteryNumber       string
+	Time                 string // the effective carrying time (with a ritual: its end)
+	CemeteryNumber       string // old rows only (before the final point existed); new orders store ''
+	Final                *Final // nil on old rows
 	Stops                []string
 	Bearers              []string // the men the dispatcher assigned (at most Count)
+}
+
+// Final is where the carrying-out ends: a cemetery, or a morgue when there is a cremation.
+type Final struct {
+	Kind    string // FinalCemetery or FinalCremation
+	PlaceID int64
+	Place   string // name snapshot
+}
+
+// Ritual is the farewell: a mourning house or a morgue from Time for Minutes.
+type Ritual struct {
+	PlaceID   int64
+	Place     string // name snapshot
+	PlaceKind string // the place's kind (read from the places list; "" when unknown)
+	Time      string
+	Minutes   int
+}
+
+// End is when the ritual ends: HH:MM, "24:00" when it ends exactly at midnight, wrapped past midnight (only a manual
+// override can make it run that long).
+func (r Ritual) End() string {
+	t, err := time.Parse("15:04", r.Time)
+	if err != nil {
+		return ""
+	}
+	if t.Hour()*60+t.Minute()+r.Minutes == 24*60 {
+		return "24:00"
+	}
+	return t.Add(time.Duration(r.Minutes) * time.Minute).Format("15:04")
+}
+
+// endsByMidnight reports whether a ritual of n minutes from hhmm ends by 24:00 (exactly at midnight is fine).
+func endsByMidnight(hhmm string, n int) bool {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return true // a broken time is reported by its own check
+	}
+	return t.Hour()*60+t.Minute()+n <= 24*60
+}
+
+// msgCarryPastMidnight: the ritual ends at midnight, so the carrying-out after it would start the next day.
+const msgCarryPastMidnight = "Винос починається після прощання і має бути до півночі: перенесіть прощання на раніше"
+
+// addMinutes adds n minutes to an HH:MM time; ok is false when the result is not before midnight.
+func addMinutes(hhmm string, n int) (string, bool) {
+	t, err := time.Parse("15:04", hhmm)
+	if err != nil {
+		return "", false
+	}
+	end := t.Add(time.Duration(n) * time.Minute)
+	if end.Day() != t.Day() {
+		return "", false
+	}
+	return end.Format("15:04"), true
 }
 
 // ValidCrew: a crew is 4 or 6 men.
@@ -87,8 +143,15 @@ type Input struct {
 	ServiceDate, Deceased, Notes string
 	Military                     bool // an order for the army: it takes a car from an ordinary order
 	Delivery                     *Delivery
+	Ritual                       *Ritual
 	Carriers                     *Carriers
 	SameCar                      bool // the carriers use the delivery's car (resolved when the cars are looked up)
+	TripMinutes                  int  // the car trip length (0 = TripMinutes default)
+}
+
+// order is the input seen as an order (for the booking rules).
+func (in Input) order() Order {
+	return Order{ServiceDate: in.ServiceDate, Deceased: in.Deceased, Notes: in.Notes, Military: in.Military, Delivery: in.Delivery, Ritual: in.Ritual, Carriers: in.Carriers, TripMinutes: in.TripMinutes}
 }
 
 // HasCars reports whether every present part has a car (a fleet car or an old free-text number).
@@ -123,7 +186,9 @@ type Order struct {
 	Status, ReplyNote            string
 	Military                     bool
 	Delivery                     *Delivery
+	Ritual                       *Ritual
 	Carriers                     *Carriers
+	TripMinutes                  int // the car trip length (120 unless changed by an override)
 	SubmittedByID                int64
 	SubmittedByName              string
 	CreatedAt, UpdatedAt         int64
@@ -144,6 +209,9 @@ func (o Order) SortTime() string {
 	if o.Delivery != nil {
 		t = o.Delivery.Time
 	}
+	if o.Ritual != nil && o.Ritual.Time != "" && (t == "" || o.Ritual.Time < t) {
+		t = o.Ritual.Time
+	}
 	if o.Carriers != nil && (t == "" || o.Carriers.Time < t) {
 		t = o.Carriers.Time
 	}
@@ -163,19 +231,24 @@ var ErrNotFound = errors.New("transport order not found")
 const orderColumns = `o.id, o.organisation_id, org.name, o.service_date, o.deceased, o.notes, o.status, o.reply_note,
 	o.has_delivery, o.delivery_car, COALESCE(o.delivery_car_id, 0), o.delivery_from, o.delivery_time, o.destination,
 	o.has_carriers, o.carriers_car, COALESCE(o.carriers_car_id, 0), o.carriers_from, o.carriers_count, o.carriers_time, o.cemetery_number,
-	o.is_military, COALESCE(o.created_by_id, 0), o.created_by_name, o.created_at, o.updated_at`
+	o.is_military, COALESCE(o.created_by_id, 0), o.created_by_name, o.created_at, o.updated_at,
+	o.has_ritual, COALESCE(o.ritual_place_id, 0), o.ritual_place, COALESCE((SELECT kind FROM transport_places WHERE id = o.ritual_place_id), ''),
+	o.ritual_time, o.ritual_minutes, o.trip_minutes, o.final_kind, COALESCE(o.final_place_id, 0), o.final_place`
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanOrder(r scanner) (Order, error) {
 	var o Order
-	var hasD, hasC, mil int
+	var hasD, hasC, hasR, mil int
 	var d Delivery
 	var c Carriers
+	var rt Ritual
+	var f Final
 	err := r.Scan(&o.ID, &o.OrganisationID, &o.OrganisationName, &o.ServiceDate, &o.Deceased, &o.Notes, &o.Status, &o.ReplyNote,
 		&hasD, &d.CarNumber, &d.CarID, &d.Departure, &d.Time, &d.Destination,
 		&hasC, &c.CarNumber, &c.CarID, &c.Departure, &c.Count, &c.Time, &c.CemeteryNumber,
-		&mil, &o.SubmittedByID, &o.SubmittedByName, &o.CreatedAt, &o.UpdatedAt)
+		&mil, &o.SubmittedByID, &o.SubmittedByName, &o.CreatedAt, &o.UpdatedAt,
+		&hasR, &rt.PlaceID, &rt.Place, &rt.PlaceKind, &rt.Time, &rt.Minutes, &o.TripMinutes, &f.Kind, &f.PlaceID, &f.Place)
 	if err != nil {
 		return o, err
 	}
@@ -183,7 +256,13 @@ func scanOrder(r scanner) (Order, error) {
 	if hasD == 1 {
 		o.Delivery = &d
 	}
+	if hasR == 1 {
+		o.Ritual = &rt
+	}
 	if hasC == 1 {
+		if f.Kind != "" {
+			c.Final = &f
+		}
 		o.Carriers = &c
 	}
 	return o, nil
@@ -394,18 +473,50 @@ func writeParts(ctx context.Context, tx *sql.Tx, id int64, in Input) error {
 	return nil
 }
 
+// partColumns are the content columns partArgs fills, in order.
+const partColumns = `service_date, deceased, notes, has_delivery, delivery_car, delivery_car_id, delivery_from, delivery_time, destination,
+	has_carriers, carriers_car, carriers_car_id, carriers_from, carriers_count, carriers_time, cemetery_number, is_military,
+	has_ritual, ritual_place_id, ritual_place, ritual_time, ritual_minutes, trip_minutes, final_kind, final_place_id, final_place`
+
+const partCount = 26
+
 func partArgs(in Input) []any {
 	var d Delivery
 	var c Carriers
+	var f Final
+	rt := Ritual{Minutes: RitualMinutes}
 	if in.Delivery != nil {
 		d = *in.Delivery
 	}
 	if in.Carriers != nil {
 		c = *in.Carriers
+		if c.Final != nil {
+			f = *c.Final
+		}
+	}
+	if in.Ritual != nil {
+		rt = *in.Ritual
+		if rt.Minutes == 0 {
+			rt.Minutes = RitualMinutes
+		}
+	}
+	trip := in.TripMinutes
+	if trip == 0 {
+		trip = TripMinutes
 	}
 	return []any{in.ServiceDate, in.Deceased, in.Notes,
 		b2i(in.Delivery != nil), d.CarNumber, nullID(d.CarID), d.Departure, d.Time, d.Destination,
-		b2i(in.Carriers != nil), c.CarNumber, nullID(c.CarID), c.Departure, c.Count, c.Time, c.CemeteryNumber, b2i(in.Military)}
+		b2i(in.Carriers != nil), c.CarNumber, nullID(c.CarID), c.Departure, c.Count, c.Time, c.CemeteryNumber, b2i(in.Military),
+		b2i(in.Ritual != nil), nullID(rt.PlaceID), rt.Place, rt.Time, rt.Minutes, trip, f.Kind, nullID(f.PlaceID), f.Place}
+}
+
+// setClause is "a = ?, b = ?, ..." over partColumns (for an UPDATE in the order of partArgs).
+func setClause() string {
+	cols := strings.Split(partColumns, ",")
+	for i, c := range cols {
+		cols[i] = strings.TrimSpace(c) + " = ?"
+	}
+	return strings.Join(cols, ", ")
 }
 
 // nullID stores 0 as NULL (no fleet car).
@@ -425,11 +536,9 @@ func addEvent(ctx context.Context, tx *sql.Tx, id int64, now time.Time, userID i
 // CreateOrder stores a new order of the organisation, signed by the submitting employee.
 func CreateOrder(ctx context.Context, tx *sql.Tx, orgID, userID int64, userName string, in Input, now time.Time) (int64, error) {
 	args := append(partArgs(in), orgID, Submitted, userID, userName, now.Unix(), now.Unix())
-	res, err := tx.ExecContext(ctx, `INSERT INTO transport_orders
-		(service_date, deceased, notes, has_delivery, delivery_car, delivery_car_id, delivery_from, delivery_time, destination,
-		 has_carriers, carriers_car, carriers_car_id, carriers_from, carriers_count, carriers_time, cemetery_number, is_military,
+	res, err := tx.ExecContext(ctx, `INSERT INTO transport_orders (`+partColumns+`,
 		 organisation_id, status, created_by_id, created_by_name, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, args...)
+		VALUES (`+strings.Repeat("?, ", partCount)+`?, ?, ?, ?, ?, ?)`, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -443,9 +552,7 @@ func CreateOrder(ctx context.Context, tx *sql.Tx, orgID, userID int64, userName 
 // UpdateOrder replaces the content of an order (the caller checks that it may still be edited).
 func UpdateOrder(ctx context.Context, tx *sql.Tx, id, userID int64, userName string, in Input, now time.Time) error {
 	args := append(partArgs(in), now.Unix(), id)
-	if _, err := tx.ExecContext(ctx, `UPDATE transport_orders SET
-		service_date = ?, deceased = ?, notes = ?, has_delivery = ?, delivery_car = ?, delivery_car_id = ?, delivery_from = ?, delivery_time = ?, destination = ?,
-		has_carriers = ?, carriers_car = ?, carriers_car_id = ?, carriers_from = ?, carriers_count = ?, carriers_time = ?, cemetery_number = ?, is_military = ?, updated_at = ? WHERE id = ?`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE transport_orders SET `+setClause()+`, updated_at = ? WHERE id = ?`, args...); err != nil {
 		return err
 	}
 	if err := writeParts(ctx, tx, id, in); err != nil {
@@ -459,7 +566,8 @@ func UpdateOrder(ctx context.Context, tx *sql.Tx, id, userID int64, userName str
 	if _, err := tx.ExecContext(ctx, "DELETE FROM transport_order_stops WHERE order_id = ? AND part = 'bearers' AND position >= ?", id, keep); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ? WHERE id = ? AND status = ?", Submitted, id, Bumped); err != nil {
+	// A bumped order goes back to submitted; the «Авто знято…» note is done with (the bumped event keeps it).
+	if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ?, reply_note = '' WHERE id = ? AND status = ?", Submitted, id, Bumped); err != nil {
 		return err
 	}
 	return addEvent(ctx, tx, id, now, userID, userName, "edited", "", "")
@@ -553,8 +661,8 @@ func CountByDay(ctx context.Context, q core.Querier, f Filter) ([]DayCount, erro
 	return out, rows.Err()
 }
 
-// SetAssignment stores the car, time and stops the dispatcher chose for the parts present in o (the other columns
-// stay as they are) and writes the history line. A bumped order that gets a car goes back to submitted, like an
+// SetAssignment stores the car, time and stops the dispatcher chose for the parts present in o, and the ritual's
+// place and time (the other columns stay as they are), and writes the history line. A bumped order that gets a car goes back to submitted, like an
 // edit by the desk, so the dispatcher can accept it.
 func SetAssignment(ctx context.Context, tx *sql.Tx, o Order, userID int64, userName, note string, now time.Time) error {
 	if o.Delivery != nil {
@@ -564,8 +672,14 @@ func SetAssignment(ctx context.Context, tx *sql.Tx, o Order, userID int64, userN
 		}
 	}
 	if o.Carriers != nil {
-		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET carriers_car = ?, carriers_car_id = ?, carriers_time = ? WHERE id = ?",
-			o.Carriers.CarNumber, nullID(o.Carriers.CarID), o.Carriers.Time, o.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET carriers_car = ?, carriers_car_id = ?, carriers_time = ?, carriers_from = ? WHERE id = ?",
+			o.Carriers.CarNumber, nullID(o.Carriers.CarID), o.Carriers.Time, o.Carriers.Departure, o.ID); err != nil {
+			return err
+		}
+	}
+	if o.Ritual != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET ritual_place_id = ?, ritual_place = ?, ritual_time = ? WHERE id = ?",
+			nullID(o.Ritual.PlaceID), o.Ritual.Place, o.Ritual.Time, o.ID); err != nil {
 			return err
 		}
 	}
@@ -578,8 +692,8 @@ func SetAssignment(ctx context.Context, tx *sql.Tx, o Order, userID int64, userN
 	if err := addEvent(ctx, tx, o.ID, now, userID, userName, "assignment", "", note); err != nil {
 		return err
 	}
-	if o.Status == Bumped {
-		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ? WHERE id = ?", Submitted, o.ID); err != nil {
+	if o.Status == Bumped { // back to submitted, without the stale «Авто знято…» note
+		if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET status = ?, reply_note = '' WHERE id = ?", Submitted, o.ID); err != nil {
 			return err
 		}
 		return addEvent(ctx, tx, o.ID, now, userID, userName, "status", Submitted, "")

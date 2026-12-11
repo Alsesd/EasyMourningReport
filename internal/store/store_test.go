@@ -454,3 +454,60 @@ func TestTransportV2TablesAndColumnsAppearOnAnExistingDatabase(t *testing.T) {
 		})
 	}
 }
+
+// A database from before transport v3 (orders without ritual, trip length or final point; no places table) takes the
+// new table and columns: old rows keep their data and get the defaults, a second start changes nothing.
+func TestTransportV3PlacesAndOrderColumnsAppearOnAnOlderDatabase(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`INSERT INTO organisations (name, archived) VALUES ('Філія', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	// The order table as the transport v2 release had it.
+	if _, err := s.W.Exec(`CREATE TABLE transport_orders (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, organisation_id INTEGER NOT NULL REFERENCES organisations (id),
+		service_date TEXT NOT NULL, deceased TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '',
+		has_delivery INTEGER NOT NULL DEFAULT 0, delivery_car TEXT NOT NULL DEFAULT '', delivery_from TEXT NOT NULL DEFAULT '',
+		delivery_time TEXT NOT NULL DEFAULT '', destination TEXT NOT NULL DEFAULT '', has_carriers INTEGER NOT NULL DEFAULT 0,
+		carriers_car TEXT NOT NULL DEFAULT '', carriers_from TEXT NOT NULL DEFAULT '', carriers_count INTEGER NOT NULL DEFAULT 0,
+		carriers_time TEXT NOT NULL DEFAULT '', cemetery_number TEXT NOT NULL DEFAULT '', is_military INTEGER NOT NULL DEFAULT 0,
+		status TEXT NOT NULL, reply_note TEXT NOT NULL DEFAULT '', created_by_id INTEGER, created_by_name TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, delivery_car_id INTEGER, carriers_car_id INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.W.Exec(`INSERT INTO transport_orders (organisation_id, service_date, deceased, has_carriers, carriers_time, cemetery_number, status, created_at, updated_at)
+		VALUES (1, '2026-11-06', 'Старий запис', 1, '12:00', '12', 'accepted', 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	var hasRitual, ritualMin, tripMin int
+	var ritualPlace, finalKind, cemetery string
+	var ritualID, finalID sql.NullInt64
+	if err := s.R.QueryRow(`SELECT has_ritual, ritual_place_id, ritual_place, ritual_minutes, trip_minutes, final_kind, final_place_id, cemetery_number
+		FROM transport_orders`).Scan(&hasRitual, &ritualID, &ritualPlace, &ritualMin, &tripMin, &finalKind, &finalID, &cemetery); err != nil {
+		t.Fatal(err)
+	}
+	if hasRitual != 0 || ritualID.Valid || ritualPlace != "" || ritualMin != 60 || tripMin != 120 || finalKind != "" || finalID.Valid || cemetery != "12" {
+		t.Fatalf("old row: %d %v %q %d %d %q %v %q", hasRitual, ritualID, ritualPlace, ritualMin, tripMin, finalKind, finalID, cemetery)
+	}
+	ins := func(kind, name, key string) error {
+		_, err := s.W.Exec("INSERT INTO transport_places (kind, name, name_key, created_at, updated_at) VALUES (?, ?, ?, 1, 1)", kind, name, key)
+		return err
+	}
+	if err := ins("mourning_house", "Зал №1", "зал №1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ins("mourning_house", "ЗАЛ  №1", "зал №1"); err == nil {
+		t.Fatal("a name must be unique within its kind")
+	}
+	if err := ins("morgue", "Зал №1", "зал №1"); err != nil {
+		t.Fatalf("the same name of another kind is allowed: %v", err)
+	}
+	if err := ins("church", "Церква", "церква"); err == nil {
+		t.Fatal("an unknown kind must be refused")
+	}
+}

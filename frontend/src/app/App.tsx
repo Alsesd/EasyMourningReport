@@ -2,30 +2,25 @@ import { BiometricOffer } from "@/platform/account/BiometricOffer";
 import { DeviceSetup } from "@/platform/device/DeviceSetup";
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/platform/theme/ThemeContext";
 import { AuthProvider, useAuth } from "@/platform/auth/AuthContext";
+import { createAppQueryClient } from "@/platform/auth/queryClient";
 import { ModuleRegistryContext } from "@/platform/modules";
-import { PageSpinner, ProtectedRoute } from "@/app/routing/ProtectedRoute";
+import { PageSpinner, ProtectedRoute, SessionUnavailable } from "@/app/routing/ProtectedRoute";
 import { useLandingPath } from "@/app/routing/landing";
 import { LoginPage } from "@/app/pages/LoginPage";
 import { appModules } from "@/app/registry";
 
 const AdminLayout = lazy(() => import("@/app/layouts/AdminLayout"));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 1,
-    },
-  },
-});
+const queryClient = createAppQueryClient();
 
 function RootRedirect() {
-  const { session, isLoading } = useAuth();
+  const { session, isLoading, connectionError } = useAuth();
   const landing = useLandingPath();
   if (isLoading) return <PageSpinner />;
+  if (connectionError) return <SessionUnavailable />;
   if (!session) return <Navigate to="/login" replace />;
   return <Navigate to={landing} replace />;
 }

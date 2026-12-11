@@ -36,7 +36,8 @@ type SeedTools struct {
 	CreateUser func(tx *sql.Tx, login, password string, orgID, roleID int64, now time.Time) error
 }
 
-// SeedFunc adds a module's demo data inside the first-run transaction.
+// SeedFunc adds a module's demo data inside the first-run transaction. now is in the business zone (APP_TIMEZONE),
+// so now.Format("2006-01-02") is the desks' today.
 type SeedFunc func(ctx context.Context, tx *sql.Tx, now time.Time, tools SeedTools) error
 
 // Notifier is what the platform hands to a module's scheduled reminder. It is bound to the reminder's transaction.
@@ -77,8 +78,8 @@ type Module struct {
 	// off (a restart runs it again).
 	DayClose func(ctx context.Context, tx *sql.Tx, now time.Time, n Notifier) error
 	// Overview returns the figures the caller may see; can reports whether the caller holds any of
-	// the given permission codes, period is the current YYYY-MM.
-	Overview func(ctx context.Context, q Querier, can func(codes ...string) bool, period string) ([]OverviewStat, error)
+	// the given permission codes, period is the current YYYY-MM, now is the current time in the business zone.
+	Overview func(ctx context.Context, q Querier, can func(codes ...string) bool, period string, now time.Time) ([]OverviewStat, error)
 	// Dashboard returns the module's blocks for the management dashboard (see DashboardFunc). Who may see the
 	// dashboard is decided once, by the management module's own permission, not by the module.
 	Dashboard DashboardFunc

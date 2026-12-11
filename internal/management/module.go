@@ -6,7 +6,6 @@ package management
 import (
 	"net/http"
 	"regexp"
-	"time"
 
 	"legkyi/internal/core"
 )
@@ -40,7 +39,7 @@ func routes(s core.Services) []core.Route {
 			if err := pm.Err(); err != nil {
 				return err
 			}
-			now := s.Now().In(time.Local)
+			now := s.Now().In(core.ZoneOf(s)) // the business zone (APP_TIMEZONE), not the machine's
 			if period == "" {
 				period = now.Format("2006-01")
 			}

@@ -106,4 +106,19 @@ describe("UsersSection", () => {
     renderPage(platformAdmin);
     expect(await screen.findByLabelText("Підрозділ")).toBeDefined();
   });
+
+  it("says a failed load is a failure, not an empty list, and retries", async () => {
+    let fail = true;
+    const base = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (fail && url.includes("/api/v1/users")) return json({ detail: "boom" }, 500);
+      return base(url, init);
+    });
+    renderPage(orgAdmin);
+    expect((await screen.findByRole("alert")).textContent).toContain("boom");
+    expect(screen.queryByText("Користувачів не знайдено.")).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByText("clerk")).toBeDefined();
+  });
 });

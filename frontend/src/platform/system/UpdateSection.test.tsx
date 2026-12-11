@@ -64,4 +64,14 @@ describe("UpdateSection", () => {
     expect(await screen.findByText(/не є випуском із GitHub/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Оновити й перезапустити/ })).toBeNull();
   });
+
+  it("shows a failed status load with a retry instead of loading forever", async () => {
+    const update = vi.spyOn(systemApi, "update").mockRejectedValue(new Error("boom"));
+    renderSection();
+    expect((await screen.findByRole("alert")).textContent).toContain("boom");
+    expect(screen.queryByText("Завантаження…")).toBeNull();
+    update.mockResolvedValue(base);
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByRole("button", { name: /Оновити й перезапустити/ })).toBeDefined();
+  });
 });

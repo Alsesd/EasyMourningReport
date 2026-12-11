@@ -50,6 +50,22 @@ type: project
   route, planned->in_progress->done|cancelled, editable while planned; car lock covers orders+runs; military never takes a
   run's car. Desk sees only its own stops/manifest of a run. No new permission codes; no 15:00 cutoff. Demo fleet: АА 1234 ВВ,
   ВС 5678 АА, КА 0101 КК, ЗСУ1234. Docs: `docs/modules/transport.md`, uk onboarding 05/06/10.
+- **transport v3** (2026-12-06, owner request; contract `.claude/plans/transport-timesheet.md` + its Deviations): tabs
+  Замовлення/Графік/Продукція/Рейси/Автопарк/Місця. **Places** `transport_places` (mourning_house/morgue/cemetery, unique
+  name per kind, never deleted, only deactivated; «Місця» tab = manage; demo seeds 2 halls, 2 morgues, 3 cemeteries).
+  **Ritual** (optional, between delivery and carriers): hall or morgue + start, **1 h** (`RitualLength`), must end by 24:00;
+  with a delivery it cannot start before it. **Carriers** have NO own time with a ritual: carry = ritual end, departure =
+  ritual place; final point REQUIRED (`cemetery` place or `cremation` = morgue place), stops optional, `cemetery_number`
+  only on old rows. **Owner: one car booking** — same car for both parts = ONE block [delivery, carry + **2 h**) (`TripLength`),
+  else 2 h per part; runs 2 h; touching ends free. Hall held by submitted/accepted/in_progress **and bumped**; a busy hall
+  is 409 for everyone incl. military (checked before any bump). Order DTO: `ritual`, `carriers.final`, `time_from_ritual`,
+  `trip_minutes`, `car_bookings`, `can_override`. **Schedule tab** `GET /transport/schedule?from=&days=` (default Monday in
+  APP_TIMEZONE): resources (cars, halls, morgues) + bookings; desks see other divisions anonymised («Зайнято», hatched).
+  **Override permission** `transport.orders.override` (platform, in no default role; sees all orders; «Коригувати»):
+  `PUT /orders/{oid}/override` changes anything in any status incl. lengths/bearers/status, no busy/order/status checks,
+  nobody bumped, reason required; logs event kind `override` (reason + one line per changed field), audit «змінено
+  замовлення транспорту вручну», notifies the submitter; conflicts come back as `warnings`; no change = 422 «Нічого не
+  змінено». `core.Module.Overview` got `now` (business zone). e2e covers ritual order, timesheet, hall refusal, places.
 - **Notifications** (platform): `notifications` table, `platform.Notify/Recipients`, API list/read/read-all (own rows only);
   scheduler `web.RunScheduler` runs module reminders at `REMINDER_AT` (default 14:30) in `APP_TIMEZONE` (Europe/Kyiv),
   prunes old rows. Frontend bell polls every 20 s; device notifications go through the service worker (new Notification() throws on Android). **Web Push** (platform/webpush.go, web/push.go, sw.js): VAPID key in `<data>/vapid.key`, `push_subscriptions` table, dispatcher polls `pushed_at=0` every 3 s outside the write tx, stale rows (>10 min) retired unsent, allowlist of push hosts. `DeviceSetup` (first sign-in) asks notifications + install; shares a dialog slot with BiometricOffer. Real phone delivery was NOT tested in the sandbox.
@@ -57,6 +73,13 @@ type: project
   fingerprint excluding volatile tables (sessions, devices, passkeys, notifications); snapshots (downloads) capped at 10
   outside `BACKUP_KEEP`; per-copy download endpoint validates names against the list.
 - **Sessions/auth**: server-side sessions (hashed token), device tokens, passkeys, login rate limit, CSRF/same-origin guard.
+  **Hardening 2026-12-06 (whole-app review, verified findings):** own password change needs `current_password` (login limiter,
+  422 «Поточний пароль неправильний.», deletes the user's passkeys); adding a passkey >5 min after sign-in needs the current
+  password (403 `password_required`, the form then asks for it; BiometricOffer right after sign-in unaffected); forced sign-outs
+  (reset, own change, disable, end-all, end one session, revoked token) drop the user's push subscriptions (plain expiry does
+  not); a division user manager cannot edit a stronger colleague (403); day quantities capped at 100 000; session period,
+  management dashboard and transport overview use the business zone. Frontend: 401 after sign-in returns to /login, a failed
+  session request shows a retry screen (not /login), network errors are Ukrainian, shared `ui/QueryError`.
 - **system/update**: Cloudflare tunnel supervisor, health, self-update from GitHub Releases.
 - **Technical health page** (2026-11-07): hub section «Стан програми» (`/admin/manage/health`, `platform.system.manage`),
   `GET /admin/system/metrics` (build/uptime/runtime/DB/disk/backups/jobs/push/sessions/HTTP counters; integrity verdict

@@ -52,8 +52,9 @@ export const passkeyApi = {
   remove: (id: number) => api.delete<MessageDTO>(`/api/v1/passkeys/${id}`),
 
   /** Registers this device. Throws the browser's error when the user cancels. */
-  async register(name: string): Promise<MessageDTO> {
-    const opts = await api.post<Options>("/api/v1/passkeys/options", {});
+  async register(name: string, currentPassword?: string): Promise<MessageDTO> {
+    // Right after sign-in the server needs nothing more; later it asks for the current password (403 `password_required`).
+    const opts = await api.post<Options>("/api/v1/passkeys/options", currentPassword ? { current_password: currentPassword } : {});
     const pk = opts.public_key as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
     const cred = (await navigator.credentials.create({
       publicKey: {

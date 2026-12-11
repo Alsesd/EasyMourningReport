@@ -44,7 +44,8 @@ export const accessApi = {
   deleteRole: (id: number) => api.delete<MutationDTO>(`/api/v1/roles/${id}`),
   permissions: () => api.get<PermissionDTO[]>("/api/v1/permissions"),
 
-  changeOwnPassword: (password: string) => api.put<MessageDTO>("/api/v1/me/password", { password }),
+  changeOwnPassword: (currentPassword: string, password: string) =>
+    api.put<MessageDTO>("/api/v1/me/password", { current_password: currentPassword, password }),
 
   logActions: () => api.get<string[]>("/api/v1/admin/log-actions"),
   logs: (params: { limit: number; login?: string; action?: string }) =>

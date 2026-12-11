@@ -8,6 +8,7 @@ import type { AdminSessionDTO } from "@/platform/api/types";
 import type { AdminSectionProps } from "@/platform/modules";
 import { Button } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
+import { QueryError } from "@/ui/QueryError";
 
 const t = uk.sessions;
 
@@ -21,13 +22,14 @@ export function groupByUser(rows: AdminSessionDTO[]): AdminSessionDTO[][] {
 export default function SessionsSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
   const { ask, dialog } = useConfirm(uk.common.cancel);
-  const { data, isLoading } = useQuery({ queryKey: ["adminSessions"], queryFn: accessApi.sessions, refetchInterval: 30000 });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["adminSessions"], queryFn: accessApi.sessions, refetchInterval: 30000 });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["adminSessions"] });
   const onError = (err: Error) => notify(err.message, "err");
   const end = useMutation({ mutationFn: (id: number) => accessApi.endSession(id), onSuccess: () => { notify(t.ended); void refresh(); }, onError });
   const endAll = useMutation({ mutationFn: (uid: number) => accessApi.endUserSessions(uid), onSuccess: () => { notify(t.endedAll); void refresh(); }, onError });
 
   if (isLoading) return <p className="text-sm text-text-muted">{uk.common.loading}</p>;
+  if (isError && !data) return <QueryError error={error} onRetry={() => void refetch()} />;
   const groups = groupByUser(data ?? []);
   if (groups.length === 0) return <p className="text-sm text-text-muted">{t.empty}</p>;
 
