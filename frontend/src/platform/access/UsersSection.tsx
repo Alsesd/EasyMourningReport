@@ -29,11 +29,9 @@ interface FormValue {
 
 function rolesFor(roles: RoleDTO[], organisationId: number | null, platformManager: boolean): RoleDTO[] {
   if (!platformManager) return roles; // the API already returns only what an org manager may assign
-  return roles.filter((r) =>
-    organisationId === null
-      ? r.scope === "platform"
-      : r.scope === "organisation" && (r.organisation_id == null || r.organisation_id === organisationId),
-  );
+  // Same rule as the server (AssignableRoles): a role made for all divisions fits anyone, a role made for one
+  // division only that division's users. The old "scope" field plays no part.
+  return roles.filter((r) => r.organisation_id == null || r.organisation_id === organisationId);
 }
 
 function UserForm({
