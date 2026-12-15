@@ -12,7 +12,7 @@ const (
 	rlLogin  = 30 // for login
 )
 
-// LoginLimiter is the in-memory sign-in throttle (core/ratelimit.py). Resets on restart.
+// LoginLimiter is the in-memory sign-in throttle. Resets on restart.
 type LoginLimiter struct {
 	mu    sync.Mutex
 	Now   func() time.Time

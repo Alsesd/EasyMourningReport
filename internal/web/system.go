@@ -31,14 +31,11 @@ type healthDTO struct {
 	BackupEveryMin    int     `json:"backup_every_min"`
 }
 
-// servedTimeOf renders a time as RFC3339 UTC with Z, with microseconds only when non-zero (Pydantic).
-func servedTimeOf(t time.Time) string { return core.ServedTime(t) }
-
 func (a *App) healthDTO() healthDTO {
 	h := system.ReadHealth(a.Store, a.Backups, a.BackupEveryMin)
 	d := healthDTO{h.DatabaseOK, h.Integrity, h.JournalMode, h.DatabaseSize, h.BackupsCount, nil, h.BackupEveryMin}
 	if h.LastBackupAt != nil {
-		s := servedTimeOf(*h.LastBackupAt)
+		s := core.ServedTime(*h.LastBackupAt)
 		d.LastBackupAt = &s
 	}
 	return d
@@ -65,7 +62,7 @@ func (a *App) mountSystem(rt *Router) {
 	}))
 	rt.Handle("DELETE", "/admin/tunnel", a.authed(sm, func(w http.ResponseWriter, r *http.Request, p *platform.Principal) error {
 		st := a.Tunnel.Stop()
-		if err := a.audit(r, a.Trusted.ClientIP(r), p.User.Login, p.User.RoleLabel(), "вимкнено публічний доступ", ""); err != nil {
+		if err := a.auditBy(r, p, "вимкнено публічний доступ", ""); err != nil {
 			return err
 		}
 		writeJSON(w, http.StatusOK, st)
@@ -113,7 +110,7 @@ func (a *App) applyUpdate(w http.ResponseWriter, r *http.Request, p *platform.Pr
 	if !st.Available {
 		return HTTPError{Status: 409, Detail: "Новішої версії немає."}
 	}
-	if err := a.audit(r, a.Trusted.ClientIP(r), p.User.Login, p.User.RoleLabel(), "оновлення програми", st.Current+" → "+st.Latest); err != nil {
+	if err := a.auditBy(r, p, "оновлення програми", st.Current+" → "+st.Latest); err != nil {
 		return err
 	}
 	// The download runs in the background: through the tunnel it can outlast the edge's request timeout.
@@ -150,7 +147,7 @@ func (a *App) startTunnel(w http.ResponseWriter, r *http.Request, p *platform.Pr
 	if token != "" {
 		detail = "новий токен"
 	}
-	if err := a.audit(r, a.Trusted.ClientIP(r), p.User.Login, p.User.RoleLabel(), "увімкнено публічний доступ", detail); err != nil {
+	if err := a.auditBy(r, p, "увімкнено публічний доступ", detail); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, st)
@@ -177,7 +174,7 @@ func (a *App) listBackups(w http.ResponseWriter, r *http.Request, p *platform.Pr
 			if err != nil {
 				continue
 			}
-			out = append(out, backupDTO{filepath.Base(path), fi.Size(), servedTimeOf(fi.ModTime())})
+			out = append(out, backupDTO{filepath.Base(path), fi.Size(), core.ServedTime(fi.ModTime())})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -227,7 +224,7 @@ func (a *App) sendBackupFile(w http.ResponseWriter, r *http.Request, p *platform
 		log.Printf("backup download: cannot read %s: %v", filepath.Base(path), err)
 		return fail500
 	}
-	if err := a.audit(r, a.Trusted.ClientIP(r), p.User.Login, p.User.RoleLabel(), action, filepath.Base(path)); err != nil {
+	if err := a.auditBy(r, p, action, filepath.Base(path)); err != nil {
 		// A logging failure must not turn a successfully created backup into a failed download.
 		log.Printf("could not record the backup download in the audit log: %v", err)
 	}

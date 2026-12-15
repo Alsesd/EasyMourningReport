@@ -12,7 +12,6 @@ import (
 type (
 	FieldError = core.FieldError
 	Body       = core.Body
-	Params     = core.Params
 	FormError  = core.FormError
 	HTTPError  = core.HTTPError
 

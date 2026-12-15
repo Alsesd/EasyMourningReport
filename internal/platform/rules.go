@@ -21,11 +21,10 @@ type RuleError struct {
 
 func (e RuleError) Error() string { return e.Msg }
 
-func form(msg string) error                          { return RuleError{0, msg} }
-func forbidden(msg string) error                     { return RuleError{403, msg} }
-func notFound(msg string) error                      { return RuleError{404, msg} }
-func formf(f string, a ...any) error                 { return RuleError{0, fmt.Sprintf(f, a...)} }
-func (r Rules) allowed(scope string) map[string]bool { return r.Codes(scope) }
+func form(msg string) error          { return RuleError{0, msg} }
+func forbidden(msg string) error     { return RuleError{403, msg} }
+func notFound(msg string) error      { return RuleError{404, msg} }
+func formf(f string, a ...any) error { return RuleError{0, fmt.Sprintf(f, a...)} }
 
 // Rules holds the permission catalogue needed by the account rules (codes by scope).
 // All rule functions take a Querier (normally the caller's *sql.Tx) and nothing else, so a
@@ -34,13 +33,13 @@ type Rules struct {
 	Codes func(scope string) map[string]bool
 }
 
-// --- text normalisation (core/text.py) ---------------------------------------------
+// --- text normalisation ------------------------------------------------------------
 
 func NormLogin(raw string) string { return strings.ToLower(strings.TrimSpace(raw)) }
 
 func NormName(raw string) string { return core.NormName(raw) }
 
-// SameName compares names the way Python's casefold does (strings.ToLower for Cyrillic).
+// SameName compares normalised names ignoring letter case (strings.ToLower, Cyrillic included).
 func SameName(a, b string) bool { return strings.ToLower(NormName(a)) == strings.ToLower(NormName(b)) }
 
 func validLogin(l string) bool {
@@ -78,7 +77,7 @@ func CleanFullName(raw string) string {
 	return string(n)
 }
 
-// --- who may manage which accounts (accounts/service.py) -----------------------------
+// --- who may manage which accounts --------------------------------------------------
 
 // ManagedOrganisation returns the organisation an org-level manager is limited to
 // (nil for platform managers) or a 403.
