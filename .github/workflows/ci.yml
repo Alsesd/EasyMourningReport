@@ -2,7 +2,7 @@ name: CI
 
 # The verification gate for every pull request and every push to main: the same checks the manual gate in
 # CLAUDE.md lists, plus a build of the Linux binary that is started by the smoke test and driven in a browser.
-# Nothing is published: production is deployed from a tag on main by legkyi-deploy on the server.
+# Nothing is published as a release: a green push to main is tagged Soup.V<series>.<n>, and the server deploys tags.
 on:
   pull_request:
   push:
@@ -66,3 +66,35 @@ jobs:
           CHROMIUM_PATH: /usr/bin/google-chrome
           LEGKYI_E2E_BINARY: dist/legkyi
         run: uv run scripts/e2e_test.py
+
+  tag:
+    # After a green push to main that changes the program: tag it Soup.V<series>.<n> (next free number). The server
+    # deploys these tags (legkyi-deploy --latest, or 🚀 Deploy in the bot); nothing is published as a release.
+    # Docs-only pushes get no tag. To start a new series, change SERIES.
+    name: Tag Soup version
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: soup-tag
+      cancel-in-progress: false
+    env:
+      SERIES: "6"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Next Soup tag
+        run: |
+          git fetch -q --tags --force
+          last=$(git tag -l "Soup.V${SERIES}.*" | sed "s|^Soup.V${SERIES}\.||" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          if [ -n "$last" ] && git diff --quiet "Soup.V${SERIES}.${last}" HEAD -- . ':!docs' ':!*.md' ':!.claude'; then
+            echo "Only docs changed since Soup.V${SERIES}.${last}: no new tag."
+            exit 0
+          fi
+          next="Soup.V${SERIES}.$(( ${last:--1} + 1 ))"
+          git tag "$next" "$GITHUB_SHA"
+          git push origin "refs/tags/$next"
+          echo "Tagged $next" >> "$GITHUB_STEP_SUMMARY"

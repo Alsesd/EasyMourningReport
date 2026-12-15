@@ -118,7 +118,7 @@ First sign-in on a device: `DeviceSetup` (one dialog, never stacked with the bio
 
 Schema: `internal/store/schema/fresh.sql` holds the base tables and `goOwned` in `internal/store/schema.go` the tables added later; any missing table is created on start, and later columns (`goOwnedColumns`) are added once. Nothing is ever rebuilt or dropped. There is no compatibility with the Python releases.
 
-Distribution: `scripts/build_go.sh` builds the Vite app, then one Go binary per OS with the UI and a pinned `cloudflared` embedded (`-tags bundle`). `.github/workflows/ci.yml` builds and tests the Linux binary on every pull request; production deploys a tag on `main` (docs/deployment.md).
+Distribution: `scripts/build_go.sh` builds the Vite app, then one Go binary per OS with the UI and a pinned `cloudflared` embedded (`-tags bundle`). `.github/workflows/ci.yml` builds and tests the Linux binary on every pull request; green pushes to `main` are tagged `Soup.V<series>.<n>` and production deploys those tags (docs/deployment.md).
 
 ## Public access
 

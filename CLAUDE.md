@@ -51,4 +51,4 @@ npm run dev                              # app at :5173, proxies /api etc. to :8
 
 - Never delete, rename, or rewrite `data/`, `backups/`, `reports.db`, or `secret.key`. Don't read or print `.env`.
 - Money is stored in integer cents (`*_cents`). Report periods are `YYYY-MM` strings.
-- Release and deploy: merge to `main` through a pull request (`.github/workflows/ci.yml` must pass), tag `vX.Y.Z` on `main`, deploy on the server with `legkyi-deploy --latest`. See docs/deployment.md.
+- Release and deploy: merge to `main` through a pull request (`.github/workflows/ci.yml` must pass), CI tags the merge `Soup.V<series>.<n>`, deploy on the server with `legkyi-deploy --latest` (or 🚀 Deploy in the bot). See docs/deployment.md.
