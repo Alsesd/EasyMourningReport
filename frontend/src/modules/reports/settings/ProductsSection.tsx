@@ -28,6 +28,8 @@ function mergeBuffer<T>(prev: Record<number, T>, server: Record<number, T>, seed
   return next;
 }
 
+const t = uk.settings.products;
+
 const normalize = (v: string) =>
   String(v || "")
     .normalize("NFD")
@@ -76,9 +78,9 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
       setNewProductName("");
       setNewProductPrice("");
       setCreateProductOpen(false);
-      notify("Товар успішно додано.");
+      notify(t.added);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося додати товар.", "err"),
+    onError: (err: Error) => notify(err.message || t.addFailed, "err"),
   });
 
   const updateProductMutation = useMutation({
@@ -94,9 +96,9 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
         name: { ...seeded.current.name, [updated.id]: updated.name },
         active: { ...seeded.current.active, [updated.id]: updated.active },
       };
-      notify("Зміни товару збережено.");
+      notify(t.saved);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося зберегти товар.", "err"),
+    onError: (err: Error) => notify(err.message || t.saveFailed, "err"),
   });
 
   const updatePriceMutation = useMutation({
@@ -105,27 +107,27 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       setPriceInput((prev) => ({ ...prev, [updated.id]: formatMoney(updated.price_cents) }));
-      notify("Ціну оновлено. Історію за цей місяць збережено.");
+      notify(t.priceSaved);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося зберегти ціну.", "err"),
+    onError: (err: Error) => notify(err.message || t.priceFailed, "err"),
   });
 
   const deleteProductMutation = useMutation({
     mutationFn: (id: number) => reportsApi.deleteProduct(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
-      notify(res?.message || "Товар видалено або архівовано.");
+      notify(res?.message || t.deleted);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося видалити товар.", "err"),
+    onError: (err: Error) => notify(err.message || t.deleteFailed, "err"),
   });
 
   const restoreProductMutation = useMutation({
     mutationFn: (id: number) => reportsApi.restoreProduct(id),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
-      notify(res?.message || "Товар відновлено.");
+      notify(res?.message || t.restored);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося відновити товар.", "err"),
+    onError: (err: Error) => notify(err.message || t.restoreFailed, "err"),
   });
 
   const importProductsMutation = useMutation({
@@ -135,9 +137,9 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       if (fileInputRef.current) fileInputRef.current.value = "";
       setFileName("");
-      notify(res?.message || "Імпорт товарів завершено.");
+      notify(res?.message || t.imported);
     },
-    onError: (err: Error) => notify(err.message || "Не вдалося імпортувати товари.", "err"),
+    onError: (err: Error) => notify(err.message || t.importFailed, "err"),
   });
 
   const { ask, dialog: confirmDialog } = useConfirm(uk.store.cancelButton);
@@ -145,11 +147,11 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   const askDelete = (p: (typeof products)[number], keepsData: boolean) => {
     const isUsed = p.used_count > 0;
     ask({
-      title: isUsed ? "Перемістити товар в архів?" : "Видалити товар?",
+      title: isUsed ? t.archiveTitle : t.deleteTitle,
       description: isUsed
-        ? `«${p.name}» є у звітах (${p.used_count} рядків). Товар буде архівовано${keepsData ? ", дані звітів залишаться" : ""}.`
-        : `«${p.name}» не використовується у звітах. Видалити остаточно?`,
-      actionLabel: isUsed ? "В архів" : "Видалити",
+        ? t.archiveText(p.name, p.used_count, keepsData)
+        : t.deleteText(p.name),
+      actionLabel: isUsed ? t.archiveAction : t.deleteAction,
       onConfirm: () => deleteProductMutation.mutate(p.id),
     });
   };
@@ -193,10 +195,10 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-text-muted pointer-events-none" aria-hidden="true" />
               <Input
                 type="search"
-                aria-label="Пошук товарів за назвою"
+                aria-label={t.searchLabel}
                 value={productSearch}
                 onChange={(e) => setProductSearch(e.target.value)}
-                placeholder="Пошук товарів за назвою…"
+                placeholder={t.searchPlaceholder}
                 className="pl-9 h-11"
               />
             </div>
@@ -208,7 +210,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                 onClick={() => setCreateProductOpen(!createProductOpen)}
               >
                 <Plus className="h-4 w-4 mr-1.5" />
-                {createProductOpen ? "Скасувати" : "Створити товар"}
+                {createProductOpen ? uk.common.cancel : t.create}
               </Button>
             </div>
           </div>
@@ -218,7 +220,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
             <div className="pt-1 pb-1">
               <Card className="border-t-2 border-t-primary">
                 <CardHeader className="p-4 sm:p-5 border-b border-border">
-                  <CardTitle className="text-base">Новий товар</CardTitle>
+                  <CardTitle className="text-base">{t.newTitle}</CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 sm:p-5">
                   <form
@@ -233,12 +235,12 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
                   >
                     <div className="flex-1 space-y-1.5">
-                      <label htmlFor={newNameId} className="block text-xs font-medium text-text-muted">Назва товару</label>
+                      <label htmlFor={newNameId} className="block text-xs font-medium text-text-muted">{t.name}</label>
                       <Input
                         id={newNameId}
                         value={newProductName}
                         onChange={(e) => setNewProductName(e.target.value)}
-                        placeholder="Введіть назву товару"
+                        placeholder={t.namePlaceholder}
                         maxLength={100}
                         required
                         className="h-11"
@@ -246,7 +248,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     </div>
 
                     <div className="w-full sm:w-40 space-y-1.5">
-                      <label htmlFor={newPriceId} className="block text-xs font-medium text-text-muted">Ціна (грн)</label>
+                      <label htmlFor={newPriceId} className="block text-xs font-medium text-text-muted">{t.price}</label>
                       <Input
                         id={newPriceId}
                         value={newProductPrice}
@@ -263,7 +265,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       className="min-h-[44px] shrink-0"
                       disabled={createProductMutation.isPending}
                     >
-                      {createProductMutation.isPending ? "Додаю…" : "Додати товар"}
+                      {createProductMutation.isPending ? t.adding : t.add}
                     </Button>
                   </form>
                 </CardContent>
@@ -275,7 +277,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
           <section aria-labelledby="products-import-title" className="border-l-2 border-border pl-4">
             <h2 id="products-import-title" className="flex items-center gap-2 font-sans text-[0.9375rem] font-medium text-text-main">
               <Upload className="h-4 w-4 text-primary" aria-hidden="true" />
-              Імпорт товарів з Excel
+              {t.importTitle}
             </h2>
             <div className="mt-2">
               <form
@@ -299,9 +301,9 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     className="sr-only"
                     onChange={(e) => setFileName(e.target.files?.[0]?.name ?? "")}
                   />
-                  <span className="rounded-control bg-surface-raised px-4 py-2 text-sm font-medium text-text-main">Обрати файл</span>
+                  <span className="rounded-control bg-surface-raised px-4 py-2 text-sm font-medium text-text-main">{t.chooseFile}</span>
                   <span className={`truncate text-sm ${fileName ? "text-text-main" : "text-text-muted"}`}>
-                    {fileName || "Файл не обрано"}
+                    {fileName || t.noFile}
                   </span>
                 </label>
                 <Button
@@ -310,11 +312,11 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                   className="min-h-[44px] shrink-0"
                   disabled={importProductsMutation.isPending}
                 >
-                  {importProductsMutation.isPending ? "Імпортую…" : "Імпортувати товари"}
+                  {importProductsMutation.isPending ? t.importing : t.import}
                 </Button>
               </form>
               <p className="text-xs text-text-muted mt-2">
-                Файл .xlsx: у колонці A назва, у колонці B ціна. Товари з назвою, що вже є, пропускаються.
+                {t.importHint}
               </p>
             </div>
           </section>
@@ -322,15 +324,15 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
           {/* Active Products List */}
           <LedgerSection
             id="products-active"
-            title={`Активні товари (${activeProducts.length})`}
-            actions={productsLoading ? <span className="text-sm text-text-muted">Завантаження…</span> : undefined}
+            title={t.active(activeProducts.length)}
+            actions={productsLoading ? <span className="text-sm text-text-muted">{uk.common.loading}</span> : undefined}
           >
             <div className="divide-y divide-border">
               {productsFailed && !productsData ? (
                 <QueryError error={productsError} onRetry={() => void refetchProducts()} className="px-1" />
               ) : activeProducts.length === 0 ? (
                 <div className="px-1 py-8 text-sm text-text-muted">
-                  {productSearch ? "Товарів за запитом не знайдено." : "Активних товарів немає."}
+                  {productSearch ? t.noMatches : t.noActive}
                 </div>
               ) : (
                 activeProducts.map((p) => {
@@ -352,7 +354,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                         {/* Name & Active toggle */}
                         <div className="flex-1 flex flex-col sm:flex-row sm:items-center gap-3">
                           <Input
-                            aria-label={`Назва товару: ${p.name}`}
+                            aria-label={t.nameOf(p.name)}
                             value={currentEditName}
                             onChange={(e) =>
                               setNameInput((prev) => ({ ...prev, [p.id]: e.target.value }))
@@ -370,14 +372,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                               }
                               className="h-4 w-4 rounded border-border text-primary"
                             />
-                            <span>Активний</span>
+                            <span>{t.activeFlag}</span>
                           </label>
                         </div>
 
                         {/* Price toggle & metadata */}
                         <div className="flex items-center space-x-3 shrink-0">
                           <span className="hidden w-20 text-xs text-text-muted sm:inline">
-                            У звітах: {p.used_count}
+                            {t.usedIn(p.used_count)}
                           </span>
 
                           <button
@@ -390,7 +392,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                               {formatCurrency(p.price_cents)}
                             </span>
                             <span className="text-xs text-text-muted">
-                              {isPriceOpen ? "Закрити" : "Змінити"}
+                              {isPriceOpen ? uk.common.close : t.change}
                             </span>
                             {isPriceOpen ? (
                               <ChevronUp className="h-4 w-4 text-text-muted" />
@@ -414,7 +416,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                                 })
                               }
                             >
-                              Зберегти
+                              {uk.common.save}
                             </Button>
                           )}
 
@@ -422,8 +424,8 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             size="icon"
                             variant="ghost"
                             className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
-                            title="Видалити / в архів"
-                            aria-label={`Видалити / в архів: ${p.name}`}
+                            title={t.deleteOrArchive}
+                            aria-label={`${t.deleteOrArchive}: ${p.name}`}
                             onClick={() => askDelete(p, true)}
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -437,7 +439,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="flex items-center space-x-2">
                               <label htmlFor={`product-price-${p.id}`} className="text-xs font-medium text-text-muted whitespace-nowrap">
-                                Нова ціна за одиницю:
+                                {t.newPrice}
                               </label>
                               <div className="relative w-36">
                                 <Input
@@ -467,7 +469,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                                 })
                               }
                             >
-                              Зберегти ціну
+                              {t.savePrice}
                             </Button>
                           </div>
 
@@ -483,7 +485,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                               <div className="space-y-1.5 pt-1">
                                 <div className="text-[0.6875rem] font-semibold text-text-muted flex items-center space-x-1">
                                   <History className="h-3 w-3" />
-                                  <span>Історія ціни у поточному місяці:</span>
+                                  <span>{t.priceHistory}</span>
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
                                   {displayPrices.map((price, idx) => {
@@ -500,10 +502,10 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                                         {formatCurrency(price)}
                                         <span className="ml-1 text-[0.625rem] font-normal font-sans opacity-75">
                                           {displayPrices.length === 1
-                                            ? "увесь місяць"
+                                            ? t.priceWholeMonth
                                             : idx === 0
-                                            ? "до зміни"
-                                            : "зараз"}
+                                            ? t.priceBefore
+                                            : t.priceNow}
                                         </span>
                                       </span>
                                     );
@@ -514,8 +516,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           })()}
 
                           <p className="text-[0.6875rem] text-text-muted">
-                            Кожна зміна зберігається окремо. У звітах цього місяця будуть усі
-                            використані ціни; з наступного місяця залишиться остання.
+                            {t.priceNote}
                           </p>
                         </div>
                       </AnimatedCollapse>
@@ -528,14 +529,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
 
           {/* Inactive Products List */}
           {inactiveProducts.length > 0 && (
-            <LedgerSection id="products-inactive" title={`Неактивні товари (${inactiveProducts.length})`}>
+            <LedgerSection id="products-inactive" title={t.inactive(inactiveProducts.length)}>
               <div className="divide-y divide-border">
                 {inactiveProducts.map((p) => (
                   <div key={p.id} className="flex items-center justify-between gap-4 px-1 py-3">
                     <div>
                       <div className="font-medium text-text-muted">{p.name}</div>
                       <div className="text-xs text-text-muted mt-0.5">
-                        Ціна <span className="figure">{formatCurrency(p.price_cents)}</span>, у звітах: {p.used_count}
+                        {t.priceLabel} <span className="figure">{formatCurrency(p.price_cents)}</span>, {t.usedInLower(p.used_count)}
                       </div>
                     </div>
 
@@ -553,14 +554,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           })
                         }
                       >
-                        Активувати
+                        {t.activate}
                       </Button>
                       <Button
                         size="icon"
                         variant="ghost"
                         className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
-                        title="Видалити / в архів"
-                        aria-label={`Видалити / в архів: ${p.name}`}
+                        title={t.deleteOrArchive}
+                        aria-label={`${t.deleteOrArchive}: ${p.name}`}
                         onClick={() => askDelete(p, false)}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -577,7 +578,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
             <details className="group border-t border-border">
               <summary className="flex min-h-[48px] cursor-pointer list-none items-center gap-2 px-1 text-sm font-medium text-text-muted [&::-webkit-details-marker]:hidden">
                 <Archive className="h-4 w-4" aria-hidden="true" />
-                <span>Архів товарів ({archivedProducts.length})</span>
+                <span>{t.archive(archivedProducts.length)}</span>
               </summary>
               <div className="divide-y divide-border border-l-2 border-border pl-3">
                 {archivedProducts.map((p) => (
@@ -590,7 +591,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       onClick={() => restoreProductMutation.mutate(p.id)}
                     >
                       <RotateCcw className="h-4 w-4 mr-1.5" />
-                      Відновити
+                      {t.restore}
                     </Button>
                   </div>
                 ))}

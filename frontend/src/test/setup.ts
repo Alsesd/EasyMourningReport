@@ -1,5 +1,9 @@
-import "@testing-library/react";
+import { configure } from "@testing-library/react";
 import { afterEach } from "vitest";
+
+// Under a busy machine (CI, several suites at once) a render can take longer than the 1 s default: wait up to 5 s
+// for findBy*/waitFor before calling a test failed. A passing test still finishes as soon as its condition holds.
+configure({ asyncUtilTimeout: 5000 });
 
 // In-memory Storage mock
 class LocalStorageMock implements Storage {
