@@ -1108,7 +1108,14 @@ func (a *App) updateRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if role.Name != name {
 			notes = append(notes, "назва «"+role.Name+"» → «"+name+"»")
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE roles SET name = ?, organisation_id = ? WHERE id = ?", name, oid, rid); err != nil {
+		scope := role.Scope
+		if role.Key == "" { // keep the recorded "type" in step with the division, as createRole does
+			scope = "platform"
+			if oid != nil {
+				scope = "organisation"
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE roles SET name = ?, scope = ?, organisation_id = ? WHERE id = ?", name, scope, oid, rid); err != nil {
 			return err
 		}
 		if _, all := platform.AllOfScope[role.Key]; !all {

@@ -251,8 +251,10 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                         )}
                       </div>
                       <p className="text-xs text-text-muted mt-0.5">
-                        {role.scope === "platform" ? uk.access.scopePlatform : uk.access.scopeOrganisation}
-                        {role.organisation_name ? `, ${role.organisation_name}` : ""}, {uk.access.roleUsers(role.user_count ?? 0)}
+                        {role.built_in
+                          ? role.scope === "platform" ? uk.access.scopePlatform : uk.access.scopeOrganisation
+                          : (role.organisation_name ?? uk.access.allOrganisations)}
+                        , {uk.access.roleUsers(role.user_count ?? 0)}
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {(role.permissions ?? []).map((code) => (
