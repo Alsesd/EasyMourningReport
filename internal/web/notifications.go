@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"legkyi/internal/core"
 	"legkyi/internal/platform"
 )
 
@@ -50,7 +51,7 @@ func (a *App) listNotifications(w http.ResponseWriter, r *http.Request, p *platf
 	}
 	out := notificationsDTO{Unread: unread, Items: make([]notificationDTO, 0, len(list))}
 	for _, n := range list {
-		out.Items = append(out.Items, notificationDTO{n.ID, n.Kind, n.Title, n.Body, n.Link, servedTimeOf(time.Unix(n.CreatedAt, 0)), n.Read})
+		out.Items = append(out.Items, notificationDTO{n.ID, n.Kind, n.Title, n.Body, n.Link, core.ServedTime(time.Unix(n.CreatedAt, 0)), n.Read})
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

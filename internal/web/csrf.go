@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// sameOriginGuard rejects cross-origin or unverifiable browser mutations (core/security.py).
+// sameOriginGuard rejects cross-origin or unverifiable browser mutations.
 func sameOriginGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -34,7 +34,7 @@ func sameOriginGuard(next http.Handler) http.Handler {
 	})
 }
 
-// plain writes a text body with no Content-Type header (as Starlette's bare Response does).
+// plain writes a text body with no Content-Type header.
 func plain(w http.ResponseWriter, status int, body string) {
 	w.Header()["Content-Type"] = nil // stop net/http from sniffing one
 	w.WriteHeader(status)

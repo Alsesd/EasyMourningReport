@@ -109,7 +109,7 @@ type FormError struct{ Message string }
 
 func (e FormError) Error() string { return e.Message }
 
-// HTTPError carries a status and a Russian/Ukrainian detail, like FastAPI's HTTPException.
+// HTTPError carries a status and a Russian/Ukrainian detail.
 type HTTPError struct {
 	Status int
 	Detail string

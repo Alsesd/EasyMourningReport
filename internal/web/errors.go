@@ -9,10 +9,10 @@ import (
 	"legkyi/internal/core"
 )
 
-// isAPIPath mirrors core/http_errors.py _is_api_request.
+// isAPIPath reports whether p is under the JSON API (/api/v1).
 func isAPIPath(p string) bool { return p == "/api/v1" || strings.HasPrefix(p, "/api/v1/") }
 
-// writeJSON writes a JSON body with Starlette-compatible compact separators.
+// writeJSON writes a JSON body in the API wire format (core.WriteJSON).
 func writeJSON(w http.ResponseWriter, status int, v any) { core.WriteJSON(w, status, v) }
 
 var statusText = map[int]string{
@@ -20,7 +20,7 @@ var statusText = map[int]string{
 	405: "Method Not Allowed",
 }
 
-// httpError answers like the Python handler: {"detail": ...} for /api/v1, an HTML page otherwise.
+// httpError answers {"detail": ...} for /api/v1 and a small HTML page otherwise.
 func httpError(w http.ResponseWriter, r *http.Request, status int) {
 	detail := statusText[status]
 	if detail == "" {

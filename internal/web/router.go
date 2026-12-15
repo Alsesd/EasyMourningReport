@@ -15,7 +15,7 @@ type apiRoute struct {
 }
 
 // Router matches /api/v1 routes and answers unknown paths and wrong methods in the
-// FastAPI shape ({"detail": "Not Found" | "Method Not Allowed"}).
+// API shape ({"detail": "Not Found" | "Method Not Allowed"}).
 type Router struct{ routes []apiRoute }
 
 // Handle registers a route such as ("GET", "/users/{id}") under /api/v1.

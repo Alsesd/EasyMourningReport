@@ -193,8 +193,7 @@ func (b *Backups) Run(tag string) (name string, err error) {
 			return "", nil
 		}
 	}
-	// VACUUM INTO refuses an existing target (Python silently overwrote on a same-second
-	// collision). Advance the timestamp until the name is free, so time order stays strict.
+	// VACUUM INTO refuses an existing target (a same-second collision). Advance the timestamp until the name is free, so time order stays strict.
 	var dest string
 	for t := b.now().UTC(); ; t = t.Add(time.Second) {
 		name := "reports-" + t.Format("20060102-150405") + "Z"

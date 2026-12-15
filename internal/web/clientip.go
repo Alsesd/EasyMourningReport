@@ -112,7 +112,7 @@ func (t *TrustedHosts) clientFromXFF(xff string) string {
 	return h
 }
 
-// ClientIP is the caller's address as the Python app saw it (request.client.host).
+// ClientIP is the caller's address: the peer, or the forwarded client when the peer is a trusted proxy.
 func (t *TrustedHosts) ClientIP(r *http.Request) string {
 	peer := r.RemoteAddr
 	if h, _, err := net.SplitHostPort(peer); err == nil {

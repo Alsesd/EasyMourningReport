@@ -18,7 +18,6 @@ import (
 type authenticator struct {
 	key    *ecdsa.PrivateKey
 	credID []byte
-	count  uint32
 }
 
 func newAuthenticator(t *testing.T) *authenticator {

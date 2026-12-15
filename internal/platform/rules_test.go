@@ -110,11 +110,7 @@ func (f *fx) principal(uid int64) *Principal {
 	if err != nil || u == nil {
 		f.t.Fatal(err, u)
 	}
-	p, err := PrincipalFor(f.ctx, f.tx, u, codesByScope)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return p
+	return PrincipalFor(u, codesByScope)
 }
 
 func ruleStatus(err error) int {
