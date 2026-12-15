@@ -4,7 +4,6 @@ package tunnelbin
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -65,6 +64,5 @@ func same(path string, want []byte) bool {
 	if err != nil {
 		return false
 	}
-	a, b := sha256.Sum256(got), sha256.Sum256(want)
-	return bytes.Equal(a[:], b[:])
+	return bytes.Equal(got, want)
 }
