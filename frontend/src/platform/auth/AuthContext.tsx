@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/platform/api/client";
 import { passkeyApi, type PasskeyLoginOptions } from "@/platform/auth/passkeys";
 import { suppressAutoBiometric } from "@/platform/auth/biometricPref";
+import { SESSION_KEY } from "@/platform/auth/queryClient";
 import type { SessionDTO, LoginDTO, MessageDTO } from "@/platform/api/types";
 
 interface AuthContextType {
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     fetchStatus,
     refetch,
   } = useQuery<SessionDTO | null>({
-    queryKey: ["session"],
+    queryKey: SESSION_KEY,
     queryFn: async () => {
       try {
         return await api.get<SessionDTO>("/api/v1/session");
@@ -61,26 +62,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // before the next action fails.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === "visible") void queryClient.invalidateQueries({ queryKey: ["session"] });
+      if (document.visibilityState === "visible") void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [queryClient]);
 
+  const setSession = (newSession: SessionDTO) => queryClient.setQueryData(SESSION_KEY, newSession);
+
   const loginMutation = useMutation({
-    mutationFn: async (credentials: LoginDTO) => {
-      return await api.post<SessionDTO>("/api/v1/auth/login", credentials);
-    },
-    onSuccess: (newSession) => {
-      queryClient.setQueryData(["session"], newSession);
-    },
+    mutationFn: (credentials: LoginDTO) => api.post<SessionDTO>("/api/v1/auth/login", credentials),
+    onSuccess: setSession,
   });
 
   const passkeyMutation = useMutation({
     mutationFn: (opts?: PasskeyLoginOptions) => passkeyApi.login(opts),
-    onSuccess: (newSession) => {
-      queryClient.setQueryData(["session"], newSession);
-    },
+    onSuccess: setSession,
   });
 
   const logoutMutation = useMutation({
@@ -95,15 +92,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     },
     onSuccess: () => {
       suppressAutoBiometric();
-      queryClient.setQueryData(["session"], null);
+      queryClient.setQueryData(SESSION_KEY, null);
       queryClient.clear();
     },
   });
 
-  const login = async (credentials: LoginDTO) => {
-    return await loginMutation.mutateAsync(credentials);
-  };
-
+  const login = (credentials: LoginDTO) => loginMutation.mutateAsync(credentials);
   const loginWithPasskey = (opts?: PasskeyLoginOptions) => passkeyMutation.mutateAsync(opts);
 
   const logout = async () => {
