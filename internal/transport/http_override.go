@@ -181,15 +181,11 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
+	d, err := a.reloadOrder(r, p, id, true)
 	if err != nil {
 		return err
 	}
-	events, err := OrderEvents(r.Context(), a.Read, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, overrideResultDTO{Order: a.orderDTO(o, p, events), Warnings: warnings})
+	core.WriteJSON(w, http.StatusOK, overrideResultDTO{Order: d, Warnings: warnings})
 	return nil
 }
 

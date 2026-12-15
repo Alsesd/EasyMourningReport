@@ -66,17 +66,6 @@ func (a *api) carMap(r *http.Request, q core.Querier) (map[int64]Car, error) {
 	return m, nil
 }
 
-// runScope is the organisation a desk's view is limited to (0 for staff).
-func runScope(p *core.Caller) (int64, error) {
-	if seesAll(p) {
-		return 0, nil
-	}
-	if p.Org == nil {
-		return 0, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
-	}
-	return p.Org.ID, nil
-}
-
 func runsJSON(list []Run, cars map[int64]Car, ownOrg int64) []runDTO {
 	out := make([]runDTO, 0, len(list))
 	for _, r := range list {
@@ -91,13 +80,11 @@ func (a *api) listRuns(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	if date == "" {
-		date = a.today()
+	date, err := a.dateOrToday(date)
+	if err != nil {
+		return err
 	}
-	if !ValidDate(date) {
-		return core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
-	}
-	own, err := runScope(p)
+	own, err := viewScope(p, nil)
 	if err != nil {
 		return err
 	}

@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -162,6 +163,21 @@ func seesAll(p *core.Caller) bool {
 	return p.Can(ViewAll, Manage, Override)
 }
 
+// viewScope is the organisation a list is limited to: a desk its own (403 without one), staff the one asked for, or
+// 0 for every organisation.
+func viewScope(p *core.Caller, asked *int64) (int64, error) {
+	if !seesAll(p) {
+		if p.Org == nil {
+			return 0, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
+		}
+		return p.Org.ID, nil
+	}
+	if asked != nil {
+		return *asked, nil
+	}
+	return 0, nil
+}
+
 // seesHistory: the order history is for staff.
 func seesHistory(p *core.Caller) bool { return seesAll(p) }
 
@@ -223,7 +239,45 @@ func (a *api) findOrder(r *http.Request, q core.Querier, p *core.Caller, id int6
 	return o, err
 }
 
+// reloadOrder reads an order after a change for the reply, with its history when asked.
+func (a *api) reloadOrder(r *http.Request, p *core.Caller, id int64, history bool) (transportOrderDTO, error) {
+	o, err := a.loadOrder(r, a.Read, p, id)
+	if err != nil {
+		return transportOrderDTO{}, err
+	}
+	var events []Event
+	if history {
+		if events, err = OrderEvents(r.Context(), a.Read, id); err != nil {
+			return transportOrderDTO{}, err
+		}
+	}
+	return a.orderDTO(o, p, events), nil
+}
+
+// sendOrder replies with the order (reloadOrder).
+func (a *api) sendOrder(w http.ResponseWriter, r *http.Request, p *core.Caller, id int64, history bool) error {
+	d, err := a.reloadOrder(r, p, id, history)
+	if err != nil {
+		return err
+	}
+	core.WriteJSON(w, http.StatusOK, d)
+	return nil
+}
+
 func (a *api) today() string { return a.Now().In(core.ZoneOf(a.Services)).Format("2006-01-02") }
+
+var errBadDate = core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
+
+// dateOrToday reads the day of a query: today when empty, else a YYYY-MM-DD date.
+func (a *api) dateOrToday(date string) (string, error) {
+	if date == "" {
+		return a.today(), nil
+	}
+	if !ValidDate(date) {
+		return "", errBadDate
+	}
+	return date, nil
+}
 
 // orderFilter reads the day or range of a list request (date=, or from= and to=; today without either) and
 // limits it to what the caller may see: a desk only its own division, staff every division or the one asked for.
@@ -246,7 +300,7 @@ func (a *api) orderFilter(r *http.Request, p *core.Caller) (Filter, error) {
 	}
 	for _, v := range []string{from, to} {
 		if v != "" && !ValidDate(v) {
-			return Filter{}, core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
+			return Filter{}, errBadDate
 		}
 	}
 	if from != "" && to != "" {
@@ -256,17 +310,11 @@ func (a *api) orderFilter(r *http.Request, p *core.Caller) (Filter, error) {
 			return Filter{}, core.HTTPError{Status: 400, Detail: "Некоректний діапазон дат."}
 		}
 	}
-	filter := Filter{From: from, To: to, Status: status}
-	switch {
-	case !seesAll(p):
-		if p.Org == nil {
-			return Filter{}, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
-		}
-		filter.OrganisationID = p.Org.ID
-	case org != nil:
-		filter.OrganisationID = *org
+	scope, err := viewScope(p, org)
+	if err != nil {
+		return Filter{}, err
 	}
-	return filter, nil
+	return Filter{From: from, To: to, Status: status, OrganisationID: scope}, nil
 }
 
 func (a *api) listTransportOrders(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -364,13 +412,8 @@ func (a *api) listTransportDays(w http.ResponseWriter, r *http.Request, p *core.
 			day(q.NeedDate).RequestsOpen++
 		}
 	}
-	dates := make([]string, 0, len(byDate))
-	for d := range byDate {
-		dates = append(dates, d)
-	}
-	sort.Strings(dates)
-	out := make([]transportDayDTO, 0, len(dates))
-	for _, d := range dates {
+	out := make([]transportDayDTO, 0, len(byDate))
+	for _, d := range slices.Sorted(maps.Keys(byDate)) {
 		out = append(out, *byDate[d])
 	}
 	core.WriteJSON(w, http.StatusOK, out)
@@ -383,18 +426,7 @@ func (a *api) readTransportOrder(w http.ResponseWriter, r *http.Request, p *core
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	var events []Event
-	if seesHistory(p) {
-		if events, err = OrderEvents(r.Context(), a.Read, id); err != nil {
-			return err
-		}
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, events))
-	return nil
+	return a.sendOrder(w, r, p, id, seesHistory(p))
 }
 
 // stopNames reads and checks a list of stop names.
@@ -603,12 +635,7 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, nil))
-	return nil
+	return a.sendOrder(w, r, p, id, false)
 }
 
 var errCarRequired = core.HTTPError{Status: 409, Code: "car_required",
@@ -655,12 +682,7 @@ func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, nil))
-	return nil
+	return a.sendOrder(w, r, p, id, false)
 }
 
 func (a *api) cancelTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -690,12 +712,7 @@ func (a *api) cancelTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, nil))
-	return nil
+	return a.sendOrder(w, r, p, id, false)
 }
 
 func (a *api) setTransportOrderStatus(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -744,16 +761,7 @@ func (a *api) setTransportOrderStatus(w http.ResponseWriter, r *http.Request, p 
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	events, err := OrderEvents(r.Context(), a.Read, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, events))
-	return nil
+	return a.sendOrder(w, r, p, id, true)
 }
 
 // setTransportBearers: the dispatcher names the men who will carry (at most the crew size ordered).
@@ -803,16 +811,7 @@ func (a *api) setTransportBearers(w http.ResponseWriter, r *http.Request, p *cor
 	if err != nil {
 		return err
 	}
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	events, err := OrderEvents(r.Context(), a.Read, id)
-	if err != nil {
-		return err
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, events))
-	return nil
+	return a.sendOrder(w, r, p, id, true)
 }
 
 func militaryMark(m bool) string {
@@ -900,11 +899,9 @@ func (a *api) board(w http.ResponseWriter, r *http.Request, p *core.Caller) erro
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	if date == "" {
-		date = a.today()
-	}
-	if !ValidDate(date) {
-		return core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
+	date, err := a.dateOrToday(date)
+	if err != nil {
+		return err
 	}
 	orders, err := ListOrders(r.Context(), a.Read, Filter{From: date, To: date})
 	if err != nil {
