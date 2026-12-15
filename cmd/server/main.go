@@ -16,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // zone data inside the program: Europe/Kyiv resolves on Windows and minimal images too
@@ -117,11 +118,9 @@ func serve(exe string) (bool, error) {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	loopDone := make(chan struct{})
-	go func() {
-		defer close(loopDone)
-		backupLoop(ctx, backups, time.Duration(cfg.BackupEveryM)*time.Minute)
-	}()
+	// Background jobs (the backup loop, Web Push, the scheduler) end with ctx; shutdown waits for them.
+	var jobs sync.WaitGroup
+	jobs.Go(func() { backupLoop(ctx, backups, time.Duration(cfg.BackupEveryM)*time.Minute) })
 
 	secret, err := web.LoadSecret(os.Getenv, cfg.DataDir)
 	if err != nil {
@@ -182,21 +181,13 @@ func serve(exe string) (bool, error) {
 		PasskeyRPID:  strings.TrimSpace(os.Getenv("PASSKEY_RP_ID")), Updater: updater,
 		// Only the local cloudflared may set the client address (X-Forwarded-For).
 		Trusted: web.ParseTrustedHosts(orEnv("FORWARDED_ALLOW_IPS", "127.0.0.1")),
+		Zone:    sched.Loc, // modules count days and months in the business zone, not the machine's
 	}
-	deps.Zone = sched.Loc // modules count days and months in the business zone, not the machine's
 	handler := web.New(deps)
 	// Background jobs (the modules' daily reminders, notification pruning).
 	// REMINDER_AT is "HH:MM" in APP_TIMEZONE (default 14:30, Europe/Kyiv); "off" disables the reminder.
-	pushDone := make(chan struct{})
-	go func() {
-		defer close(pushDone)
-		web.RunPushDispatcher(ctx, deps)
-	}()
-	schedDone := make(chan struct{})
-	go func() {
-		defer close(schedDone)
-		web.RunScheduler(ctx, deps, sched)
-	}()
+	jobs.Go(func() { web.RunPushDispatcher(ctx, deps) })
+	jobs.Go(func() { web.RunScheduler(ctx, deps, sched) })
 	srv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler:           handler,
@@ -229,9 +220,7 @@ func serve(exe string) (bool, error) {
 	_ = srv.Shutdown(sctx)
 	tun.Shutdown()
 	stop()
-	<-loopDone
-	<-schedDone
-	<-pushDone
+	jobs.Wait()
 	if err := st.Checkpoint(); err != nil {
 		log.Printf("checkpoint failed: %v", err)
 	}
