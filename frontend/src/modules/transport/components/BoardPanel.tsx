@@ -24,7 +24,7 @@ import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { DayPicker } from "@/ui/DayPicker";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialog";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
@@ -223,24 +223,19 @@ export function BoardPanel() {
       {confirmDialog}
       {dispatch.dialogs}
 
-      <Dialog open={assign !== null} onOpenChange={(o) => !o && setAssign(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t.assignTitle}</DialogTitle>
-          </DialogHeader>
-          {assign && (
-            <AssignmentForm
-              order={assign}
-              cars={data?.cars ?? []}
-              onDone={() => {
-                setAssign(null);
-                notify(t.assignSaved);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={assign} onClose={() => setAssign(null)} title={t.assignTitle} className={wideDialog}>
+        {(assign) => (
+          <AssignmentForm
+            order={assign}
+            cars={data?.cars ?? []}
+            onDone={() => {
+              setAssign(null);
+              notify(t.assignSaved);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
     </div>
   );
 }
