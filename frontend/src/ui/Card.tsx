@@ -46,18 +46,6 @@ export function CardTitle({
   );
 }
 
-export function CardDescription({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p className={cn("text-xs sm:text-sm text-text-muted", className)} {...props}>
-      {children}
-    </p>
-  );
-}
-
 export function CardContent({
   className,
   children,
@@ -70,14 +58,3 @@ export function CardContent({
   );
 }
 
-export function CardFooter({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={cn("flex items-center p-4 sm:p-5 pt-0", className)} {...props}>
-      {children}
-    </div>
-  );
-}
