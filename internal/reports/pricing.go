@@ -1,10 +1,11 @@
-// Package reports is the monthly-reports feature module. This file holds the price-history
+// Package reports is the daily-reports feature module (days summed into months). This file holds the price-history
 // rules (pure functions).
 package reports
 
 import (
 	"errors"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -100,15 +101,6 @@ func split(h History, period string) (before, current []int64) {
 	return
 }
 
-func contains(l []int64, v int64) bool {
-	for _, x := range l {
-		if x == v {
-			return true
-		}
-	}
-	return false
-}
-
 // OfferedPrices: the previous month's closing price first, then each distinct price recorded
 // in the month (changing back to an earlier amount does not duplicate a row).
 func OfferedPrices(h History, period string) []int64 {
@@ -118,7 +110,7 @@ func OfferedPrices(h History, period string) []int64 {
 		offered = append(offered, before[len(before)-1])
 	}
 	for _, c := range current {
-		if !contains(offered, c) {
+		if !slices.Contains(offered, c) {
 			offered = append(offered, c)
 		}
 	}
@@ -215,7 +207,7 @@ func LineLabels(derived, extra []int64) []Line {
 		}
 	}
 	for _, p := range extra {
-		if !contains(derived, p) {
+		if !slices.Contains(derived, p) {
 			lines = append(lines, Line{p, "saved"})
 		}
 	}

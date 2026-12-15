@@ -57,12 +57,9 @@ func parseDate(raw string) (string, error) {
 
 // parseDay reads a store's day of the period from a URL: a date inside the month, not in the future.
 func (a *api) parseDay(period, raw string) (string, error) {
-	day, err := parseDate(raw)
+	day, err := dayInMonth(period, raw)
 	if err != nil {
 		return "", err
-	}
-	if day[:7] != period {
-		return "", core.HTTPError{Status: 400, Detail: "День " + day + " не належить до місяця " + period + "."}
 	}
 	if day > a.today() {
 		return "", core.HTTPError{Status: 422, Detail: "Не можна звітувати за день, який ще не настав."}
@@ -397,17 +394,9 @@ func (a *api) saveStoreDay(w http.ResponseWriter, r *http.Request, p *core.Calle
 		if err := a.storeMonth(ctx, tx, orgID, period, 403); err != nil {
 			return err
 		}
-		rep, err := FindReport(ctx, tx, orgID, period)
+		rep, err := ensureReport(ctx, tx, orgID, period)
 		if err != nil {
 			return err
-		}
-		if rep == nil {
-			res, err := tx.ExecContext(ctx, "INSERT INTO reports (store_id, period, status) VALUES (?, ?, 'draft')", orgID, period)
-			if err != nil {
-				return err
-			}
-			id, _ := res.LastInsertId()
-			rep = &Report{ID: id, StoreID: orgID, Period: period, Status: "draft"}
 		}
 		cur, err := LoadDay(ctx, tx, rep.ID, day)
 		if err != nil {
@@ -529,8 +518,8 @@ func (a *api) readAdminDays(w http.ResponseWriter, r *http.Request, p *core.Call
 	return nil
 }
 
-// adminDay reads a day of a report for a reviewer: any date of the report's month.
-func adminDay(period, raw string) (string, error) {
+// dayInMonth reads a date of the period (a reviewer may open any day of the report's month).
+func dayInMonth(period, raw string) (string, error) {
 	day, err := parseDate(raw)
 	if err != nil {
 		return "", err
@@ -547,7 +536,7 @@ func (a *api) readAdminDay(w http.ResponseWriter, r *http.Request, p *core.Calle
 	if err != nil {
 		return err
 	}
-	day, err := adminDay(rep.Period, core.Param(r, "day"))
+	day, err := dayInMonth(rep.Period, core.Param(r, "day"))
 	if err != nil {
 		return err
 	}
@@ -576,7 +565,7 @@ func (a *api) updateAdminDayStatus(w http.ResponseWriter, r *http.Request, p *co
 		if err != nil {
 			return err
 		}
-		day, err := adminDay(rep.Period, core.Param(r, "day"))
+		day, err := dayInMonth(rep.Period, core.Param(r, "day"))
 		if err != nil {
 			return err
 		}
