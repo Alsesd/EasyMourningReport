@@ -21,7 +21,7 @@ export function groupByUser(rows: AdminSessionDTO[]): AdminSessionDTO[][] {
 
 export default function SessionsSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
-  const { ask, dialog } = useConfirm(uk.common.cancel);
+  const { ask, dialog } = useConfirm();
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["adminSessions"], queryFn: accessApi.sessions, refetchInterval: 30000 });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["adminSessions"] });
   const onError = (err: Error) => notify(err.message, "err");

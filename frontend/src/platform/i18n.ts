@@ -439,7 +439,7 @@ export const ukPlatform = {
 
 /**
  * Format price in cents as decimal string (e.g. 2500 -> "25.00").
- * Matches `cents / 100:.2f` from backend and legacy UI.
+ * The form a person can type back into a money field (see parseCents).
  */
 export function formatMoney(cents: number | null | undefined): string {
   const value = Number(cents || 0);
