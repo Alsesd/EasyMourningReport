@@ -297,8 +297,6 @@ func GetOrder(ctx context.Context, q core.Querier, id int64) (Order, error) {
 	return one[0], nil
 }
 
-type stopKey struct{ part string }
-
 type stopRows map[int64]map[string][]string // order id -> part -> places in order
 
 func stopsOf(ctx context.Context, q core.Querier, where string, args ...any) (stopRows, error) {

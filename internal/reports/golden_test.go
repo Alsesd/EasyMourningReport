@@ -58,8 +58,6 @@ func TestFormatMoney(t *testing.T) {
 	}
 }
 
-type pp = [2]any
-
 func hist(raw [][]any) History {
 	var h History
 	for _, r := range raw {

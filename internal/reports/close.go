@@ -99,18 +99,9 @@ type missedDay struct {
 
 // closeDay locks one ended day for one store; reports whether the store missed it.
 func closeDay(ctx context.Context, tx *sql.Tx, store reportingStore, day string, now time.Time) (bool, error) {
-	period := day[:7]
-	rep, err := FindReport(ctx, tx, store.id, period)
+	rep, err := ensureReport(ctx, tx, store.id, day[:7])
 	if err != nil {
 		return false, err
-	}
-	if rep == nil {
-		res, err := tx.ExecContext(ctx, "INSERT INTO reports (store_id, period, status) VALUES (?, ?, 'draft')", store.id, period)
-		if err != nil {
-			return false, err
-		}
-		id, _ := res.LastInsertId()
-		rep = &Report{ID: id, StoreID: store.id, Period: period, Status: "draft"}
 	}
 	cur, err := LoadDay(ctx, tx, rep.ID, day)
 	if err != nil {
@@ -184,25 +175,23 @@ func CloseDays(ctx context.Context, tx *sql.Tx, now time.Time, n core.Notifier) 
 		// Nothing ended since the last close: a restart during the day must not lock what a reviewer reopened.
 		return nil
 	}
+	stores, err := reportingStores(ctx, tx, n)
+	if err != nil {
+		return err
+	}
 	var missed []missedDay
-	{
-		stores, err := reportingStores(ctx, tx, n)
-		if err != nil {
-			return err
-		}
-		for _, day := range days {
-			for _, s := range stores {
-				m, err := closeDay(ctx, tx, s, day, now)
-				if err != nil {
-					return err
-				}
-				if m {
-					missed = append(missed, missedDay{s.name, day})
-				}
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO report_day_close (day, closed_at) VALUES (?, ?)", day, now.Unix()); err != nil {
+	for _, day := range days {
+		for _, s := range stores {
+			m, err := closeDay(ctx, tx, s, day, now)
+			if err != nil {
 				return err
 			}
+			if m {
+				missed = append(missed, missedDay{s.name, day})
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO report_day_close (day, closed_at) VALUES (?, ?)", day, now.Unix()); err != nil {
+			return err
 		}
 	}
 	if err := relockOpenDays(ctx, tx, today, now); err != nil {

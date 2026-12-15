@@ -20,7 +20,7 @@ func TestNormPlateMapsLookalikesAndDropsSeparators(t *testing.T) {
 		"ii 0000 xx":   "ІІ0000ХХ", // Latin i is the Ukrainian І
 		"ce 1111 ot":   "СЕ1111ОТ",
 		"ЗСУ 1234":     "ЗСУ1234",
-		"DE 123":  "DЕ123", // E is a lookalike, D is not
+		"DE 123":       "DЕ123", // E is a lookalike, D is not
 	}
 	for in, want := range cases {
 		if got := NormPlate(in); got != want {

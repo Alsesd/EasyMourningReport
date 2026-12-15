@@ -63,7 +63,7 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 		from = mondayOf(a.Now().In(core.ZoneOf(a.Services))).Format("2006-01-02")
 	}
 	if !ValidDate(from) {
-		return core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
+		return errBadDate
 	}
 	all := seesAll(p)
 	var own int64

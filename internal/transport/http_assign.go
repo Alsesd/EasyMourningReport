@@ -190,23 +190,7 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	if err != nil {
 		return err
 	}
-	return a.writeOrder(w, r, p, id)
-}
-
-// writeOrder answers with the order as the caller sees it, history included (staff only).
-func (a *api) writeOrder(w http.ResponseWriter, r *http.Request, p *core.Caller, id int64) error {
-	o, err := a.loadOrder(r, a.Read, p, id)
-	if err != nil {
-		return err
-	}
-	var events []Event
-	if seesHistory(p) {
-		if events, err = OrderEvents(r.Context(), a.Read, id); err != nil {
-			return err
-		}
-	}
-	core.WriteJSON(w, http.StatusOK, a.orderDTO(o, p, events))
-	return nil
+	return a.sendOrder(w, r, p, id, seesHistory(p))
 }
 
 // readLines reads {lines: [{item_id, quantity}]}; the field is required (an empty list clears the cargo).
@@ -281,5 +265,5 @@ func (a *api) putOrderCargo(w http.ResponseWriter, r *http.Request, p *core.Call
 	if err != nil {
 		return err
 	}
-	return a.writeOrder(w, r, p, id)
+	return a.sendOrder(w, r, p, id, seesHistory(p))
 }

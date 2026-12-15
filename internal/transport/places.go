@@ -23,9 +23,6 @@ const (
 	FinalCremation = "cremation"
 )
 
-// placeKindOrder is the order of the kinds in lists (mourning houses, morgues, cemeteries).
-var placeKindOrder = map[string]int{MourningHouse: 0, Morgue: 1, Cemetery: 2}
-
 // Place is an entry of the dispatcher's list of places.
 type Place struct {
 	ID                        int64

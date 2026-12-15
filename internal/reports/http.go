@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,7 +16,7 @@ import (
 
 var periodRE = regexp.MustCompile(`^\d{4}-(0[1-9]|1[0-2])$`)
 
-// parsePeriod: empty means the current local month; otherwise YYYY-MM or a 400.
+// parsePeriod: empty means the current month (business zone); otherwise YYYY-MM or a 400.
 func (a *api) parsePeriod(p string) (string, error) {
 	if p == "" {
 		p = a.currentPeriod()
@@ -26,7 +27,7 @@ func (a *api) parsePeriod(p string) (string, error) {
 	return p, nil
 }
 
-// --- DTOs (Pydantic field order) ----------------------------------------------------
+// --- DTOs (field order is the JSON order) ----------------------------------------------------
 
 type pricePointDTO struct {
 	Period     string `json:"period"`
@@ -318,12 +319,7 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if err != nil {
 			return formErr(err)
 		}
-		res, err := tx.ExecContext(r.Context(), "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", name, cents)
-		if err != nil {
-			return err
-		}
-		id, _ = res.LastInsertId()
-		if _, err := tx.ExecContext(r.Context(), "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, cents); err != nil {
+		if id, err = insertProduct(r.Context(), tx, name, cents); err != nil {
 			return err
 		}
 		return a.Audit(tx, ip, p, "додано товар", name+" · "+FormatMoney(cents))
@@ -351,7 +347,7 @@ func (a *api) changePrice(ctx context.Context, tx *sql.Tx, pr *Product, cents in
 	if err != nil {
 		return err
 	}
-	if !samePricePoints(nh, hist) {
+	if !slices.Equal(nh, hist) {
 		if err := SaveHistory(ctx, tx, pr.ID, nh); err != nil {
 			return err
 		}
@@ -366,18 +362,6 @@ func (a *api) changePrice(ctx context.Context, tx *sql.Tx, pr *Product, cents in
 			pr.Name+" · "+FormatMoney(prev)+" → "+FormatMoney(now)+" з "+period)
 	}
 	return nil
-}
-
-func samePricePoints(a, b History) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func productOr404(ctx context.Context, q core.Querier, id int64, allowArchived bool) (*Product, error) {
@@ -617,7 +601,7 @@ func inactiveDTOs(rows []InactiveRow) []inactiveLineDTO {
 	return out
 }
 
-// --- store: monthly report ----------------------------------------------------------------
+// --- store: day lines ----------------------------------------------------------------------
 
 type saveLine struct {
 	product, price, qty int64

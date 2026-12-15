@@ -3,7 +3,8 @@ package reports
 import (
 	"context"
 	"database/sql"
-	"sort"
+	"maps"
+	"slices"
 	"time"
 
 	"legkyi/internal/core"
@@ -127,16 +128,7 @@ func LoadDayItems(ctx context.Context, q core.Querier, reportID int64, day strin
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Item
-	for rows.Next() {
-		var it Item
-		if err := rows.Scan(&it.ID, &it.ProductID, &it.Quantity, &it.QuantityCalc, &it.UnitPrice); err != nil {
-			return nil, err
-		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
+	return scanItems(rows)
 }
 
 // EnsureDay creates a draft day when the report has none for that date yet.
@@ -158,7 +150,8 @@ func MarkDaySaved(ctx context.Context, tx *sql.Tx, reportID int64, day, userName
 	return err
 }
 
-func setDaySignature(ctx context.Context, tx *sql.Tx, reportID int64, day, kind string, userID int64, userName string, at time.Time) error {
+// SignDay records who submitted (KindStore) or locked (KindAdmin) a day.
+func SignDay(ctx context.Context, tx *sql.Tx, reportID int64, day, kind string, userID int64, userName string, at time.Time) error {
 	q := "UPDATE report_days SET submitted_by_id = ?, submitted_by_name = ?, submitted_at = ? WHERE report_id = ? AND day = ?"
 	if kind == KindAdmin {
 		q = "UPDATE report_days SET locked_by_id = ?, locked_by_name = ?, locked_at = ? WHERE report_id = ? AND day = ?"
@@ -171,11 +164,6 @@ func setDaySignature(ctx context.Context, tx *sql.Tx, reportID int64, day, kind 
 	return err
 }
 
-// SignDay records who submitted (KindStore) or locked (KindAdmin) a day.
-func SignDay(ctx context.Context, tx *sql.Tx, reportID int64, day, kind string, userID int64, userName string, now time.Time) error {
-	return setDaySignature(ctx, tx, reportID, day, kind, userID, userName, now)
-}
-
 // ReplaceDayItems replaces the day's rows of editable products with the new quantities ({product: {price: (qty,
 // calc)}}); rows of other products stay. Rows with both quantities 0 are not stored.
 func ReplaceDayItems(ctx context.Context, tx *sql.Tx, reportID int64, day string, editable map[int64]bool, items []Item, quantities map[int64]map[int64][2]int64) error {
@@ -186,20 +174,11 @@ func ReplaceDayItems(ctx context.Context, tx *sql.Tx, reportID int64, day string
 			}
 		}
 	}
-	pids := make([]int64, 0, len(quantities))
-	for pid := range quantities {
-		if editable[pid] {
-			pids = append(pids, pid)
+	for _, pid := range slices.Sorted(maps.Keys(quantities)) {
+		if !editable[pid] {
+			continue
 		}
-	}
-	sort.Slice(pids, func(i, j int) bool { return pids[i] < pids[j] })
-	for _, pid := range pids {
-		prices := make([]int64, 0, len(quantities[pid]))
-		for p := range quantities[pid] {
-			prices = append(prices, p)
-		}
-		sort.Slice(prices, func(i, j int) bool { return prices[i] < prices[j] })
-		for _, price := range prices {
+		for _, price := range slices.Sorted(maps.Keys(quantities[pid])) {
 			qty := quantities[pid][price]
 			if qty[0] == 0 && qty[1] == 0 {
 				continue

@@ -25,7 +25,7 @@ func missingFile() error {
 	return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "file"}, Msg: "Field required", Type: "missing"}}}
 }
 
-// uploadedFile returns the multipart part named "file", or a 422 like FastAPI's File(...).
+// uploadedFile returns the multipart part named "file", or a 422 (body.file: Field required).
 func uploadedFile(r *http.Request) (*multipart.Part, error) {
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -93,12 +93,7 @@ func (a *api) importProducts(w http.ResponseWriter, r *http.Request, p *core.Cal
 		rs.Close()
 		create, skipped := PlanImport(rows, existing)
 		for _, row := range create {
-			res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", row.Name, row.Cents)
-			if err != nil {
-				return err
-			}
-			id, _ := res.LastInsertId()
-			if _, err := tx.ExecContext(ctx, "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, row.Cents); err != nil {
+			if _, err := insertProduct(ctx, tx, row.Name, row.Cents); err != nil {
 				return err
 			}
 		}

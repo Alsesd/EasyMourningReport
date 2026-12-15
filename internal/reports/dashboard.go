@@ -33,7 +33,7 @@ func Dashboard(ctx context.Context, q core.Querier, period string, now time.Time
 	const months = 12
 	from := shiftMonth(period, -(months - 1))
 	byMonth := map[string]map[string]int64{} // period -> status -> cents
-	// A month kept by days counts its submitted days (statusItemsSQL), a month kept as a whole its own status.
+	// Only the days the stores submitted count as "submitted" (statusItemsSQL).
 	rows, err := q.QueryContext(ctx, `SELECT i.period, i.status, COALESCE(SUM(i.quantity * i.unit_price_cents), 0)
 		FROM (`+statusItemsSQL+`) i
 		WHERE i.period BETWEEN ? AND ? GROUP BY i.period, i.status`, from, period)
