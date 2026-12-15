@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ukPlatform as uk } from "@/platform/i18n";
 import { Button } from "@/ui/Button";
 import {
   Dialog,
@@ -18,7 +19,7 @@ export interface ConfirmRequest {
 }
 
 /** A confirmation dialog plus the `ask()` function that opens it. */
-export function useConfirm(cancelLabel = "Скасувати") {
+export function useConfirm(cancelLabel: string = uk.common.cancel) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
 
   const dialog = (

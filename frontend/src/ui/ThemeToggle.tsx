@@ -5,6 +5,15 @@ import { DEFAULT_UI_SCALE, UI_SCALES, stepUiScale } from "@/platform/theme/uiSca
 import { useState, useRef, useEffect, useId, type KeyboardEvent } from "react";
 import { cn } from "@/ui/utils";
 
+const options: { value: Theme; label: string; icon: typeof Sun }[] = [
+  { value: "light", label: uk.nav.themeLight, icon: Sun },
+  { value: "dark", label: uk.nav.themeDark, icon: Moon },
+  { value: "system", label: uk.nav.themeSystem, icon: Laptop },
+];
+
+const stepButton =
+  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-border hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
+
 /** The menu's enabled items in order. */
 function menuItems(menu: HTMLElement | null): HTMLElement[] {
   return Array.from(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? []);
@@ -25,7 +34,6 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
   /** Where focus goes when the menu opens: the chosen theme, or the first/last item (↓/↑ on the trigger). */
   const openFocus = useRef<"selected" | "first" | "last">("selected");
 
-  const items = () => menuItems(menuRef.current);
   const close = (focusTrigger = true) => {
     setIsOpen(false);
     if (focusTrigger) triggerRef.current?.focus();
@@ -40,7 +48,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
   }, [isOpen]);
 
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const list = items();
+    const list = menuItems(menuRef.current);
     const at = list.indexOf(document.activeElement as HTMLElement);
     let next: number | null = null;
     switch (e.key) {
@@ -79,24 +87,15 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
   };
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  const options: { value: Theme; label: string; icon: typeof Sun }[] = [
-    { value: "light", label: uk.nav.themeLight, icon: Sun },
-    { value: "dark", label: uk.nav.themeDark, icon: Moon },
-    { value: "system", label: uk.nav.themeSystem, icon: Laptop },
-  ];
-
-  const currentLabel = theme === "light" ? uk.nav.themeLight : theme === "dark" ? uk.nav.themeDark : uk.nav.themeSystem;
+  const currentLabel = options.find((opt) => opt.value === theme)?.label ?? uk.nav.themeSystem;
 
   return (
     <div className={cn("relative inline-block text-left", className)} ref={containerRef}>
@@ -172,7 +171,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
                 onClick={() => setScale(stepUiScale(scale, -1))}
                 disabled={scale === UI_SCALES[0]}
                 aria-label={uk.nav.uiScaleSmaller}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-border hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+                className={stepButton}
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -194,7 +193,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
                 onClick={() => setScale(stepUiScale(scale, 1))}
                 disabled={scale === UI_SCALES[UI_SCALES.length - 1]}
                 aria-label={uk.nav.uiScaleLarger}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-border hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+                className={stepButton}
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
               </button>

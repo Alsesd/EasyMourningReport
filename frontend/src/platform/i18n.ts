@@ -14,7 +14,6 @@ export const ukPlatform = {
     portalDescription: "Робочий простір підрозділів: щомісячні звіти, замовлення транспорту, довідники, облікові записи та журнал дій.",
     dataPrivacyNote: "Використовуйте службовий обліковий запис. Не передавайте пароль іншим особам.",
     credentialsRequired: "Введіть логін і пароль для входу.",
-    workspaceLabel: "Робочий простір",
     loginLabel: "Логін",
     passwordLabel: "Пароль",
     showPassword: "Показати пароль",
@@ -37,7 +36,6 @@ export const ukPlatform = {
 
   nav: {
     portalLabel: "Внутрішній портал",
-    workspaceLabel: "Робочий простір",
     report: "Звіт",
     reports: "Звіти",
     settings: "Налаштування",
@@ -115,7 +113,6 @@ export const ukPlatform = {
     publicAccess: "Публічний доступ",
     recentTitle: "Останні дії",
     allActivity: "Увесь журнал",
-    sectionsTitle: "Розділи",
     open: "Відкрити",
     noAccessTitle: "Немає доступних розділів",
     noAccessText: "Вашому обліковому запису ще не призначено ролей. Зверніться до адміністратора.",
@@ -214,7 +211,6 @@ export const ukPlatform = {
       pushSent: (sent: number, failed: number, gone: number) => `доставлено ${sent}, збоїв ${failed}, скасованих підписок ${gone}`,
       pushLastFailure: "Остання помилка push",
       devBuild: "розробницька збірка",
-      builtAt: "Зібрано",
       platform: "Платформа",
       uptime: "Працює без перезапуску",
       memory: "Пам’ять",
@@ -427,7 +423,6 @@ export const ukPlatform = {
     roleName: "Назва ролі",
     addRole: "Створити роль",
     newRole: "Нова роль",
-    scopeLabel: "Для кого",
     scopePlatform: "Адміністрація",
     scopeOrganisation: "Працівники підрозділів",
     roleOrganisation: "Для якого підрозділу (необов’язково)",
@@ -444,7 +439,7 @@ export const ukPlatform = {
 
 /**
  * Format price in cents as decimal string (e.g. 2500 -> "25.00").
- * Matches `cents / 100:.2f` from backend and legacy UI.
+ * The form a person can type back into a money field (see parseCents).
  */
 export function formatMoney(cents: number | null | undefined): string {
   const value = Number(cents || 0);

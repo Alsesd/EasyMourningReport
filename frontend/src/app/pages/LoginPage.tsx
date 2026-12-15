@@ -8,18 +8,18 @@ import { Button } from "@/ui/Button";
 import { ThemeToggle } from "@/ui/ThemeToggle";
 import { MakerMark } from "@/ui/MakerMark";
 import { ApiError } from "@/platform/api/client";
+import type { SessionDTO } from "@/platform/api/types";
 import { conditionalMediationAvailable, passkeysSupported } from "@/platform/auth/passkeys";
 import { biometricChoice, clearSuppressAutoBiometric, markFreshPasswordLogin, setBiometricChoice, takeSuppressAutoBiometric } from "@/platform/auth/biometricPref";
 import { AlertCircle, Eye, EyeOff, Fingerprint } from "lucide-react";
 import { returnPath } from "./returnPath";
 
-/** The page a signed-out user was sent away from (set by ProtectedRoute), if it is worth returning to. */
 export function LoginPage() {
   const { session, isLoading, login, loginWithPasskey } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   // Deep links survive sign-in; the route guard sends the user on if they may not open the page.
-  const target = (s: Parameters<typeof landingPathFor>[0]) => returnPath(location.state) ?? landingPathFor(s);
+  const target = (s: SessionDTO) => returnPath(location.state) ?? landingPathFor(s);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -32,7 +32,7 @@ export function LoginPage() {
     passkeyAbort.current?.abort();
     passkeyAbort.current = null;
   };
-  const signedInWithPasskey = (newSession: Parameters<typeof landingPathFor>[0]) => {
+  const signedInWithPasskey = (newSession: SessionDTO) => {
     setBiometricChoice("on");
     navigate(target(newSession), { replace: true });
   };
@@ -137,11 +137,7 @@ export function LoginPage() {
       navigate(target(newSession), { replace: true });
     } catch (err) {
       // The API client gives Ukrainian text for every failure; anything else gets the shared network message.
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError(uk.auth.networkError);
-      }
+      setError(err instanceof ApiError ? err.message : uk.auth.networkError);
       void armConditional();
     } finally {
       setIsSubmitting(false);

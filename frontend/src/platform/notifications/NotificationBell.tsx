@@ -1,7 +1,7 @@
 /**
- * The bell: unread count on the button, a list in a panel anchored to the button (a bottom sheet on phones), refreshed on its own every 20 s (only this element
- * re-renders). While the page is open it can also raise a device notification for each new message once the
- * person has allowed it in the browser. A closed app cannot be reached this way (that would need Web Push).
+ * The bell: unread count on the button, a list in a panel anchored to the button (a bottom sheet on phones), refreshed
+ * on its own every 20 s (only this element re-renders). While the page is open it also raises a device notification
+ * for each new message once the person has allowed it; a closed app is reached by Web Push (platform/device/push.ts).
  */
 
 import { useEffect, useRef, useState } from "react";
