@@ -49,7 +49,7 @@ type: project
   stop; never above remaining (checked in the write tx); cancelled carriers free it. **Goods runs**: car required, multi-stop
   route, planned->in_progress->done|cancelled, editable while planned; car lock covers orders+runs; military never takes a
   run's car. Desk sees only its own stops/manifest of a run. No new permission codes; no 15:00 cutoff. Demo fleet: АА 1234 ВВ,
-  ВС 5678 АА, КА 0101 КК, ЗСУ1234. Docs: `docs/modules/transport.md`, uk onboarding 05/06/10.
+  ВС 5678 АА, КА 0101 КК, ЗСУ1234. Docs: `docs/modules/transport.md`, uk manual posibnyk/04, 05.
 - **transport v3** (2026-12-06, owner request; contract `.claude/plans/transport-timesheet.md` + its Deviations): tabs
   Замовлення/Графік/Продукція/Рейси/Автопарк/Місця. **Places** `transport_places` (mourning_house/morgue/cemetery, unique
   name per kind, never deleted, only deactivated; «Місця» tab = manage; demo seeds 2 halls, 2 morgues, 3 cemeteries).
