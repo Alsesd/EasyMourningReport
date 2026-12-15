@@ -9,6 +9,7 @@ import type { ProductRequest } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { Field } from "./Field";
 
 const t = uk.transport;
 
@@ -31,12 +32,9 @@ export function RejectRequestForm({ request, onDone }: { request: ProductRequest
     >
       <p className="text-sm text-text-muted">{request.organisation_name}</p>
       <Notice message={message} onDismiss={() => setMessage(null)} dismissLabel={uk.common.close} />
-      <div>
-        <label htmlFor="reject-note" className="mb-1.5 block text-sm font-medium text-text-main">
-          {t.rejectReason}
-        </label>
+      <Field id="reject-note" label={t.rejectReason}>
         <Input id="reject-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} autoFocus />
-      </div>
+      </Field>
       <Button type="submit" variant="destructive" className="min-h-[44px]" disabled={reject.isPending}>
         {reject.isPending ? uk.common.loading : t.rejectRequest}
       </Button>

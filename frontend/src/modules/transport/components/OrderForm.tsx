@@ -40,6 +40,7 @@ import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { Switch } from "@/ui/Switch";
 import { TimeField, isValidTime } from "@/ui/TimeField";
 import { CarPicker } from "./CarPicker";
+import { Field, SwitchRow, onOff } from "./Field";
 import { PlaceSelect, selectClass } from "./PlaceSelect";
 import { StopsEditor } from "./StopsEditor";
 import { OrderTiming } from "./StatusPill";
@@ -266,22 +267,6 @@ export function toOverrideInput(d: Draft, x: OverrideExtra, initialBearers: stri
     ...(changed ? { bearers } : {}),
     reason: x.reason.trim(),
   };
-}
-
-function Field({ id, label, hint, className, children }: { id: string; label: string; hint?: React.ReactNode; className?: string; children: React.ReactNode }) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-text-main">
-        {label}
-      </label>
-      {children}
-      {hint && (
-        <p id={`${id}-hint`} className="mt-1 text-xs text-text-muted">
-          {hint}
-        </p>
-      )}
-    </div>
-  );
 }
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
@@ -527,7 +512,7 @@ function OrderFormBody({
         </div>
       </Section>
 
-      <Section title={t.sectionDelivery} aside={<Switch label={t.delivery} onText={uk.system.on} offText={uk.system.off} checked={draft.delivery.on} onChange={(on) => setDelivery({ on })} />}>
+      <Section title={t.sectionDelivery} aside={<Switch label={t.delivery} {...onOff} checked={draft.delivery.on} onChange={(on) => setDelivery({ on })} />}>
         {draft.delivery.on && (
           <div className="space-y-4">
             <Field id="delivery-time" label={t.deliveryTime}>
@@ -544,7 +529,7 @@ function OrderFormBody({
         )}
       </Section>
 
-      <Section title={t.sectionRitual} aside={<Switch label={t.ritualSwitch} onText={uk.system.on} offText={uk.system.off} checked={draft.ritual.on} onChange={(on) => setRitual({ on })} />}>
+      <Section title={t.sectionRitual} aside={<Switch label={t.ritualSwitch} {...onOff} checked={draft.ritual.on} onChange={(on) => setRitual({ on })} />}>
         {draft.ritual.on ? (
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -595,15 +580,12 @@ function OrderFormBody({
         )}
       </Section>
 
-      <Section title={t.sectionCarriers} aside={<Switch label={t.carriers} onText={uk.system.on} offText={uk.system.off} checked={draft.carriers.on} onChange={(on) => setCarriers({ on })} />}>
+      <Section title={t.sectionCarriers} aside={<Switch label={t.carriers} {...onOff} checked={draft.carriers.on} onChange={(on) => setCarriers({ on })} />}>
         {draft.carriers.on && (
           <div className="space-y-4">
             {draft.delivery.on && (
               <div>
-                <div className="flex min-h-[44px] items-center justify-between gap-3">
-                  <span className="text-sm font-medium text-text-main">{t.sameCar}</span>
-                  <Switch label={t.sameCar} onText={uk.system.on} offText={uk.system.off} checked={draft.sameCar} onChange={(sameCar) => set({ sameCar })} />
-                </div>
+                <SwitchRow label={t.sameCar} checked={draft.sameCar} onChange={(sameCar) => set({ sameCar })} />
                 {draft.sameCar && !draft.ritual.on && (
                   <p className="text-xs text-text-muted">
                     {t.sameCarHint}
@@ -703,10 +685,7 @@ function OrderFormBody({
 
       <Section title={t.sectionMore}>
         <div>
-          <div className="flex min-h-[44px] items-center justify-between gap-3">
-            <span className="text-sm font-medium text-text-main">{t.militaryLabel}</span>
-            <Switch label={t.militaryLabel} onText={uk.system.on} offText={uk.system.off} checked={draft.military} onChange={(military) => set({ military })} />
-          </div>
+          <SwitchRow label={t.militaryLabel} checked={draft.military} onChange={(military) => set({ military })} />
           <p className="text-xs text-text-muted">{t.militaryHint}</p>
         </div>
         <Field id="order-notes" label={t.notes}>

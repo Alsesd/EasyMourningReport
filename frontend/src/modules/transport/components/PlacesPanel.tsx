@@ -17,6 +17,7 @@ import { Input } from "@/ui/Input";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
+import { Field } from "./Field";
 
 const t = uk.transport;
 export const PLACE_KINDS: PlaceKind[] = ["mourning_house", "morgue", "cemetery"];
@@ -25,17 +26,6 @@ const selectClass = "h-11 w-full rounded-control border border-border bg-surface
 
 function placeError(err: Error): string {
   return err instanceof ApiError && err.status === 409 ? t.placeDuplicate : err.message;
-}
-
-function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-text-main">
-        {label}
-      </label>
-      {children}
-    </div>
-  );
 }
 
 /** Name, address and note of a place (shared by the add form and the edit dialog). */
