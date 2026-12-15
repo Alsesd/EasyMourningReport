@@ -218,7 +218,9 @@ func TestParseClockAndPruning(t *testing.T) {
 
 func TestTestNotificationReachesOnlyTheCaller(t *testing.T) {
 	d := newDesks(t)
-	post := func(c *http.Cookie) *httptest.ResponseRecorder { return d.post(c, "POST", "/api/v1/notifications/test", map[string]any{}) }
+	post := func(c *http.Cookie) *httptest.ResponseRecorder {
+		return d.post(c, "POST", "/api/v1/notifications/test", map[string]any{})
+	}
 	if w := d.e.do("POST", "/api/v1/notifications/test", "{}", nil); w.Code != 401 {
 		t.Fatalf("signed in only: %d", w.Code)
 	}

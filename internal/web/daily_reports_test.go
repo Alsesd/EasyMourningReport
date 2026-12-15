@@ -60,7 +60,7 @@ func (r dayReport) qty(product int64) int64 {
 }
 
 func dailyEnv(t *testing.T) (*env, *http.Cookie, *http.Cookie, int64, int64) {
-	e, clerk, boss, _ := submissionEnv(t)
+	e, _, _, _ := submissionEnv(t)
 	res, err := e.st.W.Exec("INSERT INTO products (name, price_cents, active, archived) VALUES ('Вінок', 25000, 1, 0)")
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func dailyEnv(t *testing.T) (*env, *http.Cookie, *http.Cookie, int64, int64) {
 	}
 	// The clock starts on 2 November; tests move it forward day by day (a past day without a report is closed).
 	e.setDay("2026-11-02")
-	clerk, boss = sessionCookie(e.login("clerk", "Clerk-pass1")), sessionCookie(e.login("boss", "Boss-pass1"))
+	clerk, boss := sessionCookie(e.login("clerk", "Clerk-pass1")), sessionCookie(e.login("boss", "Boss-pass1"))
 	return e, clerk, boss, p1, p2
 }
 
