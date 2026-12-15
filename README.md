@@ -16,7 +16,7 @@ repo/
 │   └── modules/                 # reports/, transport/, management/
 ├── testdata/                    # frozen HTTP, money, pricing, XLSX, password and schema fixtures
 ├── cmd/server, cmd/smoke        # the program, and the post-build smoke test
-├── .github/workflows/           # release.yml (build, test, publish the exe), auto-release.yml (release on push to main)
+├── .github/workflows/           # ci.yml (lint, test, build, smoke and browser test on every PR and push to main)
 ├── .env.example                 # every setting, commented
 ├── README.md                    # this file; the index of the human documentation is docs/README.md
 ├── CLAUDE.md, .claude/          # internal working notes (plans, rules, migration record): not user documentation
@@ -109,9 +109,9 @@ bash scripts/build.sh      # -> dist/legkyi (one file)
 
 It needs `go` 1.26+, `node`/`npm` 22+ and `curl`. In Termux: `pkg install git golang nodejs`, clone the repo, run the script, then `ADMIN_PASSWORD=Choose-a-pass1 ./dist/legkyi` and open `http://127.0.0.1:8000`. The script detects Android/Termux and ARM, and warns if your Go is older than the pinned patch release (the build still works; run `pkg upgrade golang` to get the newest fixes). `bash scripts/build_go.sh` is the release build for all platforms (Windows x64, Linux x64, Linux ARM64).
 
-## Android (Termux), prebuilt
+## Android (Termux), built on another machine
 
-Download `legkyi-linux-arm64` from the latest release, then:
+Build `legkyi-linux-arm64` with `bash scripts/build_go.sh` (or `scripts/build.sh` on the phone itself), then:
 
 ```bash
 chmod +x legkyi-linux-arm64
@@ -126,21 +126,12 @@ pkg install cloudflared
 
 Run `termux-wake-lock` so Android does not pause the app, and keep the file in Termux's home folder. The first start prints the administrator password once in the console; change it in the account menu («Змінити пароль»; do not share that output).
 
-## Releasing
+## Releasing and deployment
 
-Two ways to publish, both through `.github/workflows/release.yml`:
-
-- **Automatic.** `.github/workflows/auto-release.yml` publishes a release named `Soup.V<series>.<n>` (next free number; the series is set in the workflow) on every push to `main` that changes the program. Pushes that only touch `docs/**`, `*.md` or `.claude/**` are ignored. Running programs install the newest release by themselves (see «Оновлення програми» in the admin area), so anything pushed to `main` reaches users; pre-release or test builds must be marked pre-release.
-- **By hand.** GitHub → **Actions → Release exe → Run workflow**, enter the tag (for example `Soup.V6`) and tick or untick "publish". A pull request to `main` runs the same build and test gate and never publishes.
-
-The workflow:
-
-1. runs frontend lint, typecheck and tests, Go vet and tests;
-2. builds `legkyi.exe` and the Linux binary with `scripts/build_go.sh` (UI and a SHA-256-checked cloudflared inside);
-3. tests the Linux binary (`cmd/smoke`, with and without the tunnel process) and in a real browser (`scripts/e2e_test.py`);
-4. downloads `legkyi.exe` on a **Windows runner** and runs `cmd/smoke` there, including a forced kill that must also stop cloudflared;
-5. also runs the self-update smoke test (`cmd/smoke -update`) against a fake GitHub;
-6. only if everything passed (and "publish" is ticked) creates the GitHub release with `legkyi.exe`, `legkyi`, `legkyi-linux-arm64`, `SHA256SUMS.txt` and `NOTICE.txt`.
+Production runs on one server that builds a tagged commit of `main` and deploys it with automatic rollback: see
+[docs/deployment.md](docs/deployment.md). Nothing is published to GitHub Releases. Every pull request and push to
+`main` runs `.github/workflows/ci.yml`: frontend lint, typecheck, tests and build, Go vet and tests, the Linux binary
+built with `scripts/build.sh`, `cmd/smoke` (with and without the tunnel process) and the browser end-to-end test.
 
 The same checks run locally:
 

@@ -6,6 +6,7 @@ and live in `.claude/`.
 | Document | What it answers |
 |---|---|
 | [../README.md](../README.md) | What the program is, how to build, run, release and deploy it |
+| [deployment.md](deployment.md) | Branches, CI, tags, deploying to the server, rollback, hotfixes, launch checklist |
 | [architecture.md](architecture.md) | Packages, the module contract, accounts and permissions, storage, notifications, public access |
 | [API.md](API.md) | The REST API: every endpoint, who may call it |
 | [security.md](security.md) | Sessions, passkeys, headers, dependencies, known limitations |

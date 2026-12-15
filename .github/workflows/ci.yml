@@ -1,0 +1,68 @@
+name: CI
+
+# The verification gate for every pull request and every push to main: the same checks the manual gate in
+# CLAUDE.md lists, plus a build of the Linux binary that is started by the smoke test and driven in a browser.
+# Nothing is published: production is deployed from a tag on main by legkyi-deploy on the server.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, test, build, smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Frontend checks
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Go checks
+        run: |
+          go vet ./cmd/... ./internal/...
+          go test ./cmd/... ./internal/...
+
+      - name: Build the Linux binary (cloudflared bundled)
+        env:
+          LEGKYI_VERSION: ci-${{ github.run_number }}
+        run: SKIP_FRONTEND=1 bash scripts/build.sh
+
+      - name: Bundled build tests
+        run: go test -tags bundle ./internal/tunnelbin
+
+      - name: Smoke test (with the tunnel process)
+        run: |
+          go run ./cmd/smoke -exe dist/legkyi
+          go run ./cmd/smoke -exe dist/legkyi -tunnel
+
+      - name: Browser end-to-end test
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+          LEGKYI_E2E_BINARY: dist/legkyi
+        run: uv run scripts/e2e_test.py

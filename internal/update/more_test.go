@@ -114,3 +114,19 @@ func TestAReleaseThatIsTheRunningFileIsNotAnUpdate(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+func TestLoopDoesNothingWhenAutoIsOff(t *testing.T) {
+	f := newFake(t, "new program")
+	u, _ := newUpdater(t, f)
+	u.Auto = false
+	done := make(chan struct{})
+	go func() { u.Loop(context.Background(), 0, time.Millisecond); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("with AUTO_UPDATE=0 the loop must return at once")
+	}
+	if f.hits != 0 {
+		t.Fatalf("with AUTO_UPDATE=0 the loop must not ask GitHub (%d requests)", f.hits)
+	}
+}

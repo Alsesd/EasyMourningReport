@@ -49,7 +49,14 @@ fi
 
 echo "== 3/3 program"
 mkdir -p dist
-CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w" -tags bundle -o dist/legkyi ./cmd/server
+# LEGKYI_VERSION (a tag such as v1.4.0) is stamped into the program with the commit and build time; the server's
+# legkyi-deploy sets it from the tag it deploys. Without it the build is a development build.
+stamp=""
+if [ -n "${LEGKYI_VERSION:-}" ]; then
+  pkg=legkyi/internal/update
+  stamp="-X $pkg.Tag=$LEGKYI_VERSION -X $pkg.Commit=$(git rev-parse HEAD) -X $pkg.BuiltAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+fi
+CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w $stamp" -tags bundle -o dist/legkyi ./cmd/server
 echo
 echo "Built: $root/dist/legkyi ($(du -h dist/legkyi | cut -f1))"
 echo "Run:   ADMIN_PASSWORD=choose-a-password ./dist/legkyi     then open http://127.0.0.1:8000"
