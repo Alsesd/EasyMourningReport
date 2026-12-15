@@ -19,7 +19,7 @@ import type { ProductRequest } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { DayPicker } from "@/ui/DayPicker";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialog";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { formatDayReadable } from "@/modules/transport/i18n";
@@ -114,25 +114,20 @@ export function ProductsPanel() {
       {confirmDialog}
       {dispatch.dialogs}
 
-      <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editing === "new" ? t.newRequest : t.editRequest}</DialogTitle>
-          </DialogHeader>
-          {editing && (
-            <RequestForm
-              day={day}
-              request={editing === "new" ? undefined : editing}
-              onSaved={(text, saved) => {
-                setEditing(null);
-                setPicked(saved.need_date);
-                notify(text);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={editing} onClose={() => setEditing(null)} title={editing === "new" ? t.newRequest : t.editRequest} className={wideDialog}>
+        {(editing) => (
+          <RequestForm
+            day={day}
+            request={editing === "new" ? undefined : editing}
+            onSaved={(text, saved) => {
+              setEditing(null);
+              setPicked(saved.need_date);
+              notify(text);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
     </div>
   );
 }

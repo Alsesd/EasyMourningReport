@@ -16,6 +16,7 @@ import { Input } from "@/ui/Input";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { QuantityStepper } from "@/ui/QuantityStepper";
 import { CarPicker } from "./CarPicker";
+import { Field } from "./Field";
 
 const t = uk.transport;
 
@@ -171,18 +172,12 @@ function RequestFormBody({
           <CarPicker id="request-car" label={t.requestCar} cars={cars.filter((c) => c.active || c.id === carId)} value={carId} onChange={setCarId} optional />
           <p className="mt-1 text-xs text-text-muted">{t.requestCarHint}</p>
         </div>
-        <div>
-          <label htmlFor="request-deceased" className="mb-1.5 block text-sm font-medium text-text-main">
-            {t.requestDeceased}
-          </label>
+        <Field id="request-deceased" label={t.requestDeceased}>
           <Input id="request-deceased" value={deceased} maxLength={200} onChange={(e) => setDeceased(e.target.value)} />
-        </div>
-        <div>
-          <label htmlFor="request-notes" className="mb-1.5 block text-sm font-medium text-text-main">
-            {t.requestNotes}
-          </label>
+        </Field>
+        <Field id="request-notes" label={t.requestNotes}>
           <Input id="request-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
-        </div>
+        </Field>
       </div>
 
       <div className={stickyActions}>

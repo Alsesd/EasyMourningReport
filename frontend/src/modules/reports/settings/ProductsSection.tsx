@@ -11,14 +11,7 @@ import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { QueryError } from "@/ui/QueryError";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/ui/Dialog";
+import { useConfirm } from "@/ui/ConfirmDialog";
 import { Plus, Search, Upload, ChevronDown, ChevronUp, History, Archive, RotateCcw, Trash2 } from "lucide-react";
 
 /**
@@ -147,22 +140,19 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
     onError: (err: Error) => notify(err.message || "Не вдалося імпортувати товари.", "err"),
   });
 
-  // Confirmation modal dialog state
-  const [confirmModal, setConfirmModal] = useState<{
-    open: boolean;
-    title: string;
-    description: string;
-    actionLabel: string;
-    variant: "destructive" | "primary";
-    onConfirm: () => void;
-  }>({
-    open: false,
-    title: "",
-    description: "",
-    actionLabel: "",
-    variant: "primary",
-    onConfirm: () => {},
-  });
+  const { ask, dialog: confirmDialog } = useConfirm(uk.store.cancelButton);
+  /** Delete an unused product, archive a used one. `keepsData`: the active list also says the report data stays. */
+  const askDelete = (p: (typeof products)[number], keepsData: boolean) => {
+    const isUsed = p.used_count > 0;
+    ask({
+      title: isUsed ? "Перемістити товар в архів?" : "Видалити товар?",
+      description: isUsed
+        ? `«${p.name}» є у звітах (${p.used_count} рядків). Товар буде архівовано${keepsData ? ", дані звітів залишаться" : ""}.`
+        : `«${p.name}» не використовується у звітах. Видалити остаточно?`,
+      actionLabel: isUsed ? "В архів" : "Видалити",
+      onConfirm: () => deleteProductMutation.mutate(p.id),
+    });
+  };
 
   // Initialize input buffers when products/stores load
   useEffect(() => {
@@ -187,8 +177,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   const queryNormalized = normalize(productSearch);
   const filteredProducts = products.filter((p) => {
     if (!queryNormalized) return true;
-    const nameMatch = normalize(nameInput[p.id] || p.name).includes(queryNormalized);
-    return nameMatch;
+    return normalize(nameInput[p.id] || p.name).includes(queryNormalized);
   });
 
   const activeProducts = filteredProducts.filter((p) => !p.archived && p.active);
@@ -435,19 +424,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
                             title="Видалити / в архів"
                             aria-label={`Видалити / в архів: ${p.name}`}
-                            onClick={() => {
-                              const isUsed = p.used_count > 0;
-                              setConfirmModal({
-                                open: true,
-                                title: isUsed ? "Перемістити товар в архів?" : "Видалити товар?",
-                                description: isUsed
-                                  ? `«${p.name}» є у звітах (${p.used_count} рядків). Товар буде архівовано, дані звітів залишаться.`
-                                  : `«${p.name}» не використовується у звітах. Видалити остаточно?`,
-                                actionLabel: isUsed ? "В архів" : "Видалити",
-                                variant: "destructive",
-                                onConfirm: () => deleteProductMutation.mutate(p.id),
-                              });
-                            }}
+                            onClick={() => askDelete(p, true)}
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
@@ -584,19 +561,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                         className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
                         title="Видалити / в архів"
                         aria-label={`Видалити / в архів: ${p.name}`}
-                        onClick={() => {
-                          const isUsed = p.used_count > 0;
-                          setConfirmModal({
-                            open: true,
-                            title: isUsed ? "Перемістити товар в архів?" : "Видалити товар?",
-                            description: isUsed
-                              ? `«${p.name}» є у звітах (${p.used_count} рядків). Товар буде архівовано.`
-                              : `«${p.name}» не використовується у звітах. Видалити остаточно?`,
-                            actionLabel: isUsed ? "В архів" : "Видалити",
-                            variant: "destructive",
-                            onConfirm: () => deleteProductMutation.mutate(p.id),
-                          });
-                        }}
+                        onClick={() => askDelete(p, false)}
                       >
                         <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </Button>
@@ -634,35 +599,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
           )}
         </div>
 
-      {/* Confirmation Modal Dialog */}
-      <Dialog
-        open={confirmModal.open}
-        onOpenChange={(open) => setConfirmModal((prev) => ({ ...prev, open }))}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirmModal.title}</DialogTitle>
-            <DialogDescription>{confirmModal.description}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="ghost"
-              onClick={() => setConfirmModal((prev) => ({ ...prev, open: false }))}
-            >
-              {uk.store.cancelButton}
-            </Button>
-            <Button
-              variant={confirmModal.variant}
-              onClick={() => {
-                confirmModal.onConfirm();
-                setConfirmModal((prev) => ({ ...prev, open: false }));
-              }}
-            >
-              {confirmModal.actionLabel}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {confirmDialog}
     </>
   );
 }
