@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
@@ -10,13 +9,6 @@ import (
 type sub struct {
 	By       string
 	SignedAt string `json:"signed_at"`
-}
-
-type subReport struct {
-	ReportID   int64  `json:"report_id"`
-	Status     string `json:"status"`
-	Submission *sub   `json:"submission"`
-	Locked     *sub   `json:"locked"`
 }
 
 func submissionEnv(t *testing.T) (*env, *http.Cookie, *http.Cookie, string) {
@@ -30,17 +22,6 @@ func submissionEnv(t *testing.T) (*env, *http.Cookie, *http.Cookie, string) {
 	clerk := sessionCookie(e.login("clerk", "Clerk-pass1"))
 	boss := sessionCookie(e.login("boss", "Boss-pass1"))
 	return e, clerk, boss, e.now.In(time.Local).Format("2006-01")
-}
-
-func (e *env) report(c *http.Cookie, method, path, body string) subReport {
-	e.t.Helper()
-	w := e.do(method, path, body, nil, c)
-	if w.Code != 200 {
-		e.t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-	}
-	var r subReport
-	json.Unmarshal(w.Body.Bytes(), &r)
-	return r
 }
 
 // The monthly write endpoints are gone: the month is changed day by day and only reviewed as a whole.

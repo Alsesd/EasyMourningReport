@@ -55,5 +55,7 @@ export default defineConfig(({ command }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
+    // The update tests follow the real 1.5 s polling through a restart (about 5 s): the default 5 s is too tight.
+    testTimeout: 20000,
   },
 }));

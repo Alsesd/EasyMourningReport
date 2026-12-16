@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/big"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -40,7 +41,7 @@ func digitValue(r rune) int {
 	return n
 }
 
-// ToCents parses a price like Python's core.dependencies.to_cents: spaces removed, "," as the
+// ToCents parses a price: spaces removed, "," as the
 // decimal point, Decimal syntax (underscores, exponents, Unicode digits), rounded half-to-even
 // to whole cents, 0..1_000_000_000. NaN/Infinity and anything unparseable is ErrBadPrice.
 func ToCents(raw string) (int64, error) {
@@ -125,7 +126,7 @@ func FormatMoney(cents int64) string {
 	if neg {
 		cents = -cents
 	}
-	s := new(big.Int).SetInt64(cents).String()
+	s := strconv.FormatInt(cents, 10)
 	for len(s) < 3 {
 		s = "0" + s
 	}
@@ -137,4 +138,4 @@ func FormatMoney(cents int64) string {
 }
 
 // FormatInt renders an int64 in decimal.
-func FormatInt(n int64) string { return new(big.Int).SetInt64(n).String() }
+func FormatInt(n int64) string { return strconv.FormatInt(n, 10) }

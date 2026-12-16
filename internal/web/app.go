@@ -136,7 +136,7 @@ func (a *App) principal(r *http.Request) (*platform.Principal, error) {
 	if u == nil || !u.CanSignIn() {
 		return nil, HTTPError{Status: 401, Detail: "Увійдіть у систему."}
 	}
-	return platform.PrincipalFor(r.Context(), a.Store.R, u, a.Registry.Codes)
+	return platform.PrincipalFor(u, a.Registry.Codes), nil
 }
 
 type authedHandler func(w http.ResponseWriter, r *http.Request, p *platform.Principal) error
@@ -179,16 +179,14 @@ func (a *App) done(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	switch e := err.(type) {
 	case validationError, FormError, platform.RuleError:
-		fail(w, err)
 	case HTTPError:
 		if e.Status >= 500 {
 			noteServerError(r, e.Detail)
 		}
-		fail(w, err)
 	default:
 		noteServerError(r, err.Error())
-		fail(w, err)
 	}
+	fail(w, err)
 }
 
 // noteServerError logs a fault of the program and hands its text to the request's counter (see counted).

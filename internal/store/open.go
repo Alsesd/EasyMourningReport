@@ -29,8 +29,8 @@ func fileURL(path string) url.URL {
 
 func fileURI(path string) string { u := fileURL(path); return u.String() }
 
-// dsn builds a modernc DSN; every pooled connection gets the same pragmas as Python's
-// "connect" listener (foreign_keys, journal_mode, synchronous=FULL) plus a 30 s busy wait.
+// dsn builds a modernc DSN; every pooled connection gets the same pragmas
+// (foreign_keys, journal_mode, synchronous=FULL) plus a 30 s busy wait.
 func dsn(path, journalMode, txlock string) string {
 	u := fileURL(path)
 	q := url.Values{}

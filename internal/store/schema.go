@@ -97,8 +97,8 @@ var goOwned = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_transport_order_events_order ON transport_order_events (order_id)`,
 	// Transport v2 (module transport): the fleet, product requests from the desks, goods runs and the cargo that
-	// ties a requested item to the order or run stop that carries it. All Go-owned; none of it touches a Python
-	// table (the order's car ids are additive columns, see goOwnedColumns).
+	// ties a requested item to the order or run stop that carries it. All Go-owned; no base table is rebuilt
+	// (the order's car ids are additive columns, see goOwnedColumns).
 	`CREATE TABLE IF NOT EXISTS transport_cars (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		plate TEXT NOT NULL UNIQUE,

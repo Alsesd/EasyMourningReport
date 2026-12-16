@@ -6,10 +6,6 @@ import type { StateTone } from "@/ui/Figures";
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
-export interface HealthRow {
-  key: string;
-  tone: StateTone;
-}
 
 /** Tone of the free disk space: red below 500 МБ, amber below 2 ГБ. Unknown space is neutral. */
 export function diskTone(m: SystemMetricsDTO): StateTone {

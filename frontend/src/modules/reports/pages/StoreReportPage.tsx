@@ -177,22 +177,17 @@ export default function StoreReportPage() {
     [draftKey, session?.organisation?.id, report?.revision]
   );
 
-  // Compute live totals
-  const { overallTotalCents } = useMemo(() => {
-    if (!report) return { editableTotalCents: 0, overallTotalCents: 0 };
+  // The typed quantity of a product at a price, or the saved one.
+  const qtyOf = (productId: number, input: { price_cents: number; quantity: number }) => quantities[`${productId}_${input.price_cents}`] ?? input.quantity;
 
-    let total = 0;
+  // The day's live total, the products no longer sold included.
+  const overallTotalCents = useMemo(() => {
+    if (!report) return 0;
+    let total = report.inactive_total_cents || 0;
     for (const row of report.rows || []) {
-      for (const input of row.inputs || []) {
-        const qty = quantities[`${row.id}_${input.price_cents}`] ?? input.quantity;
-        total += Math.max(0, qty) * input.price_cents;
-      }
+      for (const input of row.inputs || []) total += Math.max(0, quantities[`${row.id}_${input.price_cents}`] ?? input.quantity) * input.price_cents;
     }
-    const inactiveTotal = report.inactive_total_cents || 0;
-    return {
-      editableTotalCents: total,
-      overallTotalCents: total + inactiveTotal,
-    };
+    return total;
   }, [report, quantities]);
 
   // Mutation to save draft or submit
@@ -203,11 +198,10 @@ export default function StoreReportPage() {
       const items: ReportSaveDTO["quantities"] = [];
       for (const row of report.rows || []) {
         for (const input of row.inputs || []) {
-          const qty = quantities[`${row.id}_${input.price_cents}`] ?? input.quantity;
           items.push({
             product_id: row.id,
             price_cents: input.price_cents,
-            quantity: Math.max(0, qty),
+            quantity: Math.max(0, qtyOf(row.id, input)),
             quantity_calc: Math.max(
               0,
               quantities[`${row.id}_${input.price_cents}_calc`] ?? input.quantity_calc ?? 0
@@ -228,17 +222,14 @@ export default function StoreReportPage() {
     onSuccess: (updatedDay, action) => {
       queryClient.setQueryData(["storeDay", selectedPeriod, view], updatedDay);
       queryClient.invalidateQueries({ queryKey: ["storeDays", selectedPeriod] });
-            setInitialSnapshot(JSON.stringify(quantities));
+      setInitialSnapshot(JSON.stringify(quantities));
       clearLocalDraft(draftKey, session?.organisation?.id ?? undefined);
 
       setFeedback({
         type: "ok",
         message: action === "submit" ? uk.daily.daySubmitted : uk.daily.daySaved,
       });
-
-      if (action === "submit") {
-        setIsSubmitConfirmOpen(false);
-      }
+      if (action === "submit") setIsSubmitConfirmOpen(false);
     },
     onError: (err) => {
       setFeedback({
@@ -279,20 +270,10 @@ export default function StoreReportPage() {
     return null;
   }, [periods, periodIdx, selectedPeriod, currentMonth]);
 
-  const canGoPrevious = Boolean(previousPeriod);
-  const canGoNext = Boolean(nextPeriod);
-
-  const changeMonth = (period: string) => {
+  const changeMonth = (period: string | null) => {
+    if (!period) return;
     setSelectedPeriod(period);
     setView(null);
-  };
-
-  const handlePreviousMonth = () => {
-    if (previousPeriod) changeMonth(previousPeriod);
-  };
-
-  const handleNextMonth = () => {
-    if (nextPeriod) changeMonth(nextPeriod);
   };
 
   // When midnight passes while the tab is open on today, follow it to the new day (or month). A day picked on purpose,
@@ -312,21 +293,11 @@ export default function StoreReportPage() {
     }
   }, [days?.today, view, isDirty, selectedPeriod]);
 
-  // Unsaved changes of a day stay in its local draft and come back when the day is opened again.
-  const changeView = (next: string) => {
-    if (next !== view) setView(next);
-  };
-
-  const getPriceLabel = (label: string) => {
-    if (label === "old") return uk.store.priceOldTag;
-    if (label === "new") return uk.store.priceNewTag;
-    if (label === "saved") return uk.store.priceSavedTag;
-    return "";
-  };
+  const priceTags: Record<string, string> = { old: uk.store.priceOldTag, new: uk.store.priceNewTag, saved: uk.store.priceSavedTag };
 
   const rows = report?.rows || [];
   const inactiveRows = report?.inactive_rows || [];
-  const filled = rows.filter((row) => (row.inputs || []).some((input) => (quantities[`${row.id}_${input.price_cents}`] ?? input.quantity) > 0)).length;
+  const filled = rows.filter((row) => (row.inputs || []).some((input) => qtyOf(row.id, input) > 0)).length;
   const locked = Boolean(report?.read_only) || saveMutation.isPending;
   const storeName = session?.organisation?.name || session?.login;
   const dayTitle = view ? formatDayReadable(view) : "";
@@ -367,16 +338,16 @@ export default function StoreReportPage() {
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="outline" size="icon" onClick={handlePreviousMonth} disabled={!canGoPrevious} aria-label={uk.store.previousMonth}>
+            <Button variant="outline" size="icon" onClick={() => changeMonth(previousPeriod)} disabled={!previousPeriod} aria-label={uk.store.previousMonth}>
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </Button>
-            <Button variant="outline" size="icon" onClick={handleNextMonth} disabled={!canGoNext} aria-label={uk.store.nextMonth}>
+            <Button variant="outline" size="icon" onClick={() => changeMonth(nextPeriod)} disabled={!nextPeriod} aria-label={uk.store.nextMonth}>
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </Button>
           </div>
         </div>
 
-        {days && view && <DayStrip days={days} value={view} onChange={changeView} />}
+        {days && view && <DayStrip days={days} value={view} onChange={setView} />}
 
         {view && (
           <div className="space-y-1">
@@ -458,8 +429,6 @@ export default function StoreReportPage() {
         )}
         {openNotice && <p className="text-sm text-text-muted">{openNotice}</p>}
 
-
-
         {isLoading && <SkeletonRows rows={5} />}
 
         {isError && (
@@ -475,7 +444,7 @@ export default function StoreReportPage() {
           <section aria-label={uk.store.productsLabel}>
             <ul className="ledger divide-y divide-border">
               {rows.map((row: ReportLineDTO) => {
-                const inputs = row.inputs && row.inputs.length > 0 ? row.inputs : [];
+                const inputs = row.inputs || [];
                 const multi = inputs.length > 1;
                 return (
                   <li key={row.id} className="py-3">
@@ -483,9 +452,9 @@ export default function StoreReportPage() {
                     <div className={cn(multi && "space-y-2 border-l-2 border-border pl-3")}>
                       {inputs.map((input) => {
                         const key = `${row.id}_${input.price_cents}`;
-                        const qty = quantities[key] ?? input.quantity;
+                        const qty = qtyOf(row.id, input);
                         const lineSum = Math.max(0, qty) * input.price_cents;
-                        const tag = getPriceLabel(input.label);
+                        const tag = priceTags[input.label] ?? "";
                         const label = `${row.name}, ${formatCurrency(input.price_cents)}`;
                         return (
                           <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">

@@ -78,7 +78,7 @@ export default function OrganisationsSection({ notify }: AdminSectionProps) {
   const { can } = useAuth();
   const titles = useModuleTitles();
   const queryClient = useQueryClient();
-  const { ask, dialog } = useConfirm(uk.common.cancel);
+  const { ask, dialog } = useConfirm();
   const [creating, setCreating] = useState(false);
 
   const { data: organisations = [], isLoading, isError, error, refetch } = useQuery({

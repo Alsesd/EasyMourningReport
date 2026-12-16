@@ -176,7 +176,7 @@ func FilesystemType(path, mountsFile string) string {
 }
 
 // JournalMode: wal | delete. "auto" picks delete on shared Linux mounts, wal otherwise
-// (so Windows always gets wal, as in Python).
+// (so Windows always gets wal).
 func JournalMode(want, folder, goos, mountsFile string) string {
 	if want == "wal" || want == "delete" {
 		return want

@@ -470,9 +470,10 @@ func Swap(exe, newFile, goos string) error {
 	return nil
 }
 
-// Loop checks for updates after first and then every every, applying them when Auto is set, until ctx ends.
+// Loop checks for updates after first and then every every and applies them, until ctx ends. It does nothing when
+// auto-update is off (AUTO_UPDATE=0): a server deployed by hand would only poll for releases it never installs.
 func (u *Updater) Loop(ctx context.Context, first, every time.Duration) {
-	if !u.Enabled() {
+	if !u.Enabled() || !u.Auto {
 		return
 	}
 	wait := first

@@ -5,13 +5,15 @@ package registry
 import (
 	"context"
 	"database/sql"
+	"maps"
+	"slices"
+	"time"
+
 	"legkyi/internal/core"
 	"legkyi/internal/management"
 	"legkyi/internal/platform"
 	"legkyi/internal/reports"
 	"legkyi/internal/transport"
-	"sort"
-	"time"
 )
 
 type Registry struct{ Modules []core.Module }
@@ -93,12 +95,7 @@ func (r *Registry) OrganisationUsage(ctx context.Context, q core.Querier) (map[i
 		if err != nil {
 			return nil, err
 		}
-		ids := make([]int64, 0, len(counts))
-		for id := range counts {
-			ids = append(ids, id)
-		}
-		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-		for _, id := range ids {
+		for _, id := range slices.Sorted(maps.Keys(counts)) {
 			if counts[id] != 0 {
 				out[id] = append(out[id], UsageEntry{m.Name, counts[id]})
 			}

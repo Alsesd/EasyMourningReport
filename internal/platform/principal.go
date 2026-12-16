@@ -70,13 +70,6 @@ func (u User) RoleLabel() string {
 	return strings.Join(names, ", ")
 }
 
-func (u User) Scope() string {
-	if u.Org != nil {
-		return "organisation"
-	}
-	return "platform"
-}
-
 // CanSignIn: active account whose organisation (if any) exists and is not archived.
 func (u User) CanSignIn() bool {
 	if !u.Active {
@@ -170,12 +163,12 @@ func LoadRoles(ctx context.Context, q Querier, where string, args ...any) ([]Rol
 
 // PrincipalFor computes effective permissions: the union of what the user's roles grant (see effectiveCodes).
 // A role has no type: administrators and division staff are told apart by their permissions.
-func PrincipalFor(ctx context.Context, q Querier, u *User, codesByScope func(scope string) map[string]bool) (*Principal, error) {
+func PrincipalFor(u *User, codesByScope func(scope string) map[string]bool) *Principal {
 	perms := map[string]bool{}
 	for _, r := range u.Roles {
 		for c := range effectiveCodes(r, codesByScope) {
 			perms[c] = true
 		}
 	}
-	return &Principal{User: *u, Permissions: perms}, nil
+	return &Principal{User: *u, Permissions: perms}
 }

@@ -12,9 +12,9 @@ import type { Car } from "@/modules/transport/types";
 import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button } from "@/ui/Button";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
-import { Switch } from "@/ui/Switch";
 import { TimeField, isValidTime } from "@/ui/TimeField";
 import { CarPicker } from "./CarPicker";
+import { Field, SwitchRow } from "./Field";
 import { carIdOf } from "./OrderForm";
 import { PlaceSelect } from "./PlaceSelect";
 import { StopsEditor } from "./StopsEditor";
@@ -84,22 +84,16 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
         <fieldset className="space-y-4">
           <legend className="mb-2 text-base font-semibold text-text-main">{t.assignDelivery}</legend>
           <CarPicker id="assign-delivery-car" label={t.carPickerLabel} cars={usable(dCar)} value={dCar} onChange={setDCar} />
-          <div>
-            <label htmlFor="assign-delivery-time" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.deliveryTime}
-            </label>
+          <Field id="assign-delivery-time" label={t.deliveryTime}>
             <TimeField id="assign-delivery-time" value={dTime} onChange={setDTime} />
-          </div>
+          </Field>
           <StopsEditor idPrefix="assign-delivery" label={t.stopsOptional} stops={dStops} onChange={setDStops} />
         </fieldset>
       )}
       {r && (
         <fieldset className="space-y-4 border-t border-border pt-5">
           <legend className="mb-2 text-base font-semibold text-text-main">{t.sectionRitual}</legend>
-          <div>
-            <label htmlFor="assign-ritual-place" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.ritualPlace}
-            </label>
+          <Field id="assign-ritual-place" label={t.ritualPlace}>
             <PlaceSelect
               id="assign-ritual-place"
               places={places.data?.items ?? (r.place_id !== null ? [{ id: r.place_id, kind: r.place_kind || "mourning_house", name: r.place, address: "", note: "", active: true }] : [])}
@@ -108,34 +102,25 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
               placeholder={t.ritualPlacePick}
               onChange={(p) => setRPlace(p?.id ?? null)}
             />
-          </div>
-          <div>
-            <label htmlFor="assign-ritual-time" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.ritualTime}
-            </label>
+          </Field>
+          <Field id="assign-ritual-time" label={t.ritualTime}>
             <TimeField id="assign-ritual-time" value={rTime} onChange={setRTime} />
-          </div>
+          </Field>
         </fieldset>
       )}
       {c && (
         <fieldset className="space-y-4 border-t border-border pt-5">
           <legend className="mb-2 text-base font-semibold text-text-main">{t.assignCarriers}</legend>
           {d && (
-            <div className="flex min-h-[44px] items-center justify-between gap-3">
-              <span className="text-sm font-medium text-text-main">{t.sameCar}</span>
-              <Switch label={t.sameCar} onText={uk.system.on} offText={uk.system.off} checked={sameCar} onChange={setSameCar} />
-            </div>
+            <SwitchRow label={t.sameCar} checked={sameCar} onChange={setSameCar} />
           )}
           {!(d && sameCar) && <CarPicker id="assign-carriers-car" label={t.carriersCar} cars={usable(cCar)} value={cCar} onChange={setCCar} />}
           {r ? (
             <p className="figure border-l-2 border-primary/40 pl-3 text-sm font-medium text-text-main">{carryPastMidnight ? t.carryPastMidnight : carryAt ? t.carryAfterRitual(carryAt) : t.carryAfterRitualPending}</p>
           ) : (
-            <div>
-              <label htmlFor="assign-carriers-time" className="mb-1.5 block text-sm font-medium text-text-main">
-                {t.carriersTimeCar}
-              </label>
+            <Field id="assign-carriers-time" label={t.carriersTimeCar}>
               <TimeField id="assign-carriers-time" value={cTime} onChange={setCTime} />
-            </div>
+            </Field>
           )}
           <StopsEditor idPrefix="assign-carriers" label={t.carriersStops} stops={cStops} onChange={setCStops} />
         </fieldset>

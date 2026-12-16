@@ -427,7 +427,7 @@ func (a *App) passkeyRegister(w http.ResponseWriter, r *http.Request, p *platfor
 			}
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "додано ключ доступу", name)
+		return a.auditTx(tx, ip, p, "додано ключ доступу", name)
 	})
 	if err != nil {
 		return err
@@ -453,7 +453,7 @@ func (a *App) deletePasskey(w http.ResponseWriter, r *http.Request, p *platform.
 		if _, err := tx.Exec("DELETE FROM passkeys WHERE id = ?", pid); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "видалено ключ доступу", name)
+		return a.auditTx(tx, ip, p, "видалено ключ доступу", name)
 	})
 	if err != nil {
 		return err
@@ -468,8 +468,7 @@ func (a *App) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	if wait := a.Limiter.RetryAfter(a.Trusted.ClientIP(r), passkeyLimiterKey(a.Trusted.ClientIP(r))); wait > 0 {
-		return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
-			Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+		return tooManyAttempts(wait)
 	}
 	id, challenge, err := a.challenges.issue("login", 0, a.Trusted.ClientIP(r), a.now())
 	if err != nil {
@@ -503,8 +502,7 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 	}
 	ip := a.Trusted.ClientIP(r)
 	if wait := a.Limiter.RetryAfter(ip, passkeyLimiterKey(ip)); wait > 0 {
-		return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
-			Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+		return tooManyAttempts(wait)
 	}
 	fail := func(login, role, why string) error {
 		a.Limiter.RecordFailure(ip, passkeyLimiterKey(ip))
@@ -556,14 +554,7 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 		return fail(user.Login, user.RoleLabel(), "ключ доступу: лічильник (можлива копія)")
 	}
 	if !user.CanSignIn() {
-		reason := "обліковий запис вимкнено"
-		if user.Active {
-			reason = "підрозділ в архіві"
-		}
-		if err := a.audit(r, ip, user.Login, user.RoleLabel(), "невдалий вхід", reason); err != nil {
-			return err
-		}
-		return HTTPError{Status: 403, Detail: "Цей обліковий запис вимкнено. Зверніться до адміністратора."}
+		return a.refuseSignIn(r, ip, user)
 	}
 	a.Limiter.Clear(ip, passkeyLimiterKey(ip))
 	var token, device string
@@ -581,10 +572,6 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	SessionFrom(r).Start(user.ID, token, device)
-	p, err := platform.PrincipalFor(r.Context(), a.Store.R, user, a.Registry.Codes)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, a.sessionDTO(p))
+	writeJSON(w, http.StatusOK, a.sessionDTO(platform.PrincipalFor(user, a.Registry.Codes)))
 	return nil
 }

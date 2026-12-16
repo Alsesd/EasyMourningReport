@@ -17,12 +17,7 @@ func SeedDemo(ctx context.Context, tx *sql.Tx, now time.Time, tools core.SeedToo
 		cents int64
 	}{{"Яблука, кг", 250}, {"Хліб", 120}, {"Молоко, 1 л", 95}}
 	for _, p := range products {
-		res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", p.name, p.cents)
-		if err != nil {
-			return err
-		}
-		id, _ := res.LastInsertId()
-		if _, err := tx.ExecContext(ctx, "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, p.cents); err != nil {
+		if _, err := insertProduct(ctx, tx, p.name, p.cents); err != nil {
 			return err
 		}
 	}

@@ -3,7 +3,8 @@ package reports
 import (
 	"context"
 	"database/sql"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"legkyi/internal/core"
@@ -35,7 +36,7 @@ type Item struct {
 	UnitPrice    int64
 }
 
-// LoadProducts returns products ordered by name (SQL binary collation, as Python).
+// LoadProducts returns products ordered by name (SQL binary collation).
 func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any) ([]Product, error) {
 	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived FROM products "+where+" ORDER BY name", args...)
 	if err != nil {
@@ -53,6 +54,17 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// insertProduct adds an active product with its base price (BasePeriod) and returns its id.
+func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64) (int64, error) {
+	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", name, cents)
+	if err != nil {
+		return 0, err
+	}
+	id, _ := res.LastInsertId()
+	_, err = tx.ExecContext(ctx, "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, cents)
+	return id, err
 }
 
 func LoadProduct(ctx context.Context, q core.Querier, id int64) (*Product, error) {
@@ -134,7 +146,12 @@ func SaveHistory(ctx context.Context, tx *sql.Tx, pid int64, wanted History) err
 
 // ProductUsage counts report rows per product.
 func ProductUsage(ctx context.Context, q core.Querier) (map[int64]int, error) {
-	rows, err := q.QueryContext(ctx, "SELECT product_id, COUNT(id) FROM report_items GROUP BY product_id")
+	return countsBy(ctx, q, "SELECT product_id, COUNT(id) FROM report_items GROUP BY product_id")
+}
+
+// countsBy reads (id, count) rows into a map.
+func countsBy(ctx context.Context, q core.Querier, query string) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
@@ -180,10 +197,7 @@ func CalculationEnabled(ctx context.Context, q core.Querier, org int64) (bool, e
 }
 
 func SetCalculationEnabled(ctx context.Context, tx *sql.Tx, org int64, enabled bool) error {
-	v := 0
-	if enabled {
-		v = 1
-	}
+	v := boolInt(enabled)
 	res, err := tx.ExecContext(ctx, "UPDATE report_settings SET calculation_enabled = ? WHERE organisation_id = ?", v, org)
 	if err != nil {
 		return err
@@ -230,11 +244,30 @@ func GetReport(ctx context.Context, q core.Querier, id int64) (*Report, error) {
 	return scanReport(q.QueryRowContext(ctx, "SELECT id, store_id, period, status FROM reports WHERE id = ?", id))
 }
 
+// ensureReport returns the store's report for the period, creating a draft one when it has none yet.
+func ensureReport(ctx context.Context, tx *sql.Tx, store int64, period string) (*Report, error) {
+	rep, err := FindReport(ctx, tx, store, period)
+	if err != nil || rep != nil {
+		return rep, err
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO reports (store_id, period, status) VALUES (?, ?, 'draft')", store, period)
+	if err != nil {
+		return nil, err
+	}
+	id, _ := res.LastInsertId()
+	return &Report{ID: id, StoreID: store, Period: period, Status: "draft"}, nil
+}
+
 func LoadItems(ctx context.Context, q core.Querier, reportID int64) ([]Item, error) {
 	rows, err := q.QueryContext(ctx, "SELECT id, product_id, quantity, quantity_calc, unit_price_cents FROM report_items WHERE report_id = ? ORDER BY id", reportID)
 	if err != nil {
 		return nil, err
 	}
+	return scanItems(rows)
+}
+
+// scanItems reads rows of (id, product_id, quantity, quantity_calc, unit_price_cents) and closes them.
+func scanItems(rows *sql.Rows) ([]Item, error) {
 	defer rows.Close()
 	var out []Item
 	for rows.Next() {
@@ -278,15 +311,6 @@ type InactiveRow struct {
 	Sum      int64
 }
 
-func sortedKeys(m map[int64]int64) []int64 {
-	out := make([]int64, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
-}
-
 // BuildLines builds the report form rows for a period, keeping the two quantities independent.
 func BuildLines(ctx context.Context, q core.Querier, period string, items []Item, calcEnabled bool) ([]LineRow, []InactiveRow, int64, error) {
 	history, err := LoadHistory(ctx, q)
@@ -319,8 +343,8 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 		if p.InForm() {
 			derived := OfferedPrices(HistoryOf(history, p), period)
 			var extra []int64
-			for _, pr := range sortedKeys(union) {
-				if !contains(derived, pr) && (sp[pr] > 0 || cp[pr] > 0) {
+			for _, pr := range slices.Sorted(maps.Keys(union)) {
+				if !slices.Contains(derived, pr) && (sp[pr] > 0 || cp[pr] > 0) {
 					extra = append(extra, pr)
 				}
 			}
@@ -334,7 +358,7 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 			continue
 		}
 		var prices []int64
-		for _, pr := range sortedKeys(union) {
+		for _, pr := range slices.Sorted(maps.Keys(union)) {
 			if sp[pr] > 0 || cp[pr] > 0 {
 				prices = append(prices, pr)
 			}
@@ -348,7 +372,7 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 				parts = append(parts, "по розрахунку: "+itoa(cp[pr])+" × "+FormatMoney(pr))
 			}
 		}
-		if len(prices) > 0 && len(parts) > 0 {
+		if len(parts) > 0 {
 			var sum int64
 			for pr, qn := range sp {
 				sum += pr * qn
@@ -389,13 +413,8 @@ type Summary struct {
 
 type cellKey struct{ pid, price, sid int64 }
 
-// BuildSummary aggregates saved quantities of a period per product, price and store.
-func BuildSummary(ctx context.Context, q core.Querier, period string, submittedOnly bool) (*Summary, error) {
-	return BuildSummaryFor(ctx, q, period, "", submittedOnly)
-}
-
-// BuildSummaryFor is BuildSummary for the whole month (day "") or one day (YYYY-MM-DD) of it. Submitted only means
-// submitted months for months kept as a whole and submitted days for months kept by days.
+// BuildSummaryFor aggregates saved quantities per product, price and store for the whole month (day "") or one day
+// (YYYY-MM-DD) of it. Submitted only counts the days the stores submitted.
 func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, submittedOnly bool) (*Summary, error) {
 	query := `SELECT r.store_id, i.product_id, i.quantity, i.quantity_calc, i.unit_price_cents
 		FROM report_items i JOIN reports r ON i.report_id = r.id WHERE r.period = ?`
@@ -476,8 +495,8 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		}
 		offered := OfferedPrices(HistoryOf(history, p), period)
 		var extra []int64
-		for _, pr := range sortedBool(dataPrices[p.ID]) {
-			if !contains(offered, pr) {
+		for _, pr := range slices.Sorted(maps.Keys(dataPrices[p.ID])) {
+			if !slices.Contains(offered, pr) {
 				extra = append(extra, pr)
 			}
 		}
@@ -522,13 +541,4 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		sum.Grand += t
 	}
 	return sum, nil
-}
-
-func sortedBool(m map[int64]bool) []int64 {
-	out := make([]int64, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
-	return out
 }

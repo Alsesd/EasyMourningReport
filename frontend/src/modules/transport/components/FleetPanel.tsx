@@ -15,6 +15,7 @@ import { Input } from "@/ui/Input";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
+import { Field } from "./Field";
 
 const t = uk.transport;
 
@@ -66,12 +67,9 @@ export function FleetPanel() {
           }}
         >
           <PlateInput id="fleet-plate" value={plate} onChange={setPlate} showErrors={tried} />
-          <div>
-            <label htmlFor="fleet-label" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.fleetLabelField}
-            </label>
+          <Field id="fleet-label" label={t.fleetLabelField}>
             <Input id="fleet-label" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />
-          </div>
+          </Field>
           <Button type="submit" className="sm:mt-[1.875rem]" disabled={add.isPending}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t.fleetAdd}

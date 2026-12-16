@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"time"
-
-	"legkyi/internal/core"
 )
 
 // Notification is one in-app message for one user.
@@ -68,11 +66,7 @@ func Recipients(ctx context.Context, q Querier, codesByScope func(scope string) 
 		if u == nil {
 			continue
 		}
-		p, err := PrincipalFor(ctx, q, u, codesByScope)
-		if err != nil {
-			return nil, err
-		}
-		if p.Can(codes...) {
+		if PrincipalFor(u, codesByScope).Can(codes...) {
 			out = append(out, id)
 		}
 	}
@@ -120,6 +114,3 @@ func PruneNotifications(tx *sql.Tx, now time.Time, readKeep, allKeep time.Durati
 		now.Add(-readKeep).Unix(), now.Add(-allKeep).Unix())
 	return err
 }
-
-// JoinNames is a small helper for notification texts.
-func JoinNames(parts ...string) string { return core.JoinNames(parts...) }

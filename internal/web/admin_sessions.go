@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"legkyi/internal/core"
 	"legkyi/internal/platform"
 )
 
@@ -90,8 +91,8 @@ func (a *App) listSessions(w http.ResponseWriter, r *http.Request, p *platform.P
 			d.Organisation = &organisationRef{orgID.Int64, orgName.String}
 		}
 		d.Device = deviceLabel(ua)
-		d.CreatedAt = servedTimeOf(time.Unix(created, 0))
-		d.LastSeen = servedTimeOf(time.Unix(seen, 0))
+		d.CreatedAt = core.ServedTime(time.Unix(created, 0))
+		d.LastSeen = core.ServedTime(time.Unix(seen, 0))
 		d.Current = hash == mine
 		out = append(out, d)
 	}
@@ -127,7 +128,7 @@ func (a *App) endSessionByID(w http.ResponseWriter, r *http.Request, p *platform
 		if err := dropPushSubscriptions(tx, uid); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "завершено сеанс користувача", login)
+		return a.auditTx(tx, ip, p, "завершено сеанс користувача", login)
 	})
 	if err != nil {
 		return err
@@ -158,7 +159,7 @@ func (a *App) endUserSessionsOf(w http.ResponseWriter, r *http.Request, p *platf
 		if err := endUserSessions(tx, *uid); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "завершено сеанс користувача", login+" · усі пристрої")
+		return a.auditTx(tx, ip, p, "завершено сеанс користувача", login+" · усі пристрої")
 	})
 	if err != nil {
 		return err

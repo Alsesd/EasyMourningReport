@@ -79,21 +79,6 @@ func requestsJSON(l []Request) []requestDTO {
 // openRequestsHorizon is how far ahead the dispatcher's "unplanned" panel looks for requests that still need a car.
 const openRequestsHorizon = 120
 
-// requestScope limits requests to what the caller may see: a desk its own organisation, staff everything (or the
-// organisation asked for). It returns the organisation id to filter by, 0 for all.
-func requestScope(p *core.Caller, asked *int64) (int64, error) {
-	if !seesAll(p) {
-		if p.Org == nil {
-			return 0, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
-		}
-		return p.Org.ID, nil
-	}
-	if asked != nil {
-		return *asked, nil
-	}
-	return 0, nil
-}
-
 // openRequests lists the requests that are not fully planned yet, needed up to openRequestsHorizon days after date.
 func openRequests(a *api, r *http.Request, org int64, date string) ([]Request, error) {
 	day, _ := time.Parse("2006-01-02", date)
@@ -123,13 +108,11 @@ func (a *api) listRequests(w http.ResponseWriter, r *http.Request, p *core.Calle
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	if date == "" {
-		date = a.today()
+	date, err := a.dateOrToday(date)
+	if err != nil {
+		return err
 	}
-	if !ValidDate(date) {
-		return core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
-	}
-	org, err := requestScope(p, asked)
+	org, err := viewScope(p, asked)
 	if err != nil {
 		return err
 	}

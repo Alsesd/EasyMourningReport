@@ -13,8 +13,7 @@ import (
 // Pinger reports whether the database is reachable (store.Store implements it).
 type Pinger interface{ Ping() error }
 
-// Server routes requests. Registration order mirrors main.py: PWA files and /healthz, then
-// (later slices) the /api/v1 modules, and the SPA fallback strictly last.
+// Server routes requests: PWA files and /healthz first, then /api/v1, and the SPA fallback strictly last.
 type Server struct {
 	DB     Pinger
 	Assets fs.FS        // contains "static/..."
@@ -54,7 +53,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// only answers 405 for other methods (FastAPI answers 405 for a known path with the wrong method).
+// only answers 405 for other methods (a known path with the wrong method is a 405, not a 404).
 func (s *Server) only(w http.ResponseWriter, r *http.Request, ok bool, h route) {
 	if !ok {
 		w.Header().Set("Allow", "GET, HEAD")

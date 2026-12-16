@@ -3,7 +3,7 @@
 Internal platform for a burial-service business: organisations (stores) with multiple users, roles and permissions, and feature modules (daily reports summed into months; transport orders, product requests and goods runs). One Go binary (stdlib `net/http`, SQLite via `modernc.org/sqlite`) serves the REST API and an embedded React 18 + Vite + Tailwind SPA. UI language is Ukrainian (`uk-UA`). The backend was ported from Python in 2026 (see `docs/adr/0004-port-backend-to-go.md`); all Python compatibility was removed before the first production launch.
 
 **Where things live.** Agent working material (this file, `.claude/memory`, `.claude/plans`, `.claude/notes/`, `.claude/rules`, `.claude/skills`) stays in `.claude/`. Human project documentation (API,
-architecture, security, design, ADRs, module notes, the Ukrainian tester onboarding in `docs/uk/`) stays in `docs/`. Do not
+architecture, security, design, ADRs, module notes, the Ukrainian quick start and user manual in `docs/uk/`) stays in `docs/`. Do not
 mix them: a plan or working note goes to `.claude/`, never to `docs/`.
 
 ## Commands
@@ -23,7 +23,7 @@ npm run dev                              # app at :5173, proxies /api etc. to :8
 
 - `go build` fails if `internal/assets/static/` is missing; without `static/app/` (the Vite build) the binary starts but serves no UI. Web tests use a stub SPA and do not need the build.
 - `bash scripts/build_go.sh && go run ./cmd/smoke -exe dist/legkyi -tunnel && CHROMIUM_PATH=/opt/pw-browsers/chromium LEGKYI_E2E_BINARY=dist/legkyi uv run scripts/e2e_test.py` drives the real binary in a browser (port 8888, `DEMO=1`, throwaway data dir). Run it after UI or navigation changes. `LEGKYI_E2E_BINARY` overrides the binary path.
-- There is no CI; the commands above are the whole verification gate. Run the relevant ones before committing.
+- CI (`.github/workflows/ci.yml`) runs the gate on every pull request and push to `main`; still run the relevant commands before committing.
 
 ## Architecture (read docs/architecture.md before structural changes)
 
@@ -35,7 +35,7 @@ npm run dev                              # app at :5173, proxies /api etc. to :8
 - **Writes:** one writer connection, all mutations inside `a.write(ctx, func(tx))`; use only the `*sql.Tx` inside (opening another transaction deadlocks).
 - **Fixtures:** `testdata/contracts/*.json` (HTTP scenarios) and `testdata/reports/` (money, pricing, XLSX golden files) are the expected behaviour (originally recorded from the Python implementation). Change them only when behaviour changes on purpose, and say why. The contract runner normalises volatile values (times, the current month, dates of the current month, today inside text).
 - Database: SQLite in-process by design (docs/adr/0003-keep-sqlite.md).
-- **Self-update:** `internal/update` replaces the running program with the latest GitHub release (stamped builds only: `LEGKYI_VERSION=<tag> bash scripts/build_go.sh`; the checksum comes from the release's `SHA256SUMS.txt`; a `before-update` backup first; `AUTO_UPDATE=0` disables). `.github/workflows/auto-release.yml` publishes a release named `Soup.V<series>.<n>` (next free number, series set in the workflow) on every push to `main`; pre-release or test builds must be marked pre-release or they become the update target. `go run ./cmd/smoke -exe dist/legkyi -update` exercises it against a fake GitHub. Details: docs/security.md.
+- **Self-update:** `internal/update` replaces the running program with the latest GitHub release (stamped builds only: `LEGKYI_VERSION=<tag> bash scripts/build_go.sh`; the checksum comes from the release's `SHA256SUMS.txt`; a `before-update` backup first; `AUTO_UPDATE=0` disables). Nothing publishes releases any more (production is deployed from tags by the server, see docs/deployment.md); with `AUTO_UPDATE=0` there is no periodic check at all. `go run ./cmd/smoke -exe dist/legkyi -update` exercises it against a fake GitHub. Details: docs/security.md.
 - Public access is Cloudflare Tunnel only, supervised by the app (`internal/system/tunnel.go`). Bundled builds (`-tags bundle`, `internal/tunnelbin`) embed a pinned cloudflared, extract it to `<data>/tunnel/` and turn the tunnel on once at first start; plain builds (Docker, `go run`) use `CLOUDFLARED_PATH` or PATH. Pin the version and every SHA-256 in `scripts/cloudflared.env` (a test checks it matches `tunnelbin.Version`). Bundled targets: windows/amd64, linux/amd64, linux/arm64 (others fail to compile under the tag). On Termux the PATH `cloudflared` is preferred over the bundled one. Data, `.env`, backups and the tunnel state live next to the exe when it is writable. Backups run in-app.
 - Figures (money, quantities, months) use `.figure` / `font-mono`: Literata with tabular numerals, not a code font. Interface text is IBM Plex Sans. Pages are `ui/PageHeader` + `ui/LedgerSection` (ruled, flat; see docs/design-system.md). Months use `ui/PeriodPicker` (Ukrainian), on/off settings `ui/Switch`, never native month/file controls (they render in the browser's language).
 - Tailwind colours are CSS variables wrapped by `token()` in `tailwind.config.js` so opacity modifiers (`bg-primary/10`) work; keep new colours in that form.
@@ -51,4 +51,4 @@ npm run dev                              # app at :5173, proxies /api etc. to :8
 
 - Never delete, rename, or rewrite `data/`, `backups/`, `reports.db`, or `secret.key`. Don't read or print `.env`.
 - Money is stored in integer cents (`*_cents`). Report periods are `YYYY-MM` strings.
-- Release: run the **Release exe** workflow (Actions → Run workflow). It builds, tests and publishes `legkyi.exe`. See `.github/workflows/release.yml`.
+- Release and deploy: merge to `main` through a pull request (`.github/workflows/ci.yml` must pass), CI tags the merge `Soup.V<series>.<n>`, deploy on the server with `legkyi-deploy --latest` (or 🚀 Deploy in the bot). See docs/deployment.md.

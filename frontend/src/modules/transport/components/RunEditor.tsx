@@ -16,6 +16,7 @@ import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { QuantityStepper } from "@/ui/QuantityStepper";
 import { TimeField, isValidTime } from "@/ui/TimeField";
 import { CarPicker } from "./CarPicker";
+import { Field } from "./Field";
 
 const t = uk.transport;
 
@@ -144,18 +145,12 @@ export function RunEditor({
       <section className="space-y-4" aria-label={t.runCarSection}>
         <CarPicker id="run-car" label={t.carPickerLabel} cars={cars.filter((c) => c.active || c.id === carId)} value={carId} onChange={setCarId} required />
         <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="run-time" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.time}
-            </label>
+          <Field id="run-time" label={t.time}>
             <TimeField id="run-time" value={time} onChange={setTime} />
-          </div>
-          <div>
-            <label htmlFor="run-departure" className="mb-1.5 block text-sm font-medium text-text-main">
-              {t.runDeparture}
-            </label>
+          </Field>
+          <Field id="run-departure" label={t.runDeparture}>
             <Input id="run-departure" value={departure} maxLength={300} placeholder={t.runDeparturePlaceholder} onChange={(e) => setDeparture(e.target.value)} />
-          </div>
+          </Field>
         </div>
       </section>
 
@@ -169,10 +164,7 @@ export function RunEditor({
                 <div className="flex items-start gap-2">
                   <span className="figure mt-3 w-5 shrink-0 text-sm font-semibold text-text-muted">{i + 1}.</span>
                   <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor={`stop-org-${s.key}`} className="mb-1.5 block text-sm font-medium text-text-main">
-                        {t.runStopOrg(i + 1)}
-                      </label>
+                    <Field id={`stop-org-${s.key}`} label={t.runStopOrg(i + 1)}>
                       <select
                         id={`stop-org-${s.key}`}
                         value={s.orgId ?? ""}
@@ -189,13 +181,10 @@ export function RunEditor({
                           </option>
                         ))}
                       </select>
-                    </div>
-                    <div>
-                      <label htmlFor={`stop-place-${s.key}`} className="mb-1.5 block text-sm font-medium text-text-main">
-                        {t.runStopPlace(i + 1)}
-                      </label>
+                    </Field>
+                    <Field id={`stop-place-${s.key}`} label={t.runStopPlace(i + 1)}>
                       <Input id={`stop-place-${s.key}`} value={s.place} maxLength={300} onChange={(e) => setStop(s.key, { place: e.target.value })} />
-                    </div>
+                    </Field>
                   </div>
                   <div className="flex shrink-0 flex-col sm:flex-row">
                     <Button type="button" variant="ghost" size="icon" aria-label={t.runMoveUp(i + 1)} disabled={i === 0} onClick={() => move(i, -1)}>
@@ -250,12 +239,9 @@ export function RunEditor({
         </Button>
       </fieldset>
 
-      <div>
-        <label htmlFor="run-notes" className="mb-1.5 block text-sm font-medium text-text-main">
-          {t.runNotes}
-        </label>
+      <Field id="run-notes" label={t.runNotes}>
         <Input id="run-notes" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
-      </div>
+      </Field>
 
       <div className={stickyActions}>
         <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={save.isPending}>

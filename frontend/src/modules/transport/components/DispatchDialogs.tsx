@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { uk } from "@/modules/transport/i18n";
 import type { Car, ProductRequest, Run } from "@/modules/transport/types";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { ItemDialog, wideDialog } from "./ItemDialog";
 import { AddToRunForm } from "./AddToRunForm";
 import { RejectRequestForm } from "./RejectRequestForm";
 import { RunEditor } from "./RunEditor";
@@ -32,67 +32,52 @@ export function useDispatchDialogs({
 
   const dialogs = (
     <>
-      <Dialog open={adding !== null} onOpenChange={(o) => !o && setAdding(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t.addToRunTitle}</DialogTitle>
-          </DialogHeader>
-          {adding && (
-            <AddToRunForm
-              request={adding}
-              onNewRun={(from) => {
-                setAdding(null);
-                setRunDialog({ from });
-              }}
-              onDone={() => {
-                setAdding(null);
-                notify(t.cargoSaved);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={adding} onClose={() => setAdding(null)} title={t.addToRunTitle} className={wideDialog}>
+        {(adding) => (
+          <AddToRunForm
+            request={adding}
+            onNewRun={(from) => {
+              setAdding(null);
+              setRunDialog({ from });
+            }}
+            onDone={() => {
+              setAdding(null);
+              notify(t.cargoSaved);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
 
-      <Dialog open={runDialog !== null} onOpenChange={(o) => !o && setRunDialog(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{runDialog?.run ? t.editRun : t.newRun}</DialogTitle>
-          </DialogHeader>
-          {runDialog && (
-            <RunEditor
-              day={runDialog.from?.need_date ?? day}
-              cars={cars}
-              openRequests={openRequests}
-              run={runDialog.run}
-              from={runDialog.from}
-              onSaved={() => {
-                setRunDialog(null);
-                notify(t.runSaved);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={runDialog} onClose={() => setRunDialog(null)} title={runDialog?.run ? t.editRun : t.newRun} className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        {(runDialog) => (
+          <RunEditor
+            day={runDialog.from?.need_date ?? day}
+            cars={cars}
+            openRequests={openRequests}
+            run={runDialog.run}
+            from={runDialog.from}
+            onSaved={() => {
+              setRunDialog(null);
+              notify(t.runSaved);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
 
-      <Dialog open={rejecting !== null} onOpenChange={(o) => !o && setRejecting(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t.rejectDialog}</DialogTitle>
-          </DialogHeader>
-          {rejecting && (
-            <RejectRequestForm
-              request={rejecting}
-              onDone={() => {
-                setRejecting(null);
-                notify(t.requestRejected);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={rejecting} onClose={() => setRejecting(null)} title={t.rejectDialog}>
+        {(rejecting) => (
+          <RejectRequestForm
+            request={rejecting}
+            onDone={() => {
+              setRejecting(null);
+              notify(t.requestRejected);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
     </>
   );
   return { addToRun: setAdding, reject: setRejecting, newRun: (from?: ProductRequest) => setRunDialog({ from }), editRun: (run: Run) => setRunDialog({ run }), dialogs };

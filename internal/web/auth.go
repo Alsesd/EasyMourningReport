@@ -5,13 +5,10 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 
 	"legkyi/internal/platform"
 )
-
-func normLogin(raw string) string { return strings.ToLower(strings.TrimSpace(raw)) }
 
 // currentPeriod is the calendar month in the business zone (APP_TIMEZONE; the machine's local time when Zone is nil),
 // YYYY-MM (tests pin it via Deps.Now).
@@ -22,7 +19,7 @@ type organisationRef struct {
 	Name string `json:"name"`
 }
 
-// sessionDTO follows the Pydantic SessionDTO field order.
+// sessionDTO is the signed-in session as GET /session returns it (field order is part of the contract fixtures).
 type sessionDTO struct {
 	UserID       int64            `json:"user_id"`
 	Login        string           `json:"login"`
@@ -85,10 +82,9 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := r.Context()
-	key, ip := normLogin(loginRaw), a.Trusted.ClientIP(r)
+	key, ip := platform.NormLogin(loginRaw), a.Trusted.ClientIP(r)
 	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
-		return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
-			Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+		return tooManyAttempts(wait)
 	}
 	user, err := platform.LoadUserByLogin(ctx, a.Store.R, key)
 	if err != nil {
@@ -111,14 +107,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	if !user.CanSignIn() {
 		a.Limiter.RecordFailure(ip, key)
-		reason := "обліковий запис вимкнено"
-		if user.Active {
-			reason = "підрозділ в архіві"
-		}
-		if err := a.audit(r, ip, user.Login, user.RoleLabel(), "невдалий вхід", reason); err != nil {
-			return err
-		}
-		return HTTPError{Status: 403, Detail: "Цей обліковий запис вимкнено. Зверніться до адміністратора."}
+		return a.refuseSignIn(r, ip, user)
 	}
 	a.Limiter.Clear(ip, key)
 	if err := a.audit(r, ip, user.Login, user.RoleLabel(), "вхід", ""); err != nil {
@@ -142,11 +131,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	SessionFrom(r).Start(user.ID, token, device)
-	p, err := platform.PrincipalFor(ctx, a.Store.R, user, a.Registry.Codes)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusOK, a.sessionDTO(p))
+	writeJSON(w, http.StatusOK, a.sessionDTO(platform.PrincipalFor(user, a.Registry.Codes)))
 	return nil
 }
 
@@ -216,7 +201,7 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 		if removedKeys > 0 {
 			detail = "ключі доступу видалено: " + strconv.FormatInt(removedKeys, 10)
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено власний пароль", detail)
+		return a.auditTx(tx, ip, p, "змінено власний пароль", detail)
 	})
 	if err != nil {
 		return err
@@ -233,10 +218,9 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 // confirmPassword checks the caller's current password, rate-limited and audited like a sign-in: the step-up for
 // changes that would let whoever sits at a signed-in browser keep the account (a new password, a new passkey).
 func (a *App) confirmPassword(r *http.Request, p *platform.Principal, current, action string) error {
-	ip, key := a.Trusted.ClientIP(r), normLogin(p.User.Login)
+	ip, key := a.Trusted.ClientIP(r), platform.NormLogin(p.User.Login)
 	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
-		return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
-			Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+		return tooManyAttempts(wait)
 	}
 	var hash string
 	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = ?", p.User.ID).Scan(&hash); err != nil {
@@ -259,4 +243,32 @@ func (a *App) audit(r *http.Request, ip, login, role, action, detail string) err
 	return a.write(r.Context(), func(tx *sql.Tx) error {
 		return platform.Audit(tx, a.now(), ip, login, role, action, detail)
 	})
+}
+
+// auditBy writes one audit row of the signed-in caller's action in its own committed transaction.
+func (a *App) auditBy(r *http.Request, p *platform.Principal, action, detail string) error {
+	return a.audit(r, a.Trusted.ClientIP(r), p.User.Login, p.User.RoleLabel(), action, detail)
+}
+
+// auditTx writes one audit row of the signed-in caller's action inside tx (the transaction of the change).
+func (a *App) auditTx(tx *sql.Tx, ip string, p *platform.Principal, action, detail string) error {
+	return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), action, detail)
+}
+
+// tooManyAttempts is the answer of a throttled sign-in or password check.
+func tooManyAttempts(wait int) error {
+	return HTTPError{Status: 429, Detail: "Забагато невдалих спроб. Спробуйте пізніше.",
+		Headers: map[string]string{"Retry-After": strconv.Itoa(wait), "Cache-Control": "no-store"}}
+}
+
+// refuseSignIn audits a sign-in refused for a disabled account or an archived division and answers 403.
+func (a *App) refuseSignIn(r *http.Request, ip string, user *platform.User) error {
+	reason := "обліковий запис вимкнено"
+	if user.Active {
+		reason = "підрозділ в архіві"
+	}
+	if err := a.audit(r, ip, user.Login, user.RoleLabel(), "невдалий вхід", reason); err != nil {
+		return err
+	}
+	return HTTPError{Status: 403, Detail: "Цей обліковий запис вимкнено. Зверніться до адміністратора."}
 }

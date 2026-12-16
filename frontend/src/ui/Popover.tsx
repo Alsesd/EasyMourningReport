@@ -8,6 +8,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
 import { useIsWide } from "@/ui/useMediaQuery";
+import { ukPlatform as uk } from "@/platform/i18n";
 import { cn } from "@/ui/utils";
 
 interface PanelProps {
@@ -41,7 +42,7 @@ export function AnchoredPanel({ open, onOpenChange, trigger, title, children, al
             <div className="flex items-center justify-between gap-2 border-b border-border py-1 pl-4 pr-1">
               <h2 className="font-serif text-base font-semibold text-text-main">{title}</h2>
               <PopoverPrimitive.Close
-                aria-label="Закрити"
+                aria-label={uk.common.close}
                 className="grid h-11 w-11 place-items-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="h-5 w-5" aria-hidden="true" />

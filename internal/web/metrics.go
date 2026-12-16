@@ -377,10 +377,10 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 		m.Build.Commit = m.Build.Commit[:8]
 	}
 	if !b.BuiltAt.IsZero() {
-		m.Build.BuiltAt = servedTimeOf(b.BuiltAt)
+		m.Build.BuiltAt = core.ServedTime(b.BuiltAt)
 	}
 	m.Build.Go, m.Build.Platform = runtime.Version(), runtime.GOOS+"/"+runtime.GOARCH
-	m.Build.StartedAt, m.Build.UptimeSec = servedTimeOf(processStart), int64(now.Sub(processStart).Seconds())
+	m.Build.StartedAt, m.Build.UptimeSec = core.ServedTime(processStart), int64(now.Sub(processStart).Seconds())
 
 	m.Build.VCSCommit, m.Build.VCSModified, m.Build.SQLiteDrv = buildVCS()
 	_ = a.Store.R.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&m.Build.SQLite)
@@ -402,7 +402,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 	m.DB.Tables = a.tableCounts(ctx)
 
 	iv := a.integrity(false)
-	m.Integrity.Verdict, m.Integrity.OK, m.Integrity.CheckedAt = iv.Verdict, iv.Verdict == "ok", servedTimeOf(iv.CheckedAt)
+	m.Integrity.Verdict, m.Integrity.OK, m.Integrity.CheckedAt = iv.Verdict, iv.Verdict == "ok", core.ServedTime(iv.CheckedAt)
 
 	if free, total, ok := system.FreeDisk(filepath.Dir(a.Store.Path)); ok {
 		m.Disk.Known, m.Disk.FreeBytes, m.Disk.TotalBytes = true, free, total
@@ -418,7 +418,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 				m.Backups.TotalBytes += fi.Size()
 				if i == 0 {
 					m.Backups.NewestBytes = fi.Size()
-					s := servedTimeOf(fi.ModTime().UTC())
+					s := core.ServedTime(fi.ModTime().UTC())
 					m.Backups.LastCopyAt = &s
 				}
 			}
@@ -429,7 +429,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 		at, errText := a.Backups.RunStatus()
 		m.Backups.LastError = errText
 		if !at.IsZero() {
-			s := servedTimeOf(at.UTC())
+			s := core.ServedTime(at.UTC())
 			m.Backups.LastRunAt = &s
 		}
 		interval := time.Duration(a.BackupEveryMin) * time.Minute
@@ -445,7 +445,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 			continue
 		}
 		if s, ok := jobs.get(j.name); ok {
-			t := servedTimeOf(s.LastRun.UTC())
+			t := core.ServedTime(s.LastRun.UTC())
 			d.LastRun, d.Error, d.Runs, d.Fails = &t, s.LastErr, s.Runs, s.Fails
 			limit := 5 * time.Minute // scheduler ticks every minute, the dispatcher every 3 s
 			d.Stale = now.Sub(s.LastRun) > limit
@@ -457,7 +457,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 	pushCounts.mu.Lock()
 	m.Push.Sent, m.Push.Gone, m.Push.Failed, m.Push.LastFailure = pushCounts.sent, pushCounts.gone, pushCounts.failed, pushCounts.lastFail
 	if !pushCounts.lastFailAt.IsZero() {
-		t := servedTimeOf(pushCounts.lastFailAt.UTC())
+		t := core.ServedTime(pushCounts.lastFailAt.UTC())
 		m.Push.LastFailureAt = &t
 	}
 	pushCounts.mu.Unlock()
@@ -474,7 +474,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 	m.HTTP.SinceSec = m.Build.UptimeSec
 	a.http.mu.Lock()
 	if e := a.http.last5xx; e != nil {
-		m.HTTP.Last5xx = &lastErrDT{servedTimeOf(e.At.UTC()), e.Method, e.Path, e.Status, e.Message}
+		m.HTTP.Last5xx = &lastErrDT{core.ServedTime(e.At.UTC()), e.Method, e.Path, e.Status, e.Message}
 	}
 	a.http.mu.Unlock()
 
@@ -485,7 +485,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 // recheckIntegrity runs quick_check now (the «Перевірити» button) and returns the metrics' integrity part.
 func (a *App) recheckIntegrity(w http.ResponseWriter, r *http.Request, _ *platform.Principal) error {
 	iv := a.integrity(true)
-	writeJSON(w, http.StatusOK, map[string]any{"verdict": iv.Verdict, "ok": iv.Verdict == "ok", "checked_at": servedTimeOf(iv.CheckedAt)})
+	writeJSON(w, http.StatusOK, map[string]any{"verdict": iv.Verdict, "ok": iv.Verdict == "ok", "checked_at": core.ServedTime(iv.CheckedAt)})
 	return nil
 }
 
@@ -517,7 +517,7 @@ func (a *App) logs(w http.ResponseWriter, r *http.Request, _ *platform.Principal
 	out := logsDTO{Entries: []logEntryDTO{}}
 	if a.Logs != nil {
 		for _, e := range a.Logs.Recent(level, int(limit)) {
-			out.Entries = append(out.Entries, logEntryDTO{servedTimeOf(e.At.UTC()), e.Level, e.Message, e.Count})
+			out.Entries = append(out.Entries, logEntryDTO{core.ServedTime(e.At.UTC()), e.Level, e.Message, e.Count})
 		}
 		out.Errors24h, out.Warnings24 = a.Logs.Counts(time.Now().Add(-24 * time.Hour))
 		out.Persisted = a.Logs.Persisted()

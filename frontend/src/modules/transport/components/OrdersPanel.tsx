@@ -23,7 +23,7 @@ import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button, buttonClass } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { DayPicker } from "@/ui/DayPicker";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialog";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { OrderStatus } from "@/modules/transport/components/StatusPill";
@@ -343,131 +343,101 @@ export function OrdersPanel() {
 
       {confirmDialog}
 
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{editing === "new" ? t.newOrder : t.editOrder}</DialogTitle>
-          </DialogHeader>
-          {editing && (
+      <ItemDialog item={editing} onClose={() => setEditing(null)} title={editing === "new" ? t.newOrder : t.editOrder} className={wideDialog}>
+        {(editing) => (
+          <OrderForm
+            day={day}
+            order={editing === "new" ? undefined : editing}
+            onSaved={(text, saved) => {
+              setEditing(null);
+              // An order saved for another day would vanish from the list: show its day instead.
+              if (saved.service_date !== day) {
+                setMode("day");
+                setDay(saved.service_date);
+                notify(editing === "new" ? t.savedFor(formatDayReadable(saved.service_date)) : text);
+              } else notify(text);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
+
+      <ItemDialog item={overriding} onClose={() => setOverriding(null)} title={t.overrideTitle} className={wideDialog}>
+        {(overriding) => (
+          <>
+            <p className="text-sm text-text-muted">
+              {overriding.organisation.name} · {overriding.deceased}
+            </p>
             <OrderForm
               day={day}
-              order={editing === "new" ? undefined : editing}
-              onSaved={(text, saved) => {
-                setEditing(null);
-                // An order saved for another day would vanish from the list: show its day instead.
-                if (saved.service_date !== day) {
-                  setMode("day");
-                  setDay(saved.service_date);
-                  notify(editing === "new" ? t.savedFor(formatDayReadable(saved.service_date)) : text);
-                } else notify(text);
+              order={overriding}
+              mode="override"
+              onSaved={(text, saved, warnings) => {
+                setOverriding(null);
+                if (saved.service_date !== day && mode === "day") setDay(saved.service_date);
+                if (warnings && warnings.length > 0) setMessage({ text: t.overrideWarnings(warnings.join("; ")), kind: "warn" });
+                else notify(text);
                 void refresh();
               }}
             />
-          )}
-        </DialogContent>
-      </Dialog>
+          </>
+        )}
+      </ItemDialog>
 
-      <Dialog open={overriding !== null} onOpenChange={(open) => !open && setOverriding(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t.overrideTitle}</DialogTitle>
-          </DialogHeader>
-          {overriding && (
-            <>
-              <p className="text-sm text-text-muted">
-                {overriding.organisation.name} · {overriding.deceased}
-              </p>
-              <OrderForm
-                day={day}
-                order={overriding}
-                mode="override"
-                onSaved={(text, saved, warnings) => {
-                  setOverriding(null);
-                  if (saved.service_date !== day && mode === "day") setDay(saved.service_date);
-                  if (warnings && warnings.length > 0) setMessage({ text: t.overrideWarnings(warnings.join("; ")), kind: "warn" });
-                  else notify(text);
-                  void refresh();
-                }}
-              />
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={replying} onClose={() => setReplying(null)} title={replying ? t.statusDialogTitle(t.statuses[replying.status] ?? replying.status) : ""}>
+        {(replying) => (
+          <StatusForm
+            order={replying.order}
+            status={replying.status}
+            onDone={() => {
+              setReplying(null);
+              void refresh();
+            }}
+            onNeedCar={() => {
+              setAssignCar(replying.order);
+              setReplying(null);
+            }}
+          />
+        )}
+      </ItemDialog>
 
-      <Dialog open={replying !== null} onOpenChange={(open) => !open && setReplying(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{replying ? t.statusDialogTitle(t.statuses[replying.status] ?? replying.status) : ""}</DialogTitle>
-          </DialogHeader>
-          {replying && (
-            <StatusForm
-              order={replying.order}
-              status={replying.status}
-              onDone={() => {
-                setReplying(null);
-                void refresh();
-              }}
-              onNeedCar={() => {
-                setAssignCar(replying.order);
-                setReplying(null);
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={assigning} onClose={() => setAssigning(null)} title={t.bearersTitle}>
+        {(assigning) => (
+          <BearersForm
+            order={assigning}
+            onDone={() => {
+              setAssigning(null);
+              notify(t.bearersSaved);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
 
-      <Dialog open={assigning !== null} onOpenChange={(open) => !open && setAssigning(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t.bearersTitle}</DialogTitle>
-          </DialogHeader>
-          {assigning && (
-            <BearersForm
-              order={assigning}
-              onDone={() => {
-                setAssigning(null);
-                notify(t.bearersSaved);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={assignCar} onClose={() => setAssignCar(null)} title={t.assignTitle} className={wideDialog}>
+        {(assignCar) => (
+          <AssignmentForm
+            order={assignCar}
+            cars={fleet.data?.items ?? []}
+            onDone={() => {
+              setAssignCar(null);
+              notify(t.assignSaved);
+              void refresh();
+            }}
+          />
+        )}
+      </ItemDialog>
 
-      <Dialog open={assignCar !== null} onOpenChange={(open) => !open && setAssignCar(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t.assignTitle}</DialogTitle>
-          </DialogHeader>
-          {assignCar && (
-            <AssignmentForm
-              order={assignCar}
-              cars={fleet.data?.items ?? []}
-              onDone={() => {
-                setAssignCar(null);
-                notify(t.assignSaved);
-                void refresh();
-              }}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={history !== null} onOpenChange={(open) => !open && setHistory(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t.historyTitle}</DialogTitle>
-          </DialogHeader>
-          {history && (
-            <>
-              <p className="text-sm text-text-muted">
-                {history.organisation.name} · {history.deceased}
-              </p>
-              <HistoryList id={history.id} />
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ItemDialog item={history} onClose={() => setHistory(null)} title={t.historyTitle} className={wideDialog}>
+        {(history) => (
+          <>
+            <p className="text-sm text-text-muted">
+              {history.organisation.name} · {history.deceased}
+            </p>
+            <HistoryList id={history.id} />
+          </>
+        )}
+      </ItemDialog>
     </div>
   );
 }

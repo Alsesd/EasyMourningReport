@@ -6,7 +6,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "@/platform/theme/ThemeContext";
 import { AuthProvider, useAuth } from "@/platform/auth/AuthContext";
 import { createAppQueryClient } from "@/platform/auth/queryClient";
-import { ModuleRegistryContext } from "@/platform/modules";
+import { ModuleRegistryContext, type ModuleRoute } from "@/platform/modules";
 import { PageSpinner, ProtectedRoute, SessionUnavailable } from "@/app/routing/ProtectedRoute";
 import { useLandingPath } from "@/app/routing/landing";
 import { LoginPage } from "@/app/pages/LoginPage";
@@ -32,6 +32,26 @@ const standaloneRoutes = routes.filter((r) => r.layout === "standalone");
 const shellRoutes = routes.filter((r) => r.layout !== "standalone" && !r.path.startsWith("/"));
 const rootShellRoutes = routes.filter((r) => r.layout !== "standalone" && r.path.startsWith("/"));
 
+function pageRoute({ path, component: Page, permissions }: ModuleRoute) {
+  return (
+    <Route
+      key={path}
+      path={path}
+      element={
+        <ProtectedRoute permissions={permissions}>
+          <Page />
+        </ProtectedRoute>
+      }
+    />
+  );
+}
+
+const shellLayout = (
+  <ProtectedRoute>
+    <AdminLayout />
+  </ProtectedRoute>
+);
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -44,62 +64,13 @@ export function App() {
               <Suspense fallback={<PageSpinner />}>
                 <Routes>
                   <Route path="/login" element={<LoginPage />} />
-
-                  {standaloneRoutes.map(({ path, component: Page, permissions }) => (
-                    <Route
-                      key={path}
-                      path={path}
-                      element={
-                        <ProtectedRoute permissions={permissions}>
-                          <Page />
-                        </ProtectedRoute>
-                      }
-                    />
-                  ))}
-
-                  <Route
-                    element={
-                      <ProtectedRoute>
-                        <AdminLayout />
-                      </ProtectedRoute>
-                    }
-                  >
-                    {rootShellRoutes.map(({ path, component: Page, permissions }) => (
-                      <Route
-                        key={path}
-                        path={path}
-                        element={
-                          <ProtectedRoute permissions={permissions}>
-                            <Page />
-                          </ProtectedRoute>
-                        }
-                      />
-                    ))}
-                  </Route>
-
-                  <Route
-                    path="/admin"
-                    element={
-                      <ProtectedRoute>
-                        <AdminLayout />
-                      </ProtectedRoute>
-                    }
-                  >
+                  {standaloneRoutes.map(pageRoute)}
+                  <Route element={shellLayout}>{rootShellRoutes.map(pageRoute)}</Route>
+                  <Route path="/admin" element={shellLayout}>
                     <Route index element={<RootRedirect />} />
-                    {shellRoutes.map(({ path, component: Page, permissions }) => (
-                      <Route
-                        key={path}
-                        path={path}
-                        element={
-                          <ProtectedRoute permissions={permissions}>
-                            <Page />
-                          </ProtectedRoute>
-                        }
-                      />
-                    ))}
+                    {shellRoutes.map(pageRoute)}
                     <Route path="*" element={<RootRedirect />} />
                   </Route>
-
                   <Route path="/" element={<RootRedirect />} />
                   <Route path="*" element={<RootRedirect />} />
                 </Routes>
@@ -111,5 +82,3 @@ export function App() {
     </QueryClientProvider>
   );
 }
-
-export default App;

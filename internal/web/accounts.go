@@ -18,7 +18,7 @@ var anyAccountManager = []string{platform.UsersManage, platform.OrgUsersManage}
 
 func (a *App) rules() platform.Rules { return platform.Rules{Codes: a.Registry.Codes} }
 
-// --- DTOs (field order follows the Pydantic models) ----------------------------------
+// --- DTOs -------------------------------------------------------------------------
 
 type permissionDTO struct {
 	Code        string `json:"code"`
@@ -251,7 +251,7 @@ func (a *App) createOrganisation(w http.ResponseWriter, r *http.Request, p *plat
 			}
 			detail += " · логін " + login
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "додано підрозділ", detail)
+		return a.auditTx(tx, ip, p, "додано підрозділ", detail)
 	})
 	if err != nil {
 		return err
@@ -264,7 +264,7 @@ func (a *App) createOrganisation(w http.ResponseWriter, r *http.Request, p *plat
 	return nil
 }
 
-// uniqueConflict maps a SQLite UNIQUE violation to the 409 Python returned for IntegrityError.
+// uniqueConflict maps a SQLite UNIQUE violation to a 409 with detail.
 func uniqueConflict(err error, detail string) error {
 	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
 		return HTTPError{Status: 409, Detail: detail}
@@ -312,7 +312,7 @@ func (a *App) updateOrganisation(w http.ResponseWriter, r *http.Request, p *plat
 			return err
 		}
 		if org.Name != name {
-			if err := platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено підрозділ", "«"+org.Name+"» → «"+name+"»"); err != nil {
+			if err := a.auditTx(tx, ip, p, "змінено підрозділ", "«"+org.Name+"» → «"+name+"»"); err != nil {
 				return err
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE organisations SET name = ? WHERE id = ?", name, oid); err != nil {
@@ -372,7 +372,7 @@ func (a *App) deleteOrganisation(w http.ResponseWriter, r *http.Request, p *plat
 			if _, err := tx.ExecContext(ctx, "UPDATE organisations SET archived = 1 WHERE id = ?", oid); err != nil {
 				return err
 			}
-			if err := platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "архівовано підрозділ", org.Name+" · "+strings.Join(parts, ", ")); err != nil {
+			if err := a.auditTx(tx, ip, p, "архівовано підрозділ", org.Name+" · "+strings.Join(parts, ", ")); err != nil {
 				return err
 			}
 			out = mutationDTO{ID: oid, Archived: true, Message: "«" + org.Name + "» переміщено в архів. Дані збережено."}
@@ -393,7 +393,7 @@ func (a *App) deleteOrganisation(w http.ResponseWriter, r *http.Request, p *plat
 				return err
 			}
 		}
-		if err := platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "видалено підрозділ", org.Name); err != nil {
+		if err := a.auditTx(tx, ip, p, "видалено підрозділ", org.Name); err != nil {
 			return err
 		}
 		out = mutationDTO{ID: oid, Deleted: true, Message: "Підрозділ «" + org.Name + "» остаточно видалено."}
@@ -421,7 +421,7 @@ func (a *App) restoreOrganisation(w http.ResponseWriter, r *http.Request, p *pla
 		if _, err := tx.ExecContext(r.Context(), "UPDATE organisations SET archived = 0 WHERE id = ?", oid); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "відновлено підрозділ", org.Name)
+		return a.auditTx(tx, ip, p, "відновлено підрозділ", org.Name)
 	})
 	if err != nil {
 		return err
@@ -592,7 +592,7 @@ func (a *App) createUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if names == "" {
 			names = "без ролі"
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "додано користувача", login+" · "+orgLabel+" · "+names)
+		return a.auditTx(tx, ip, p, "додано користувача", login+" · "+orgLabel+" · "+names)
 	})
 	if err != nil {
 		return err
@@ -734,7 +734,7 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 			return err
 		}
 		if len(notes) > 0 {
-			return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено користувача", login+": "+strings.Join(notes, "; "))
+			return a.auditTx(tx, ip, p, "змінено користувача", login+": "+strings.Join(notes, "; "))
 		}
 		return nil
 	})
@@ -815,7 +815,7 @@ func (a *App) resetUserPassword(w http.ResponseWriter, r *http.Request, p *platf
 		if _, err := tx.ExecContext(ctx, "DELETE FROM passkeys WHERE user_id = ?", uid); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено пароль користувача", login)
+		return a.auditTx(tx, ip, p, "змінено пароль користувача", login)
 	})
 	if err != nil {
 		return err
@@ -845,7 +845,7 @@ func (a *App) deleteUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 			return HTTPError{Status: 403, Detail: "Недостатньо прав для видалення цього користувача."}
 		}
 		login = user.Login
-		// Role links are removed explicitly (this also fixes Python's 500 for users that hold roles).
+		// Role links are removed explicitly.
 		if _, err := tx.ExecContext(ctx, "DELETE FROM user_roles WHERE user_id = ?", uid); err != nil {
 			return err
 		}
@@ -858,7 +858,7 @@ func (a *App) deleteUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if err := platform.CheckAdminRemains(ctx, tx); err != nil {
 			return err
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "видалено користувача", login)
+		return a.auditTx(tx, ip, p, "видалено користувача", login)
 	})
 	if err != nil {
 		return err
@@ -1031,7 +1031,7 @@ func (a *App) createRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if list == "" {
 			list = "—"
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "додано роль", name+": "+list)
+		return a.auditTx(tx, ip, p, "додано роль", name+": "+list)
 	})
 	if err != nil {
 		return err
@@ -1142,7 +1142,7 @@ func (a *App) updateRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 			}
 		}
 		if len(notes) > 0 {
-			return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "змінено роль", name+": "+strings.Join(notes, "; "))
+			return a.auditTx(tx, ip, p, "змінено роль", name+": "+strings.Join(notes, "; "))
 		}
 		return nil
 	})
@@ -1191,7 +1191,7 @@ func (a *App) deleteRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 				return err
 			}
 		}
-		return platform.Audit(tx, a.now(), ip, p.User.Login, p.User.RoleLabel(), "видалено роль", name)
+		return a.auditTx(tx, ip, p, "видалено роль", name)
 	})
 	if err != nil {
 		return err
@@ -1217,16 +1217,12 @@ var storedTimeLayouts = []string{
 	"2006-01-02T15:04:05Z07:00", "2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05.999999999Z07:00",
 }
 
-// ServedTime turns stored naive-UTC text into RFC3339 UTC with "Z" (Q5). Python dropped a zero
-// fraction, so does this; unparseable legacy values are returned unchanged.
+// ServedTime turns stored naive-UTC text into the API's UTC time (core.ServedTime: "Z", no zero fraction);
+// unparseable legacy values are returned unchanged.
 func ServedTime(stored string) string {
 	for _, l := range storedTimeLayouts {
 		if t, err := time.Parse(l, stored); err == nil {
-			t = t.UTC()
-			if t.Nanosecond() == 0 {
-				return t.Format("2006-01-02T15:04:05Z")
-			}
-			return t.Format("2006-01-02T15:04:05.000000Z")
+			return core.ServedTime(t)
 		}
 	}
 	return stored

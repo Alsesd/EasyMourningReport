@@ -234,7 +234,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
   const { can, session } = useAuth();
   const platformManager = can(P.usersManage);
   const queryClient = useQueryClient();
-  const { ask, dialog } = useConfirm(uk.common.cancel);
+  const { ask, dialog } = useConfirm();
   const [filter, setFilter] = useState<string>("all");
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
