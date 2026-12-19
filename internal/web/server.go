@@ -18,6 +18,8 @@ type Server struct {
 	DB     Pinger
 	Assets fs.FS        // contains "static/..."
 	API    http.Handler // /api/v1 router (nil: every /api/v1 path is a JSON 404)
+	// BetaCopyAt, when set, is sent by /healthz as beta_copy_at (the beta bar shows it).
+	BetaCopyAt string
 }
 
 type route func(w http.ResponseWriter, r *http.Request)
@@ -68,7 +70,11 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	body := map[string]string{"status": "ok"}
+	if s.BetaCopyAt != "" {
+		body["beta_copy_at"] = s.BetaCopyAt
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // file serves one embedded file; a missing file is a 404.

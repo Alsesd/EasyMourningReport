@@ -180,6 +180,7 @@ func serve(exe string) (bool, error) {
 	deps := web.Deps{Access: access, Push: pusher, Logs: logRing,
 		Store: st, Assets: assets.FS(), Registry: registry.Installed(), Secret: secret, Backups: backups,
 		BackupEveryMin: cfg.BackupEveryM, Tunnel: tun,
+		BetaCopyAt:   betaCopyAt(cfg),
 		CookieSecure: os.Getenv("COOKIE_SECURE") == "1",
 		PasskeyRPID:  strings.TrimSpace(os.Getenv("PASSKEY_RP_ID")), Updater: updater,
 		// Only the local cloudflared may set the client address (X-Forwarded-For).
@@ -345,4 +346,12 @@ func schedulerConfig() web.SchedulerConfig {
 	}
 	cfg.Loc = loc
 	return cfg
+}
+
+// betaCopyAt is the time the beta's data was copied (BETA_COPY_AT from legkyi-beta-up), only in a beta build.
+func betaCopyAt(cfg config.Config) string {
+	if !cfg.Beta {
+		return ""
+	}
+	return strings.TrimSpace(os.Getenv("BETA_COPY_AT"))
 }

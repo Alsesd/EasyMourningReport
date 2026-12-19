@@ -1,10 +1,12 @@
+import { BETA } from "@/platform/beta/beta";
+
 /**
  * Ukrainian strings and formatting helpers shared by the platform and every module.
  * Modules extend this dictionary with their own strings (see modules/reports/i18n.ts).
  */
 
 export const ukPlatform = {
-  appTitle: "Легкий звіт",
+  appTitle: BETA ? "[БЕТА] Легкий звіт" : "Легкий звіт",
   appSubtitle: "внутрішня платформа ритуальних служб",
 
   auth: {

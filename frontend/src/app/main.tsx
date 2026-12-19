@@ -2,6 +2,7 @@ import { captureInstallPrompt } from "@/platform/device/installPrompt";
 import { applyUiScale, readUiScale } from "@/platform/theme/uiScale";
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { BetaBar } from "@/platform/beta/BetaBar";
 import { App } from "./App";
 import "./index.css";
 
@@ -12,6 +13,7 @@ const rootElement = document.getElementById("root");
 if (rootElement) {
   ReactDOM.createRoot(rootElement).render(
     <React.StrictMode>
+      <BetaBar />
       <App />
     </React.StrictMode>
   );

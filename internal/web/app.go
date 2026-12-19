@@ -34,13 +34,16 @@ type Deps struct {
 	Limiter        *LoginLimiter
 	Backups        *store.Backups // before-delete snapshots (nil in tests)
 	BackupEveryMin int
-	Tunnel         *system.Tunnel       // nil gets a disabled one in New
-	Access         *AccessConfig        // nil: no Cloudflare Access check
-	Updater        *update.Updater      // nil: updates are not available (tests, development builds)
-	Logs           *system.LogRing      // recent warnings and errors of the program (nil: the page shows none)
-	Push           *platform.PushSender // Web Push (nil: not configured; the bell still works in the open app)
-	PasskeyRPID    string               // PASSKEY_RP_ID: pins the WebAuthn relying party id (default: the host the browser is on)
-	Zone           *time.Location       // APP_TIMEZONE (nil: the machine's local time)
+	Tunnel         *system.Tunnel // nil gets a disabled one in New
+	Access         *AccessConfig  // nil: no Cloudflare Access check
+	// BetaCopyAt is when the beta's copy of the live data was taken (BETA_COPY_AT, set by legkyi-beta-up); shown
+	// in the beta warning bar. Empty outside a beta run.
+	BetaCopyAt  string
+	Updater     *update.Updater      // nil: updates are not available (tests, development builds)
+	Logs        *system.LogRing      // recent warnings and errors of the program (nil: the page shows none)
+	Push        *platform.PushSender // Web Push (nil: not configured; the bell still works in the open app)
+	PasskeyRPID string               // PASSKEY_RP_ID: pins the WebAuthn relying party id (default: the host the browser is on)
+	Zone        *time.Location       // APP_TIMEZONE (nil: the machine's local time)
 }
 
 func (a *App) zone() *time.Location {
@@ -86,7 +89,7 @@ func New(d Deps) http.Handler {
 	app.mountNotifications(rt)
 	app.mountPush(rt)
 	app.mountSystem(rt)
-	srv := &Server{DB: d.Store, Assets: d.Assets, API: app.http.counted(rt)}
+	srv := &Server{DB: d.Store, Assets: d.Assets, API: app.http.counted(rt), BetaCopyAt: d.BetaCopyAt}
 	secure := func(r *http.Request) bool { return cookieSecure(d.CookieSecure, d.Trusted, r) }
 	return securityHeaders(d.Trusted, accessGuard(d.Access, sessionMiddleware(Signer{Secret: d.Secret}, secure,
 		SessionHooks{Lookup: app.sessionUser, Device: app.checkDevice}, sameOriginGuard(srv))))
