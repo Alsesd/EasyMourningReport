@@ -84,9 +84,9 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | GET | `/admin/summary?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary DTO and totals; `?day=YYYY-MM-DD` instead of `period` gives one day (`day` in the response) |
 | GET | `/admin/summary.xlsx?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary as an Excel workbook; also takes `?day=` |
 | GET | `/admin/products?period=YYYY-MM` | `reports.catalog.manage` | Product DTOs, usage counts, the current-month price timeline, and full price history |
-| POST | `/admin/products` | `reports.catalog.manage` | Create product |
+| POST | `/admin/products` | `reports.catalog.manage` | Create product; optional `kind`: `goods` (default) or `service` |
 | POST | `/admin/products/import` | `reports.catalog.manage` | Bounded `.xlsx` import (multipart) with a message DTO |
-| PUT | `/admin/products/{id}`, `/admin/products/{id}/price` | `reports.catalog.manage` | Update name/active state; change price |
+| PUT | `/admin/products/{id}`, `/admin/products/{id}/price` | `reports.catalog.manage` | Update name/active state and optional `kind` (left out = unchanged; a change is named in the audit line); change price |
 | DELETE | `/admin/products/{id}` | `reports.catalog.manage` | Archive products with report history; otherwise delete |
 | POST | `/admin/products/{id}/restore` | `reports.catalog.manage` | Restore an archived product |
 | GET | `/reports/settings` | `reports.settings.manage` | Per-organisation report options and report counts |
@@ -176,6 +176,14 @@ orders too. A busy car: `409` «Авто АА 1234 ВВ уже зайняте: 0
 Request status is derived: `submitted` (nothing loaded), `partial`, `planned` (all quantities loaded), `delivered`
 (all loaded and every carrier `done`), `cancelled`, `rejected`. Cargo on a rejected/cancelled order or a cancelled run
 does not count as loaded. Money is integer cents; a request's `total_cents` sums the priced items.
+
+## Orders module endpoints (beta)
+
+Only when the server runs with `BETA_ORDERS=1`; otherwise these routes do not exist (404).
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
 
 ## Example requests
 

@@ -16,6 +16,7 @@ type Product struct {
 	PriceCents int64
 	Active     bool
 	Archived   bool
+	Kind       string // core.ProductGoods or core.ProductService
 }
 
 // InForm: products that appear in new report forms.
@@ -38,7 +39,7 @@ type Item struct {
 
 // LoadProducts returns products ordered by name (SQL binary collation).
 func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any) ([]Product, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived FROM products "+where+" ORDER BY name", args...)
+	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived, kind FROM products "+where+" ORDER BY name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 	for rows.Next() {
 		var p Product
 		var a, ar int
-		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar, &p.Kind); err != nil {
 			return nil, err
 		}
 		p.Active, p.Archived = a != 0, ar != 0
@@ -57,8 +58,11 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 }
 
 // insertProduct adds an active product with its base price (BasePeriod) and returns its id.
-func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64) (int64, error) {
-	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", name, cents)
+func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string) (int64, error) {
+	if kind == "" {
+		kind = core.ProductGoods
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind) VALUES (?, ?, 1, 0, ?)", name, cents, kind)
 	if err != nil {
 		return 0, err
 	}

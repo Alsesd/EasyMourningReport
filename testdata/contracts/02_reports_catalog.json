@@ -180,7 +180,8 @@
               "period": "0000-00",
               "price_cents": 2550
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -213,7 +214,8 @@
               "period": "0000-00",
               "price_cents": 12
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -246,7 +248,8 @@
               "period": "0000-00",
               "price_cents": 1000
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -276,7 +279,8 @@
               "period": "0000-00",
               "price_cents": 300
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -306,7 +310,8 @@
               "period": "0000-00",
               "price_cents": 300
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -388,7 +393,8 @@
               "period": "0000-00",
               "price_cents": 1000
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -419,7 +425,8 @@
               "period": "0000-00",
               "price_cents": 1000
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -453,7 +460,8 @@
               "period": "<current-period>",
               "price_cents": 3000
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -492,7 +500,8 @@
               "period": "<current-period>_1",
               "price_cents": 2550
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -534,7 +543,8 @@
                 "period": "0000-00",
                 "price_cents": 12
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 5,
@@ -551,7 +561,8 @@
                 "period": "0000-00",
                 "price_cents": 300
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 3,
@@ -568,7 +579,8 @@
                 "period": "0000-00",
                 "price_cents": 1000
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 1,
@@ -595,7 +607,8 @@
                 "period": "<current-period>_1",
                 "price_cents": 2550
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 4,
@@ -612,7 +625,8 @@
                 "period": "0000-00",
                 "price_cents": 300
               }
-            ]
+            ],
+            "kind": "goods"
           }
         ]
       }
@@ -2330,7 +2344,8 @@
               "period": "<current-period>_1",
               "price_cents": 2550
             }
-          ]
+          ],
+          "kind": "goods"
         }
       }
     },
@@ -2357,7 +2372,8 @@
                 "period": "0000-00",
                 "price_cents": 12
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 5,
@@ -2374,7 +2390,8 @@
                 "period": "0000-00",
                 "price_cents": 300
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 1,
@@ -2401,7 +2418,8 @@
                 "period": "<current-period>_1",
                 "price_cents": 2550
               }
-            ]
+            ],
+            "kind": "goods"
           },
           {
             "id": 4,
@@ -2418,7 +2436,8 @@
                 "period": "0000-00",
                 "price_cents": 300
               }
-            ]
+            ],
+            "kind": "goods"
           }
         ]
       }

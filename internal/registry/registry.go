@@ -6,11 +6,13 @@ import (
 	"context"
 	"database/sql"
 	"maps"
+	"os"
 	"slices"
 	"time"
 
 	"legkyi/internal/core"
 	"legkyi/internal/management"
+	"legkyi/internal/orders"
 	"legkyi/internal/platform"
 	"legkyi/internal/reports"
 	"legkyi/internal/transport"
@@ -18,8 +20,20 @@ import (
 
 type Registry struct{ Modules []core.Module }
 
+// BetaOrders is the switch of the order-desk beta (BETA_ORDERS=1). Off, the orders module is not installed: no
+// routes, permissions or menu entry; its tables stay empty and transport behaves as without it.
+const BetaOrders = "BETA_ORDERS"
+
 func Installed() *Registry {
-	return &Registry{Modules: []core.Module{platform.Module, reports.Module, transport.Module, management.Module}}
+	return installed(os.Getenv(BetaOrders) == "1")
+}
+
+func installed(betaOrders bool) *Registry {
+	mods := []core.Module{platform.Module, reports.Module, transport.Module, management.Module}
+	if betaOrders {
+		mods = append(mods, orders.Module)
+	}
+	return &Registry{Modules: mods}
 }
 
 func (r *Registry) Permission(code string) (core.Module, core.Permission, bool) {

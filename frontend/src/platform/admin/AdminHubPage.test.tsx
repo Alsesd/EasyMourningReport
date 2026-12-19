@@ -49,8 +49,8 @@ const overview: AdminOverviewDTO = {
 };
 
 const products: ProductDTO[] = [
-  { id: 1, name: "Свічка поминальна", price_cents: 2500, active: true, archived: false, used_count: 5, month_prices_cents: [2500] },
-  { id: 3, name: "Старий товар в архіві", price_cents: 1000, active: false, archived: true, used_count: 1, month_prices_cents: [1000] },
+  { id: 1, name: "Свічка поминальна", price_cents: 2500, active: true, archived: false, kind: "goods", used_count: 5, month_prices_cents: [2500] },
+  { id: 3, name: "Старий товар в архіві", price_cents: 1000, active: false, archived: true, kind: "goods", used_count: 1, month_prices_cents: [1000] },
 ];
 const reportSettings: ReportSettingsDTO[] = [
   { organisation_id: 1, organisation_name: "Магазин Центр", archived: false, calculation_enabled: true, reports_count: 3 },

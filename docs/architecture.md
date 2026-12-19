@@ -1,3 +1,4 @@
+| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport will provide it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back |
 # Architecture
 
 One Go process (`cmd/server`) serves the REST API and the compiled React app, which is embedded in the binary. The code is split into a **platform** that every feature uses and **feature modules** that each live in one package on the backend and one folder on the frontend. Adding a feature means adding those two and one line in each registry. The core is not edited.

@@ -1436,6 +1436,8 @@ export interface components {
             name: string;
             /** Price */
             price: string;
+            /** Kind: goods (default) or service */
+            kind?: "goods" | "service";
         };
         /** ProductDTO */
         ProductDTO: {
@@ -1449,6 +1451,8 @@ export interface components {
             active: boolean;
             /** Archived */
             archived: boolean;
+            /** Kind: goods are prepared for an order, services are only listed */
+            kind: "goods" | "service";
             /**
              * Used Count
              * @default 0
@@ -1467,6 +1471,8 @@ export interface components {
             price: string;
             /** Active */
             active: boolean;
+            /** Kind; left out = unchanged */
+            kind?: "goods" | "service";
         };
         /** ReportInputDTO */
         ReportInputDTO: {

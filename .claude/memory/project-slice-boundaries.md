@@ -5,7 +5,7 @@ type: project
 ---
 
 **Allowed Go imports (enforced by `internal/registry/boundaries_test.go`):**
-core -> nothing internal; store -> nothing; platform -> core, store; system -> store; reports, transport -> core only;
+core -> nothing internal; store -> nothing; platform -> core, store; system -> store; reports, transport, orders -> core only;
 web -> core, platform, registry, store, system, update (NO module); registry and `cmd/server` are the only wiring
 points that list modules. **Frontend (`frontend/src/boundaries.test.ts`):** `platform/` and `ui/` never import
 `modules/` or `app/`; a module imports neither another module nor `app/`.

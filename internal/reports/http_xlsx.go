@@ -93,7 +93,7 @@ func (a *api) importProducts(w http.ResponseWriter, r *http.Request, p *core.Cal
 		rs.Close()
 		create, skipped := PlanImport(rows, existing)
 		for _, row := range create {
-			if _, err := insertProduct(ctx, tx, row.Name, row.Cents); err != nil {
+			if _, err := insertProduct(ctx, tx, row.Name, row.Cents, ""); err != nil {
 				return err
 			}
 		}

@@ -71,3 +71,27 @@ func TestDemoSeedGivesTheFleetAndPricedCatalogue(t *testing.T) {
 		t.Fatalf("cars %d nonstandard %d unlinked orders %d priced products %d", cars, nonstandard, unlinked, priced)
 	}
 }
+
+func TestOrdersBetaIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
+	has := func(r *Registry) bool {
+		for _, m := range r.Modules {
+			if m.Name == "orders" {
+				return true
+			}
+		}
+		return false
+	}
+	if has(installed(false)) {
+		t.Fatal("orders installed without BETA_ORDERS=1")
+	}
+	on := installed(true)
+	if !has(on) {
+		t.Fatal("orders missing with BETA_ORDERS=1")
+	}
+	if _, _, ok := on.Permission("orders.create"); !ok {
+		t.Fatal("orders.create not offered with the beta on")
+	}
+	if _, _, ok := installed(false).Permission("orders.create"); ok {
+		t.Fatal("orders.create offered with the beta off")
+	}
+}

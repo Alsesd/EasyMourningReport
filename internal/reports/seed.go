@@ -17,7 +17,7 @@ func SeedDemo(ctx context.Context, tx *sql.Tx, now time.Time, tools core.SeedToo
 		cents int64
 	}{{"Яблука, кг", 250}, {"Хліб", 120}, {"Молоко, 1 л", 95}}
 	for _, p := range products {
-		if _, err := insertProduct(ctx, tx, p.name, p.cents); err != nil {
+		if _, err := insertProduct(ctx, tx, p.name, p.cents, ""); err != nil {
 			return err
 		}
 	}

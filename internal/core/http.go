@@ -66,6 +66,8 @@ type Services struct {
 	// Catalog lists the products that may be ordered (active, not archived), sorted by name; nil when no module
 	// provides a catalogue.
 	Catalog func(ctx context.Context, q Querier) ([]CatalogProduct, error)
+	// Bookings reserves cars and places of the module that owns them; nil when no installed module provides it.
+	Bookings Bookings
 }
 
 // ZoneOf returns the services' business zone, or the machine's local zone when none is set.

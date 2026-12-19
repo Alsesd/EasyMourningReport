@@ -5,7 +5,7 @@ import ProductsSection from "./ProductsSection";
 import { reportsApi } from "@/modules/reports/api";
 import type { ProductDTO } from "@/platform/api/types";
 
-const product = (over: Partial<ProductDTO>): ProductDTO => ({ id: 1, name: "Вінок", price_cents: 10000, active: true, archived: false, used_count: 0, month_prices_cents: [], ...over }) as ProductDTO;
+const product = (over: Partial<ProductDTO>): ProductDTO => ({ id: 1, name: "Вінок", price_cents: 10000, active: true, archived: false, kind: "goods", used_count: 0, month_prices_cents: [], ...over }) as ProductDTO;
 
 function renderSection(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
@@ -32,6 +32,34 @@ describe("ProductsSection", () => {
     const box = within(section).getByRole("checkbox", { name: "Активний" }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(within(section).queryByRole("button", { name: "Зберегти" })).toBeNull();
+  });
+
+  it("marks a product as a service and saves the kind with the product", async () => {
+    let list = [product({ id: 4, name: "Бальзамування" })];
+    vi.spyOn(reportsApi, "products").mockImplementation(() => Promise.resolve(list));
+    const update = vi.spyOn(reportsApi, "updateProduct").mockImplementation(async (id, p) => {
+      list = [product({ id, name: p.name, active: p.active, kind: p.kind })];
+      return list[0];
+    });
+    renderSection();
+    const kind = (await screen.findByRole("combobox", { name: "Тип: Бальзамування" })) as HTMLSelectElement;
+    expect(kind.value).toBe("goods");
+    fireEvent.change(kind, { target: { value: "service" } });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await waitFor(() => expect(update).toHaveBeenCalledWith(4, { name: "Бальзамування", price: "100.00", active: true, kind: "service" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Зберегти" })).toBeNull());
+  });
+
+  it("creates a service when the new product's kind is set", async () => {
+    vi.spyOn(reportsApi, "products").mockResolvedValue([]);
+    const create = vi.spyOn(reportsApi, "createProduct").mockResolvedValue(product({ id: 9, name: "Катафалк", kind: "service" }));
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: "Створити товар" }));
+    fireEvent.change(screen.getByLabelText("Назва товару"), { target: { value: "Катафалк" } });
+    fireEvent.change(screen.getByLabelText("Ціна (грн)"), { target: { value: "1500" } });
+    fireEvent.change(screen.getByLabelText("Тип"), { target: { value: "service" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати товар" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: "Катафалк", price: "1500", kind: "service" }));
   });
 
   it("shows another admin's rename instead of a stale local name", async () => {

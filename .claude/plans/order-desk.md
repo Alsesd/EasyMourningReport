@@ -1,6 +1,6 @@
 # Order desk: client orders in their own slice, booking through a core contract
 
-**Status: v2, approved as a BETA dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is beta"). Checkpoint tag `checkpoint/pre-orders-beta` marks the code before this module. Built behind `BETA_ORDERS=1` (§11).**
+**Phase 1 done 2026-12-19 (contract, switch, products.kind, catalogue endpoint, productSearch in platform/search). Status: v2, approved as a BETA dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is beta"). Checkpoint tag `checkpoint/pre-orders-beta` marks the code before this module. Built behind `BETA_ORDERS=1` (§11).**
 v1 (the order grown out of `transport_orders`) is replaced: the owner wants the order separated from the transport
 logic, because more order features are coming ("and that's not all").
 

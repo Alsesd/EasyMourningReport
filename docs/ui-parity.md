@@ -40,7 +40,7 @@ This document records the current browser behavior and points to the code that o
 | Orders: date strip, day or period list, order card, status dialog, history, bearers | `components/OrdersPanel.tsx`, `DateStrip.tsx`, `OrderCard.tsx`, `StatusDialog.tsx`, `BearersForm.tsx` |
 | Order form with the required fleet car and «Той самий автомобіль» for the bearers | `components/OrderForm.tsx`, `CarPicker.tsx`, `StopsEditor.tsx` |
 | Dispatcher: change car, time and stops of an open order | `components/AssignmentForm.tsx` |
-| Product requests: list, request card with derived status, form with product search, prices, totals and an optional car; reject | `components/ProductsPanel.tsx`, `RequestCard.tsx`, `RequestForm.tsx`, `RequestStatus.tsx`, `RejectRequestForm.tsx`, `productSearch.ts`, `frontend/src/ui/Combobox.tsx` |
+| Product requests: list, request card with derived status, form with product search, prices, totals and an optional car; reject | `components/ProductsPanel.tsx`, `RequestCard.tsx`, `RequestForm.tsx`, `RequestStatus.tsx`, `RejectRequestForm.tsx`, `frontend/src/platform/search/productSearch.ts`, `frontend/src/ui/Combobox.tsx` |
 | Dispatcher board: lanes per car, idle cars, unplanned requests | `components/BoardPanel.tsx`, `board.ts` |
 | «Додати до рейсу», «Новий рейс», run editor, cargo manifest | `components/AddToRunForm.tsx`, `RunEditor.tsx`, `DispatchDialogs.tsx`, `CargoManifest.tsx`, `cargo.ts` |
 | Fleet: list, add a car, deactivate; plate input | `components/FleetPanel.tsx`, `PlateInput.tsx`, `plate.ts` |

@@ -252,6 +252,8 @@ var goOwned = []string{
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
 // not touch an existing table, so each one is added once with ALTER TABLE (a constant default keeps old rows valid).
 var goOwnedColumns = []struct{ table, column, def string }{
+	// Order desk beta: goods are prepared for an order, services are only listed. Every older product is goods.
+	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
 	{"transport_orders", "is_military", "INTEGER NOT NULL DEFAULT 0"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},

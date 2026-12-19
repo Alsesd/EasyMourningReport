@@ -56,6 +56,7 @@ func TestPackagesImportOnlyWhatTheirLayerAllows(t *testing.T) {
 		"reports":    {"core"},
 		"transport":  {"core"},
 		"management": {"core"},
+		"orders":     {"core"},
 		"platform":   {"core", "store"},
 		"system":     {"store"},
 	}

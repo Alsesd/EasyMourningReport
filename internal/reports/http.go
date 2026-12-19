@@ -40,6 +40,7 @@ type productDTO struct {
 	PriceCents       int64           `json:"price_cents"`
 	Active           bool            `json:"active"`
 	Archived         bool            `json:"archived"`
+	Kind             string          `json:"kind"`
 	UsedCount        int             `json:"used_count"`
 	MonthPricesCents []int64         `json:"month_prices_cents"`
 	PriceHistory     []pricePointDTO `json:"price_history"`
@@ -237,7 +238,7 @@ func routes(s core.Services) []core.Route {
 
 func (a *api) productDTO(p Product, used int, period string, history map[int64]History) productDTO {
 	h := HistoryOf(history, p)
-	d := productDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, Active: p.Active, Archived: p.Archived,
+	d := productDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, Active: p.Active, Archived: p.Archived, Kind: p.Kind,
 		UsedCount: used, MonthPricesCents: MonthPriceTimeline(h, period), PriceHistory: []pricePointDTO{}}
 	for _, pt := range h {
 		d.PriceHistory = append(d.PriceHistory, pricePointDTO{pt.Period, pt.Cents})
@@ -305,6 +306,7 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 	}
 	rawName := body.String("name", 1, 100)
 	rawPrice := body.String("price", 1, 30)
+	kind := body.OptLiteral("kind", core.ProductGoods, core.ProductGoods, core.ProductService)
 	if err := body.Err(); err != nil {
 		return err
 	}
@@ -319,7 +321,7 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if err != nil {
 			return formErr(err)
 		}
-		if id, err = insertProduct(r.Context(), tx, name, cents); err != nil {
+		if id, err = insertProduct(r.Context(), tx, name, cents, kind); err != nil {
 			return err
 		}
 		return a.Audit(tx, ip, p, "додано товар", name+" · "+FormatMoney(cents))
@@ -441,6 +443,7 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 	rawName := body.String("name", 1, 100)
 	rawPrice := body.String("price", 1, 30)
 	active := body.Bool("active")
+	kind := body.OptLiteral("kind", "", core.ProductGoods, core.ProductService)
 	if err := body.Err(); err != nil {
 		return err
 	}
@@ -473,7 +476,13 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 				changed = append(changed, "вимкнено")
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ? WHERE id = ?", name, boolInt(active), pid); err != nil {
+		if kind == "" {
+			kind = pr.Kind
+		}
+		if pr.Kind != kind {
+			changed = append(changed, "тип: "+kindLabel(pr.Kind)+" → "+kindLabel(kind))
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ?, kind = ? WHERE id = ?", name, boolInt(active), kind, pid); err != nil {
 			return err
 		}
 		if len(changed) > 0 {
@@ -911,4 +920,12 @@ func (a *api) updateReportSettings(w http.ResponseWriter, r *http.Request, p *co
 	}
 	core.WriteJSON(w, http.StatusOK, l[0])
 	return nil
+}
+
+// kindLabel is a product kind as the users read it (the audit line of a change).
+func kindLabel(kind string) string {
+	if kind == core.ProductService {
+		return "послуга"
+	}
+	return "товар"
 }

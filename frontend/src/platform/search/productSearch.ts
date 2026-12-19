@@ -1,5 +1,5 @@
 /**
- * Product search for the request form (docs/plans/product-orders.md §5), done in the browser on the cached catalogue.
+ * Product search over a cached catalogue, done in the browser (shared: the transport request form and the order desk).
  * Every query word must start some word of the name (anywhere in it); numbers match exactly; units are unified
  * («3 метра» = «3м»); look-alike Ukrainian/Russian letters are one letter. When nothing matches, a substring search
  * follows, then the query is read as if typed on the English keyboard layout.

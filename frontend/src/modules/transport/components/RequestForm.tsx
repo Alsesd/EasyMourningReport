@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { transportApi } from "@/modules/transport/api";
 import { transportError } from "@/modules/transport/errors";
-import { createProductSearch } from "@/modules/transport/productSearch";
+import { createProductSearch } from "@/platform/search/productSearch";
 import { formatCurrency, shiftDay, todayIso, uk } from "@/modules/transport/i18n";
 import type { Car, CatalogItem, ProductRequest, ProductRequestInput } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";

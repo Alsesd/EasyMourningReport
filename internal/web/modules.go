@@ -22,8 +22,16 @@ func (a *App) services() core.Services {
 			break
 		}
 	}
+	var bookings core.Bookings
+	for _, m := range a.Registry.Modules {
+		if m.Bookings != nil {
+			bookings = m.Bookings
+			break
+		}
+	}
 	return core.Services{
 		Catalog:  catalog,
+		Bookings: bookings,
 		Read:     a.Store.R,
 		Write:    a.write,
 		Now:      a.now,

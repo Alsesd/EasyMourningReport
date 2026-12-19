@@ -48,10 +48,18 @@ type Notifier interface {
 	Notify(userIDs []int64, kind, title, body, link, dedupe string) error
 }
 
+// Product kinds: goods are prepared for an order, services are only listed.
+const (
+	ProductGoods   = "goods"
+	ProductService = "service"
+)
+
 // CatalogProduct is a product a desk may order (active, not archived): only what other modules need to know.
 type CatalogProduct struct {
 	ID   int64
 	Name string
+	// Kind is ProductGoods or ProductService.
+	Kind string
 	// PriceCents is the product's latest actual price in integer cents; nil when it has none.
 	PriceCents *int64
 }
@@ -89,4 +97,7 @@ type Module struct {
 	// Catalog lists the products other modules may offer for ordering, sorted by name (the shell hands the first
 	// module that provides it to every module as Services.Catalog).
 	Catalog func(ctx context.Context, q Querier) ([]CatalogProduct, error)
+	// Bookings offers the module's cars and places to other modules (see bookings.go); the shell hands the first
+	// module that provides it to every module as Services.Bookings.
+	Bookings Bookings
 }
