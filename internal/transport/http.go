@@ -641,7 +641,7 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 var errCarRequired = core.HTTPError{Status: 409, Code: "car_required",
 	Detail: "Призначте авто для кожної частини замовлення, перш ніж прийняти його."}
 
-// errFromClientOrder: an order booked from the order desk (orders beta) changes only through that client order.
+// errFromClientOrder: an order booked from the order desk (orders dev) changes only through that client order.
 var errFromClientOrder = core.HTTPError{Status: 409, Detail: "Це замовлення оформлене на столі замовлень: змініть або скасуйте його через «Замовлення»."}
 
 var errOrderLocked = core.HTTPError{Status: 409, Detail: "Замовлення вже розглянуто диспетчером, змінити його не можна."}

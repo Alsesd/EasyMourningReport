@@ -28,7 +28,7 @@ func TestRegistryDescribesInstalledModules(t *testing.T) {
 		t.Fatal("codes by scope")
 	}
 	want := 4
-	if config.Beta {
+	if config.Dev {
 		want = 5
 	}
 	if len(r.Names()) != want || len(r.AuditActions()) == 0 || r.DefaultGrants() == nil {
@@ -77,7 +77,7 @@ func TestDemoSeedGivesTheFleetAndPricedCatalogue(t *testing.T) {
 	}
 }
 
-func TestOrdersBetaIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
+func TestOrdersDevIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
 	has := func(r *Registry) bool {
 		for _, m := range r.Modules {
 			if m.Name == "orders" {
@@ -91,12 +91,12 @@ func TestOrdersBetaIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
 	}
 	on := installed(true)
 	if !has(on) {
-		t.Fatal("orders missing in a beta build")
+		t.Fatal("orders missing in a dev build")
 	}
 	if _, _, ok := on.Permission("orders.create"); !ok {
-		t.Fatal("orders.create not offered with the beta on")
+		t.Fatal("orders.create not offered with the dev on")
 	}
 	if _, _, ok := installed(false).Permission("orders.create"); ok {
-		t.Fatal("orders.create offered with the beta off")
+		t.Fatal("orders.create offered with the dev off")
 	}
 }

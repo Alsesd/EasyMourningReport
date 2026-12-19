@@ -193,7 +193,7 @@ type Order struct {
 	SubmittedByName              string
 	CreatedAt, UpdatedAt         int64
 	Cargo                        []CargoLine // goods this order carries to its organisation
-	// SourceRef is the client order this transport order was booked for ("orders:<id>", orders beta); '' for an
+	// SourceRef is the client order this transport order was booked for ("orders:<id>", orders dev); '' for an
 	// order the desk made in transport. Such an order is changed through the client order, not the desk's form.
 	SourceRef string
 }

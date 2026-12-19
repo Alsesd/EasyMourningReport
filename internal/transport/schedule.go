@@ -167,7 +167,7 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 		out.Bookings = append(out.Bookings, dto)
 	}
 
-	// Live holds of draft client orders (orders beta): busy for everybody until they expire.
+	// Live holds of draft client orders (orders dev): busy for everybody until they expire.
 	holds, err := holdsBetween(ctx, a.Read, readFrom, readTo, a.Now())
 	if err != nil {
 		return err

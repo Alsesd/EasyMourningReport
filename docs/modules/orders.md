@@ -1,9 +1,9 @@
-# Orders module (beta)
+# Orders module (dev)
 
 The order desk: the client's order with its general fields, goods and services, drafts with autosave, the order's
-history, the preparation list of goods and the rituals scheme. **Beta**: it exists only on the `beta/order-desk` branch, kept next to main.
-There is no switch: a build from that branch (`config.Beta = true`) installs it, listens on 127.0.0.1 only and never
-starts the public tunnel. Main has no orders routes, permissions or menu entry. Set `config.Beta` to false when merging.
+history, the preparation list of goods and the rituals scheme. **Dev**: it exists only on the `dev` branch, kept next to main.
+There is no switch: a build from that branch (`config.Dev = true`) installs it, listens on 127.0.0.1 only and never
+starts the public tunnel. Main has no orders routes, permissions or menu entry. Set `config.Dev` to false when merging.
 
 ## How it relates to the other modules
 
@@ -13,7 +13,7 @@ starts the public tunnel. Main has no orders routes, permissions or menu entry. 
 - Products have a **kind**: `goods` (prepared for an order) or `service` (only listed). It is set in
   «Налаштування → Товари» per product; every existing product is goods.
 
-## Permissions (no default role holds them during the beta)
+## Permissions (no default role holds them during the dev)
 
 | Code | Scope | Meaning |
 |---|---|---|

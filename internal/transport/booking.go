@@ -151,7 +151,7 @@ type Conflict struct {
 	Car                     string // the car as the new order spells it, or the place's name
 	Start, End              time.Time
 	Day                     time.Time // midnight of the service date the check ran for (zero: unknown)
-	// Hold: the resource is reserved by a draft client order for 20 minutes (orders beta), until HoldUntil.
+	// Hold: the resource is reserved by a draft client order for 20 minutes (orders dev), until HoldUntil.
 	Hold      bool
 	HoldUntil time.Time
 }

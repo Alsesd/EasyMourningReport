@@ -300,7 +300,7 @@ func (t *Tunnel) failed(msg string) TunnelStatus {
 // status with State "error"; the autostart preference is applied even then.
 func (t *Tunnel) Start(token string, autostart bool) TunnelStatus {
 	if t.Off {
-		return t.failed("Бета-збірка: тунель вимкнено, програма доступна лише на цьому компʼютері.")
+		return t.failed("Dev-збірка: тунель вимкнено, програма доступна лише на цьому компʼютері.")
 	}
 	supplied := strings.TrimSpace(token)
 	if strings.IndexFunc(supplied, unicode.IsSpace) >= 0 {

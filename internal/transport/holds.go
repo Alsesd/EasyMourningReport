@@ -8,7 +8,7 @@ import (
 	"legkyi/internal/core"
 )
 
-// Holds: a draft client order's 20-minute reservation of a place or a car (orders beta, «Забронювати на 20 хв»).
+// Holds: a draft client order's 20-minute reservation of a place or a car (orders dev, «Забронювати на 20 хв»).
 // A hold is busy for everybody else until it expires; it never blocks its own order (ref).
 
 const holdLayout = "2006-01-02 15:04"

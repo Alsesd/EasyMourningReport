@@ -1,6 +1,6 @@
 # Order desk: client orders in their own slice, booking through a core contract
 
-**Phase 2 done 2026-12-19 (transport provider: holds, availability, confirm, amend, cancel, state; «Резерв» on «Графік»; desk form refuses client orders). Phase 1 done 2026-12-19 (contract, switch, products.kind, catalogue endpoint, productSearch in platform/search). Status: v2, approved as a BETA dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is beta"). Checkpoint tag `checkpoint/pre-orders-beta` marks the code before this module. Beta build = the branch itself (§11). Phase 3 done 2026-12-19 (orders backend).**
+**Phase 2 done 2026-12-19 (transport provider: holds, availability, confirm, amend, cancel, state; «Резерв» on «Графік»; desk form refuses client orders). Phase 1 done 2026-12-19 (contract, switch, products.kind, catalogue endpoint, productSearch in platform/search). Status: v2, approved as a DEV dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is dev"). Checkpoint tag `checkpoint/pre-orders-dev` marks the code before this module. Dev build = the branch itself (§11). Phase 3 done 2026-12-19 (orders backend).**
 v1 (the order grown out of `transport_orders`) is replaced: the owner wants the order separated from the transport
 logic, because more order features are coming ("and that's not all").
 
@@ -235,7 +235,7 @@ the roles that hold `transport.create` today get `orders.create`.
 ## 8. Phases (verify gate + e2e after each)
 
 1. Contract + skeleton: `core/bookings.go`, `Module.Bookings` + `Services.Bookings` wiring, empty `orders` module
-   registered in the beta build only, boundaries rule, `productSearch` to `platform/`, `products.kind` (§12).
+   registered in the dev build only, boundaries rule, `productSearch` to `platform/`, `products.kind` (§12).
 2. Transport provider: holds table + busy/schedule counting, `source_ref`, Availability/Hold/Release/Confirm/State.
 3. Orders backend: tables, drafts/autosave/hold/complete/delete, history.
 4. Orders UI: form, pickers with the hold button, goods and services sections, drafts list, Готово.
@@ -256,7 +256,7 @@ Docs per phase: new `docs/modules/orders.md`, `docs/modules/transport.md` (holds
 - Existing desk-created transport orders have no client order; they stay in transport only and do not appear in
   «Обряди» (Q below).
 
-## 10. Questions (owner: "whatever, it is beta" → all defaults accepted 2026-12-19)
+## 10. Questions (owner: "whatever, it is dev" → all defaults accepted 2026-12-19)
 
 1. Ritual start step: 15 or 30 min? *Default 30.*
 2. Are services in the same products table as goods? *Default: one list.*
@@ -268,13 +268,13 @@ Docs per phase: new `docs/modules/orders.md`, `docs/modules/transport.md` (holds
    cancels the transport booking too.*
 7. Does the order sum feed the daily report? *Default: no link.*
 
-## 11. Beta build
+## 11. Dev build
 
-The whole module is a dev test. Owner, 2026-12-19: no toggle; the beta is the `beta/order-desk` branch kept next to
-main and started on the VPS by hand. On that branch `config.Beta = true` (const): orders installed, 127.0.0.1 only,
+The whole module is a dev test. Owner, 2026-12-19: no toggle; the dev is the `dev` branch kept next to
+main and started on the VPS by hand. On that branch `config.Dev = true` (const): orders installed, 127.0.0.1 only,
 tunnel locked off. The contract test runs against `registry.Main()` so main's API is still checked. In main: no orders routes, permissions or nav; the
 tables exist empty; the transport provider is still built (holds table empty, `source_ref` always '') so transport
-behaves exactly as before. Removing the beta = drop the module from the registry; transport keeps working.
+behaves exactly as before. Removing the dev = drop the module from the registry; transport keeps working.
 
 ## 12. Goods vs services (owner asked for a suggestion, 2026-12-19)
 

@@ -41,7 +41,7 @@ func TestProductKindDefaultsToGoodsAndCanBeChanged(t *testing.T) {
 	}
 }
 
-// The orders module (installed in the beta build): its catalogue splits the
+// The orders module (installed in the dev build): its catalogue splits the
 // products into goods and services and says that bookings are available (transport provides them).
 func TestOrdersCatalogueSplitsGoodsAndServices(t *testing.T) {
 	v := newV2(t)

@@ -1,4 +1,4 @@
-import { BETA } from "@/platform/beta/beta";
+import { DEV } from "@/platform/dev/dev";
 
 /**
  * Ukrainian strings and formatting helpers shared by the platform and every module.
@@ -6,7 +6,7 @@ import { BETA } from "@/platform/beta/beta";
  */
 
 export const ukPlatform = {
-  appTitle: BETA ? "[БЕТА] Легкий звіт" : "Легкий звіт",
+  appTitle: DEV ? "[DEV] Легкий звіт" : "Легкий звіт",
   appSubtitle: "внутрішня платформа ритуальних служб",
 
   auth: {

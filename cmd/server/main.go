@@ -147,9 +147,9 @@ func serve(exe string) (bool, error) {
 		log.Printf("auto-update is on (build %s); AUTO_UPDATE=0 turns it off", updater.Build.Tag)
 	}
 	go updater.Loop(ctx, 10*time.Minute, time.Duration(max(1, atoiEnv("AUTO_UPDATE_CHECK_HOURS", 6)))*time.Hour)
-	tun := &system.Tunnel{Root: cfg.DataDir, Port: cfg.Port, EnableByDefault: tunnelbin.Bundled && !cfg.Beta, Off: cfg.Beta}
-	if cfg.Beta {
-		log.Printf("BETA build — beta modules on, listening on %s only, tunnel off", cfg.Host)
+	tun := &system.Tunnel{Root: cfg.DataDir, Port: cfg.Port, EnableByDefault: tunnelbin.Bundled && !cfg.Dev, Off: cfg.Dev}
+	if cfg.Dev {
+		log.Printf("DEV build — dev modules on, listening on %s only, tunnel off", cfg.Host)
 	}
 	if tunnelbin.Bundled {
 		tun.Bundled = tunnelbin.Extract
@@ -180,7 +180,7 @@ func serve(exe string) (bool, error) {
 	deps := web.Deps{Access: access, Push: pusher, Logs: logRing,
 		Store: st, Assets: assets.FS(), Registry: registry.Installed(), Secret: secret, Backups: backups,
 		BackupEveryMin: cfg.BackupEveryM, Tunnel: tun,
-		BetaCopyAt:   betaCopyAt(cfg),
+		DevCopyAt:    devCopyAt(cfg),
 		CookieSecure: os.Getenv("COOKIE_SECURE") == "1",
 		PasskeyRPID:  strings.TrimSpace(os.Getenv("PASSKEY_RP_ID")), Updater: updater,
 		// Only the local cloudflared may set the client address (X-Forwarded-For).
@@ -348,10 +348,10 @@ func schedulerConfig() web.SchedulerConfig {
 	return cfg
 }
 
-// betaCopyAt is the time the beta's data was copied (BETA_COPY_AT from legkyi-beta-up), only in a beta build.
-func betaCopyAt(cfg config.Config) string {
-	if !cfg.Beta {
+// devCopyAt is the time the dev's data was copied (DEV_COPY_AT from legkyi-dev-up), only in a dev build.
+func devCopyAt(cfg config.Config) string {
+	if !cfg.Dev {
 		return ""
 	}
-	return strings.TrimSpace(os.Getenv("BETA_COPY_AT"))
+	return strings.TrimSpace(os.Getenv("DEV_COPY_AT"))
 }

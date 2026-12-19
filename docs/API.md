@@ -177,9 +177,9 @@ Request status is derived: `submitted` (nothing loaded), `partial`, `planned` (a
 (all loaded and every carrier `done`), `cancelled`, `rejected`. Cargo on a rejected/cancelled order or a cancelled run
 does not count as loaded. Money is integer cents; a request's `total_cents` sums the priced items.
 
-## Orders module endpoints (beta)
+## Orders module endpoints (dev)
 
-Only in the beta build (the `beta/order-desk` branch, `config.Beta`); main has no such routes (404).
+Only in the dev build (the `dev` branch, `config.Dev`); main has no such routes (404).
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|

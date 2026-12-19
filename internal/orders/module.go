@@ -1,4 +1,4 @@
-// Package orders is the order desk (BETA, registered only in the beta build, see config.Beta): the client's order with its general
+// Package orders is the order desk (DEV, registered only in the dev build, see config.Dev): the client's order with its general
 // fields, goods and services, drafts with autosave, the order's history, the preparation list and the rituals scheme.
 // It owns no cars or places: it reserves them through core.Services.Bookings, which the transport module provides,
 // and reads products through core.Services.Catalog, which the reports module provides. It imports core only.
@@ -23,19 +23,19 @@ const (
 	Prepare = "orders.prepare"
 )
 
-// No DefaultGrants while the module is a beta: an administrator grants the codes by hand, so turning the beta off
+// No DefaultGrants while the module is a dev: an administrator grants the codes by hand, so turning the dev off
 // leaves no built-in role changed.
 var Module = core.Module{
 	Name:  "orders",
-	Title: "Замовлення (бета)",
+	Title: "Замовлення (dev)",
 	Permissions: []core.Permission{
-		{Code: Create, Label: "Оформлення замовлень (бета)", Scope: "organisation",
+		{Code: Create, Label: "Оформлення замовлень (dev)", Scope: "organisation",
 			Description: "Приймати замовлення клієнтів свого підрозділу: чернетки, бронювання місця й авто на 20 хвилин, оформлення та коригування."},
-		{Code: View, Label: "Перегляд замовлень підрозділу (бета)", Scope: "organisation",
+		{Code: View, Label: "Перегляд замовлень підрозділу (dev)", Scope: "organisation",
 			Description: "Бачити замовлення свого підрозділу, список підготовки та графік обрядів."},
-		{Code: ViewAll, Label: "Перегляд усіх замовлень (бета)", Scope: "platform",
+		{Code: ViewAll, Label: "Перегляд усіх замовлень (dev)", Scope: "platform",
 			Description: "Бачити замовлення, підготовку та обряди всіх підрозділів."},
-		{Code: Prepare, Label: "Підготовка товарів до замовлень (бета)", Scope: "organisation",
+		{Code: Prepare, Label: "Підготовка товарів до замовлень (dev)", Scope: "organisation",
 			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
 	},
 	AuditActions: []string{
