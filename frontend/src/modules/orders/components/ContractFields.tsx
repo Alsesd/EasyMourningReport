@@ -124,24 +124,7 @@ export function ContractFields({
         <Field label={t.certificate} hint={t.certificateHint} className="sm:col-span-2">
           <Input {...text("certificate", 300)} />
         </Field>
-        <div>
-          <span className="mb-1.5 block text-sm font-medium text-text-main">{o.serviceDate}</span>
-          {disabled ? (
-            <p className="min-h-[44px] py-2.5 text-text-main">{form.service_date}</p>
-          ) : (
-            <DayPicker
-              compact
-              value={form.service_date}
-              onChange={(day) => update((f) => ({ ...f, service_date: day }))}
-              labels={{
-                previous: o.serviceDate,
-                next: o.serviceDate,
-                day: o.serviceDate,
-              }}
-            />
-          )}
-        </div>
-        <label className="flex min-h-[44px] items-center gap-2 self-end text-sm text-text-main">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm text-text-main sm:col-span-2">
           <input
             type="checkbox"
             className="h-5 w-5 accent-[var(--primary)]"

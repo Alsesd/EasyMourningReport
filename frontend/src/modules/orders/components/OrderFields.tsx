@@ -7,7 +7,8 @@
 import type { ReactNode } from "react";
 import type { OrderForm } from "../draft";
 import { cn } from "@/ui/utils";
-import { uk } from "../i18n";
+import { formatDayReadable, uk } from "../i18n";
+import { DayPicker } from "@/ui/DayPicker";
 import type { Availability, Catalog, Problem } from "../types";
 import { BookingSection } from "./BookingSection";
 import { ContractFields } from "./ContractFields";
@@ -50,6 +51,15 @@ export function OrderFields({
 
       <div className={pane(1)}>
         <Section id="booking" title={t.ritualSection}>
+          {/* The funeral date comes first: it decides which hall times and cars are free below. */}
+          <div id="field-service_date">
+            <span className="mb-1.5 block text-sm font-medium text-text-main">{t.funeralDate}</span>
+            {disabled ? (
+              <p className="min-h-[44px] py-2.5 text-text-main">{formatDayReadable(form.service_date)}</p>
+            ) : (
+              <DayPicker value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
+            )}
+          </div>
           {catalog && !catalog.bookings ? (
             <p className="text-sm text-text-muted">{t.noTransport}</p>
           ) : (
