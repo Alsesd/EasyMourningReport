@@ -2,7 +2,10 @@
 // the web server and UI answer, an administrator can sign in, every file is created next to the
 // program, and (with -tunnel) cloudflared is started from the embedded copy and stops with the app.
 //
-//	go run ./cmd/smoke -exe dist/legkyi.exe [-tunnel] [-update]
+//	go run ./cmd/smoke -exe dist/legkyi.exe [-tunnel | -external-tunnel] [-update]
+//
+// With -external-tunnel the beta build must serve its local origin without starting cloudflared,
+// even when TUNNEL_ENABLED=1. The external hostname and VPS tunnel are not contacted.
 //
 // With -update the program (which must be a stamped release build, scripts/build_go.sh with LEGKYI_VERSION) is
 // pointed at a fake GitHub on this machine that offers the very same file as a newer release; the smoke test
@@ -29,13 +32,18 @@ import (
 func main() {
 	exe := flag.String("exe", "", "path of the executable to test")
 	tunnel := flag.Bool("tunnel", false, "also test the bundled cloudflared (needs no network access)")
+	externalTunnel := flag.Bool("external-tunnel", false, "assert the beta origin does not start its own tunnel")
 	updateTest := flag.Bool("update", false, "also test a self-update against a fake GitHub (needs a stamped release build)")
 	flag.Parse()
 	if *exe == "" {
-		fmt.Fprintln(os.Stderr, "usage: smoke -exe <path> [-tunnel] [-update]")
+		fmt.Fprintln(os.Stderr, "usage: smoke -exe <path> [-tunnel | -external-tunnel] [-update]")
 		os.Exit(2)
 	}
-	if err := run(*exe, *tunnel, *updateTest); err != nil {
+	if *tunnel && *externalTunnel {
+		fmt.Fprintln(os.Stderr, "-tunnel and -external-tunnel are mutually exclusive")
+		os.Exit(2)
+	}
+	if err := run(*exe, *tunnel, *externalTunnel, *updateTest); err != nil {
 		fmt.Fprintln(os.Stderr, "SMOKE FAILED:", err)
 		os.Exit(1)
 	}
@@ -44,7 +52,7 @@ func main() {
 
 func step(format string, a ...any) { fmt.Printf("• "+format+"\n", a...) }
 
-func run(exe string, tunnel, updateTest bool) error {
+func run(exe string, tunnel, externalTunnel, updateTest bool) error {
 	src, err := os.ReadFile(exe)
 	if err != nil {
 		return err
@@ -63,7 +71,7 @@ func run(exe string, tunnel, updateTest bool) error {
 		return err
 	}
 	enabled := "0"
-	if tunnel {
+	if tunnel || externalTunnel {
 		enabled = "1"
 	}
 	// CRLF and a BOM on purpose: this is what Notepad produces.
@@ -191,6 +199,19 @@ func run(exe string, tunnel, updateTest bool) error {
 			return fail(err)
 		}
 		return nil
+	}
+
+	if externalTunnel {
+		step("beta origin did not extract or start bundled cloudflared with TUNNEL_ENABLED=1")
+		entries, err := os.ReadDir(filepath.Join(dir, "tunnel"))
+		if err != nil && !os.IsNotExist(err) {
+			return fail(fmt.Errorf("could not inspect beta tunnel directory: %w", err))
+		}
+		for _, entry := range entries {
+			if strings.HasPrefix(entry.Name(), "cloudflared") {
+				return fail(fmt.Errorf("beta origin unexpectedly created tunnel/%s", entry.Name()))
+			}
+		}
 	}
 
 	step("graceful stop")
