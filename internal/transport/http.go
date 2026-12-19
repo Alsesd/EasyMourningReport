@@ -641,6 +641,9 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 var errCarRequired = core.HTTPError{Status: 409, Code: "car_required",
 	Detail: "Призначте авто для кожної частини замовлення, перш ніж прийняти його."}
 
+// errFromClientOrder: an order booked from the order desk (orders beta) changes only through that client order.
+var errFromClientOrder = core.HTTPError{Status: 409, Detail: "Це замовлення оформлене на столі замовлень: змініть або скасуйте його через «Замовлення»."}
+
 var errOrderLocked = core.HTTPError{Status: 409, Detail: "Замовлення вже розглянуто диспетчером, змінити його не можна."}
 
 func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -658,6 +661,9 @@ func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		o, err := a.loadOwnOrder(r, tx, p, id)
 		if err != nil {
 			return err
+		}
+		if o.SourceRef != "" {
+			return errFromClientOrder
 		}
 		if o.Status != Submitted && o.Status != Bumped {
 			return errOrderLocked
@@ -696,6 +702,9 @@ func (a *api) cancelTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		o, err := a.loadOwnOrder(r, tx, p, id)
 		if err != nil {
 			return err
+		}
+		if o.SourceRef != "" {
+			return errFromClientOrder
 		}
 		if o.Status != Submitted && o.Status != Bumped {
 			return core.HTTPError{Status: 409, Detail: "Замовлення вже розглянуто диспетчером. Зв’яжіться з ним, щоб скасувати."}

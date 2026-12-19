@@ -1,0 +1,549 @@
+package transport
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sort"
+	"strings"
+	"time"
+
+	"legkyi/internal/core"
+)
+
+// The booking provider (core.Bookings): how the orders module reserves this module's cars and places without
+// importing it. Every check is the one a desk's own order goes through (busy places refuse everybody, busy cars refuse
+// ordinary orders, the military bump), so a picker can never offer what «Готово» would refuse.
+
+type provider struct{ a *api }
+
+func newBookings(s core.Services) core.Bookings { return &provider{a: &api{s}} }
+
+// Ritual starts offered by the picker: every StepMinutes from the first to the last start that still ends by midnight.
+const (
+	StepMinutes      = 30
+	firstRitualStart = 6 * 60
+)
+
+var errNoBlocks = core.FormError{Message: "Оберіть місце прощання з часом або авто з часом — тоді буде що бронювати."}
+
+// asConflict turns a busy refusal (409) into the contract's conflict; other errors pass unchanged.
+func asConflict(err error, field string) error {
+	var he core.HTTPError
+	if errors.As(err, &he) && he.Status == 409 {
+		return &core.BookingConflict{Field: field, Message: he.Detail}
+	}
+	return err
+}
+
+func partOf(c Conflict, mine []Booking) string {
+	if c.Place {
+		return "ritual"
+	}
+	for _, b := range mine {
+		if b.CarText == c.Car {
+			if b.Part == PartCarry {
+				return "carriers"
+			}
+			return "delivery"
+		}
+	}
+	return "delivery"
+}
+
+// input turns a request into an order input. strict = the checks of a desk's order (Confirm, Amend); otherwise only
+// what is filled in is checked (Hold: a draft may have no name or no car yet).
+func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRequest, strict bool) (Input, error) {
+	var errs []core.FieldError
+	fail := func(loc []any, msg string) {
+		errs = append(errs, core.FieldError{Loc: append([]any{"body"}, loc...), Msg: msg, Type: "value_error"})
+	}
+	in := Input{ServiceDate: strings.TrimSpace(req.ServiceDate), Deceased: strings.TrimSpace(req.Deceased),
+		Notes: strings.TrimSpace(req.Notes), Military: req.Military, SameCar: req.SameCar, TripMinutes: TripMinutes}
+	if !ValidDate(in.ServiceDate) {
+		fail([]any{"service_date"}, "Дата має мати вигляд 2026-10-31")
+	}
+	if strict && in.Deceased == "" {
+		fail([]any{"deceased"}, "Вкажіть ПІБ померлого")
+	}
+	if r := req.Ritual; r != nil {
+		in.Ritual = &Ritual{PlaceID: r.PlaceID, Time: r.Start, Minutes: RitualMinutes}
+		switch {
+		case r.PlaceID == 0:
+			fail([]any{"ritual", "place_id"}, "Оберіть місце прощання")
+		case !ValidTime(r.Start):
+			fail([]any{"ritual", "time"}, "Оберіть час прощання")
+		case !endsByMidnight(r.Start, RitualMinutes):
+			fail([]any{"ritual", "time"}, "Прощання має закінчитися до півночі")
+		}
+	}
+	if d := req.Delivery; d != nil {
+		dep := strings.TrimSpace(d.Departure)
+		if d.PlaceID != 0 {
+			pl, err := GetPlace(ctx, q, d.PlaceID)
+			if errors.Is(err, ErrPlaceNotFound) {
+				fail([]any{"delivery", "departure"}, "Такого місця немає")
+			} else if err != nil {
+				return in, err
+			}
+			dep = pl.Name
+		}
+		in.Delivery = &Delivery{CarID: d.CarID, Departure: dep, Destination: strings.TrimSpace(d.Destination), Time: d.Time}
+		if strict {
+			if dep == "" {
+				fail([]any{"delivery", "departure"}, "Вкажіть, звідки забрати померлого")
+			}
+			if !ValidTime(d.Time) {
+				fail([]any{"delivery", "time"}, "Вкажіть час доставки")
+			}
+			if in.Ritual == nil && in.Delivery.Destination == "" {
+				fail([]any{"delivery", "destination"}, "Вкажіть, куди доставити")
+			}
+		}
+	}
+	if c := req.Carriers; c != nil {
+		in.Carriers = &Carriers{CarID: c.CarID, Count: c.Count, Time: c.Time}
+		switch c.FinalKind {
+		case "":
+		case FinalCemetery, FinalCremation:
+			if c.PlaceID != 0 {
+				in.Carriers.Final = &Final{Kind: c.FinalKind, PlaceID: c.PlaceID}
+			}
+		default:
+			fail([]any{"carriers", "final"}, "Кінцевий пункт: кладовище або кремація")
+		}
+		if in.Ritual == nil {
+			dep := strings.TrimSpace(c.Departure)
+			if dep == "" && in.Delivery != nil {
+				dep = in.Delivery.Destination
+			}
+			in.Carriers.Departure = dep
+		}
+		if strict {
+			if !ValidCrew(c.Count) {
+				fail([]any{"carriers", "count"}, "Бригада виносу — 4 або 6 осіб")
+			}
+			if in.Carriers.Final == nil {
+				fail([]any{"carriers", "final"}, "Оберіть кінцевий пункт: кладовище або морг (кремація)")
+			}
+			if in.Ritual == nil && !ValidTime(c.Time) {
+				fail([]any{"carriers", "time"}, "Вкажіть час виносу")
+			}
+			if in.Ritual == nil && in.Carriers.Departure == "" {
+				fail([]any{"carriers", "departure"}, "Вкажіть, звідки винос")
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return in, core.ValidationError{Errs: errs}
+	}
+	if strict && in.Delivery == nil && in.Carriers == nil {
+		return in, errNoParts
+	}
+	return in, nil
+}
+
+// looseResolve settles what a draft has chosen (places, and the cars that are picked) without requiring the rest.
+func looseResolve(ctx context.Context, q core.Querier, in *Input) error {
+	if err := resolvePlaces(ctx, q, in, nil, false); err != nil {
+		return err
+	}
+	one := func(part string, id int64) (int64, string, error) {
+		if id == 0 {
+			return 0, "", nil
+		}
+		cid, shown, err := resolveCar(ctx, q, id, "", nil)
+		if err != nil {
+			return 0, "", carFieldError(part, "Такого авто немає в автопарку", "value_error")
+		}
+		return cid, shown, nil
+	}
+	var err error
+	if in.Delivery != nil {
+		if in.Delivery.CarID, in.Delivery.CarNumber, err = one("delivery", in.Delivery.CarID); err != nil {
+			return err
+		}
+	}
+	if in.Carriers != nil {
+		if in.SameCar && in.Delivery != nil {
+			in.Carriers.CarID, in.Carriers.CarNumber = in.Delivery.CarID, in.Delivery.CarNumber
+		} else if in.Carriers.CarID, in.Carriers.CarNumber, err = one("carriers", in.Carriers.CarID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// orderOf finds the live transport order booked for ref (nil when there is none).
+func orderOf(ctx context.Context, q core.Querier, ref string) (*Order, error) {
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref = ? AND o.status NOT IN (?, ?) ORDER BY o.id DESC LIMIT 1`, ref, Cancelled, Rejected)
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	return &list[0], nil
+}
+
+func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest, now time.Time) (time.Time, error) {
+	if req.By == nil || req.By.Org == nil {
+		return time.Time{}, core.HTTPError{Status: 403, Detail: "Бронювати може лише працівник підрозділу."}
+	}
+	in, err := p.input(ctx, tx, req, false)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if err := looseResolve(ctx, tx, &in); err != nil {
+		return time.Time{}, err
+	}
+	blocks := orderBookings(in.order())
+	if len(blocks) == 0 {
+		return time.Time{}, errNoBlocks
+	}
+	conflicts, err := findConflicts(ctx, tx, in.ServiceDate, blocks, 0, 0, string(req.Ref), now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	sort.SliceStable(conflicts, func(i, j int) bool { return conflicts[i].Place && !conflicts[j].Place })
+	if len(conflicts) > 0 {
+		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0])}
+	}
+	until := now.Add(core.HoldLength)
+	return until, writeHolds(ctx, tx, string(req.Ref), req.By.Org.ID, req.By.DisplayName(), in.ServiceDate, blocks, until)
+}
+
+func (p *provider) Release(ctx context.Context, tx *sql.Tx, ref core.BookingRef) error {
+	return releaseHolds(ctx, tx, string(ref))
+}
+
+func (p *provider) Confirm(ctx context.Context, tx *sql.Tx, req core.BookingRequest, now time.Time) error {
+	by := req.By
+	if by == nil || by.Org == nil {
+		return core.HTTPError{Status: 403, Detail: "Оформлювати може лише працівник підрозділу."}
+	}
+	if o, err := orderOf(ctx, tx, string(req.Ref)); err != nil {
+		return err
+	} else if o != nil {
+		return core.HTTPError{Status: 409, Detail: "Транспорт для цього замовлення вже заброньовано."}
+	}
+	in, err := p.input(ctx, tx, req, true)
+	if err != nil {
+		return err
+	}
+	if err := prepareOrder(ctx, tx, &in, nil); err != nil {
+		return err
+	}
+	// The order's own hold must not block it; it ends here either way (the transaction rolls back on a refusal).
+	if err := releaseHolds(ctx, tx, string(req.Ref)); err != nil {
+		return err
+	}
+	name := by.DisplayName()
+	if err := p.a.claimOrder(ctx, tx, in, 0, by, name, req.IP); err != nil {
+		return asConflict(err, "")
+	}
+	id, err := CreateOrder(ctx, tx, by.Org.ID, by.ID, name, in, now)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE transport_orders SET source_ref = ? WHERE id = ?", string(req.Ref), id); err != nil {
+		return err
+	}
+	if err := p.a.Audit(tx, req.IP, by, "створено замовлення транспорту", in.Deceased+" · "+in.ServiceDate+militaryMark(in.Military)+" · із замовлення"); err != nil {
+		return err
+	}
+	title := "Нове замовлення транспорту"
+	if in.Military {
+		title = "Нове ВІЙСЬКОВЕ замовлення транспорту"
+	}
+	return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", title, orderLine(by.Org.Name, in), "/admin/transport")
+}
+
+var errOnTheRoad = core.HTTPError{Status: 409, Detail: "Авто вже в дорозі або замовлення виконано — змінити транспорт не можна."}
+
+func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingRequest, reason string, now time.Time) ([]string, error) {
+	by := req.By
+	if by == nil {
+		return nil, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
+	}
+	o, err := orderOf(ctx, tx, string(req.Ref))
+	if err != nil {
+		return nil, err
+	}
+	if o == nil {
+		return nil, core.HTTPError{Status: 404, Detail: "Транспорт для цього замовлення не заброньовано."}
+	}
+	if o.Status == InProgress || o.Status == Done {
+		return nil, errOnTheRoad
+	}
+	in, err := p.input(ctx, tx, req, true)
+	if err != nil {
+		return nil, err
+	}
+	full, err := GetOrder(ctx, tx, o.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := prepareOrder(ctx, tx, &in, &full); err != nil {
+		return nil, err
+	}
+	next := in.order()
+	next.Status = full.Status
+	if full.Carriers != nil && next.Carriers != nil {
+		next.Carriers.Bearers = full.Carriers.Bearers
+	}
+	lines := orderDiff(full, next)
+	if len(lines) == 0 {
+		return nil, nil
+	}
+	name := by.DisplayName()
+	if err := p.a.claimOrder(ctx, tx, in, o.ID, by, name, req.IP); err != nil {
+		return nil, asConflict(err, "")
+	}
+	if err := UpdateOrder(ctx, tx, o.ID, by.ID, name, in, now); err != nil {
+		return nil, err
+	}
+	if err := addEvent(ctx, tx, o.ID, now, by.ID, name, "correction", "", strings.TrimSpace(reason)+"\n"+strings.Join(lines, "\n")); err != nil {
+		return nil, err
+	}
+	if err := p.a.Audit(tx, req.IP, by, "змінено замовлення транспорту", core.JoinNames(in.Deceased, in.ServiceDate, "коригування: "+reason)); err != nil {
+		return nil, err
+	}
+	if full.Status == Accepted { // the dispatcher already planned it: tell them
+		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.changed", "Замовлення скориговано",
+			core.JoinNames(full.OrganisationName, in.Deceased, reason), "/admin/transport"); err != nil {
+			return nil, err
+		}
+	}
+	return lines, nil
+}
+
+func (p *provider) Cancel(ctx context.Context, tx *sql.Tx, ref core.BookingRef, reason string, by *core.Caller, ip string, now time.Time) error {
+	if err := releaseHolds(ctx, tx, string(ref)); err != nil {
+		return err
+	}
+	o, err := orderOf(ctx, tx, string(ref))
+	if err != nil || o == nil {
+		return err
+	}
+	if o.Status == InProgress || o.Status == Done {
+		return errOnTheRoad
+	}
+	name := by.DisplayName()
+	if err := SetOrderStatus(ctx, tx, o.ID, Cancelled, strings.TrimSpace(reason), by.ID, name, now); err != nil {
+		return err
+	}
+	if err := p.a.Audit(tx, ip, by, "скасовано замовлення транспорту", core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate, reason)); err != nil {
+		return err
+	}
+	if o.Status == Accepted {
+		return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
+			core.JoinNames(o.OrganisationName, o.Deceased, reason), "/admin/transport")
+	}
+	return nil
+}
+
+func hhmm(day, t time.Time) string {
+	d0 := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, time.UTC)
+	switch {
+	case t.Before(d0) || t.Equal(d0):
+		return "00:00"
+	case !t.Before(d0.AddDate(0, 0, 1)):
+		return "24:00"
+	}
+	return t.Format("15:04")
+}
+
+func (p *provider) State(ctx context.Context, q core.Querier, refs []core.BookingRef, now time.Time) (map[core.BookingRef]core.BookingState, error) {
+	out := map[core.BookingRef]core.BookingState{}
+	if len(refs) == 0 {
+		return out, nil
+	}
+	cars, err := ListCars(ctx, q, true)
+	if err != nil {
+		return nil, err
+	}
+	label := map[int64]string{}
+	for _, c := range cars {
+		label[c.ID] = c.Label
+	}
+	trip := func(o Order, car string, id int64, at, from, to string) *core.StateTrip {
+		t := &core.StateTrip{From: from, To: to, Start: at, CarID: id, Plate: CarText(car), CarLabel: label[id]}
+		if end, ok := addMinutes(at, o.TripMinutes); ok {
+			t.End = end
+		}
+		return t
+	}
+	for _, ref := range refs {
+		o, err := orderOf(ctx, q, string(ref))
+		if err != nil {
+			return nil, err
+		}
+		if o == nil {
+			var until int64
+			if err := q.QueryRowContext(ctx, "SELECT COALESCE(MAX(until), 0) FROM transport_holds WHERE ref = ? AND until > ?", string(ref), now.Unix()).Scan(&until); err != nil {
+				return nil, err
+			}
+			if until > 0 {
+				u := time.Unix(until, 0)
+				out[ref] = core.BookingState{Ref: ref, Status: "hold", StatusLabel: "Зарезервовано", HoldUntil: &u}
+			}
+			continue
+		}
+		st := core.BookingState{Ref: ref, Status: o.Status, StatusLabel: statusNames[o.Status], ServiceDate: o.ServiceDate}
+		if r := o.Ritual; r != nil {
+			st.Ritual = &core.StatePlace{PlaceID: r.PlaceID, Name: r.Place, Start: r.Time, End: r.End()}
+		}
+		if d := o.Delivery; d != nil {
+			st.Delivery = trip(*o, d.CarNumber, d.CarID, d.Time, d.Departure, d.Destination)
+		}
+		if c := o.Carriers; c != nil {
+			to := ""
+			if c.Final != nil {
+				to = c.Final.Place
+			}
+			st.Carriers = trip(*o, c.CarNumber, c.CarID, c.Time, c.Departure, to)
+		}
+		events, err := OrderEvents(ctx, q, o.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range events {
+			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
+				continue // the desk's own steps are in the client order's history already
+			}
+			line := e.UserName + ": "
+			switch e.Kind {
+			case "status":
+				line += statusNames[e.Status]
+			case "bumped":
+				line += "авто знято"
+			case "override":
+				line += "змінено вручну"
+			default:
+				line += e.Kind
+			}
+			if n := strings.TrimSpace(e.Note); n != "" {
+				line += " — " + strings.ReplaceAll(n, "\n", "; ")
+			}
+			st.Changes = append(st.Changes, line)
+		}
+		out[ref] = st
+	}
+	return out, nil
+}
+
+func (p *provider) Availability(ctx context.Context, q core.Querier, date string, exclude core.BookingRef, orgID int64, now time.Time) (core.Availability, error) {
+	out := core.Availability{Date: date, StepMinutes: StepMinutes, RitualMinutes: RitualMinutes, TripMinutes: TripMinutes,
+		Places: []core.PlaceSlots{}, Cars: []core.CarSlots{}}
+	days, ok := neighbourDays(date)
+	if !ok {
+		return out, errBadDate
+	}
+	day, _ := time.Parse("2006-01-02", date)
+	dayEnd := day.AddDate(0, 0, 1)
+	type span struct {
+		key  string
+		b    Booking
+		busy core.BusySpan
+	}
+	var spans []span
+	add := func(b Booking, hold, mine bool, lbl string) {
+		if !b.Start.Before(dayEnd) || !day.Before(b.End) {
+			return
+		}
+		spans = append(spans, span{b.Key(), b, core.BusySpan{Start: hhmm(day, b.Start), End: hhmm(day, b.End), Hold: hold, Mine: mine, Label: lbl}})
+	}
+	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date IN (?, ?, ?) AND o.status IN (?, ?, ?, ?) ORDER BY o.id`,
+		append(append([]any{}, days...), placeHolderStatuses...)...)
+	if err != nil {
+		return out, err
+	}
+	for _, o := range orders {
+		mine := exclude != "" && o.SourceRef == string(exclude)
+		lbl := ""
+		if o.OrganisationID == orgID {
+			lbl = o.Deceased
+		}
+		for _, b := range orderBookings(o) {
+			if (b.IsCar() && holdsCar(o.Status)) || (!b.IsCar() && holdsPlace(o.Status)) {
+				add(b, false, mine, lbl)
+			}
+		}
+	}
+	holds, err := liveHolds(ctx, q, days, "", now)
+	if err != nil {
+		return out, err
+	}
+	for _, h := range holds {
+		add(h.Booking, true, exclude != "" && h.Ref == string(exclude), "Резерв")
+	}
+	rrows, err := q.QueryContext(ctx, `SELECT service_date, car_plate, time FROM transport_runs
+		WHERE service_date IN (?, ?, ?) AND status IN ('planned', 'in_progress')`, days...)
+	if err != nil {
+		return out, err
+	}
+	for rrows.Next() {
+		var d, plate, at string
+		if err := rrows.Scan(&d, &plate, &at); err != nil {
+			rrows.Close()
+			return out, err
+		}
+		if b, ok := runBooking(d, plate, 0, at); ok {
+			add(b, false, false, "Рейс продукції")
+		}
+	}
+	rrows.Close()
+	if err := rrows.Err(); err != nil {
+		return out, err
+	}
+	byKey := map[string][]core.BusySpan{}
+	other := map[string][]Booking{} // what blocks a new ritual start (not the asking order's own)
+	for _, s := range spans {
+		byKey[s.key] = append(byKey[s.key], s.busy)
+		if !s.busy.Mine {
+			other[s.key] = append(other[s.key], s.b)
+		}
+	}
+	for k := range byKey {
+		sort.SliceStable(byKey[k], func(i, j int) bool { return byKey[k][i].Start < byKey[k][j].Start })
+	}
+	cars, err := ListCars(ctx, q, false)
+	if err != nil {
+		return out, err
+	}
+	for _, c := range cars {
+		busy := byKey["car:"+c.Plate]
+		if busy == nil {
+			busy = []core.BusySpan{}
+		}
+		out.Cars = append(out.Cars, core.CarSlots{ID: c.ID, Plate: c.Display(), Label: c.Label, Busy: busy})
+	}
+	places, err := ListPlaces(ctx, q)
+	if err != nil {
+		return out, err
+	}
+	for _, pl := range places {
+		if !pl.Active || !pl.RitualKind() {
+			continue
+		}
+		key := (Booking{PlaceID: pl.ID}).Key()
+		ps := core.PlaceSlots{ID: pl.ID, Kind: pl.Kind, Name: pl.Name, Busy: byKey[key], FreeStarts: []string{}}
+		if ps.Busy == nil {
+			ps.Busy = []core.BusySpan{}
+		}
+		for m := firstRitualStart; m+RitualMinutes <= 24*60; m += StepMinutes {
+			start := day.Add(time.Duration(m) * time.Minute)
+			cand := Booking{PlaceID: pl.ID, Start: start, End: start.Add(RitualLength)}
+			free := true
+			for _, b := range other[key] {
+				if cand.Overlaps(b) {
+					free = false
+					break
+				}
+			}
+			if free {
+				ps.FreeStarts = append(ps.FreeStarts, start.Format("15:04"))
+			}
+		}
+		out.Places = append(out.Places, ps)
+	}
+	return out, nil
+}

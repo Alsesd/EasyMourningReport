@@ -42,7 +42,7 @@ func TestProductKindDefaultsToGoodsAndCanBeChanged(t *testing.T) {
 }
 
 // The orders module is a beta: outside the development mode (DEV=1) its routes do not exist; with it, its catalogue splits the
-// products into goods and services and says that bookings are available (transport provides them from phase 2).
+// products into goods and services and says that bookings are available (transport provides them).
 func TestOrdersBetaCatalogueSplitsGoodsAndServicesOnlyWhenSwitchedOn(t *testing.T) {
 	off := newV2(t)
 	if w := off.e.do("GET", "/api/v1/orders/catalog", "", nil, off.boss); w.Code != 404 {
@@ -73,7 +73,7 @@ func TestOrdersBetaCatalogueSplitsGoodsAndServicesOnlyWhenSwitchedOn(t *testing.
 	if names("goods") != "Кошик квітів|Труна дубова" || names("services") != "Хрест" {
 		t.Fatalf("split: goods %q services %q", names("goods"), names("services"))
 	}
-	if cat["bookings"] != false {
-		t.Fatalf("no module provides bookings yet: %v", cat["bookings"])
+	if cat["bookings"] != true {
+		t.Fatalf("transport provides the bookings: %v", cat["bookings"])
 	}
 }

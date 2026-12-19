@@ -167,6 +167,29 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 		out.Bookings = append(out.Bookings, dto)
 	}
 
+	// Live holds of draft client orders (orders beta): busy for everybody until they expire.
+	holds, err := holdsBetween(ctx, a.Read, readFrom, readTo, a.Now())
+	if err != nil {
+		return err
+	}
+	for _, h := range holds {
+		if !inRange(h.Booking) {
+			continue
+		}
+		dto := scheduleBookingDTO{Start: h.Start.Format(slotLayout), End: h.End.Format(slotLayout), Part: h.Part, Source: "hold",
+			Status: "hold", Mine: own != 0 && h.OrgID == own, Holds: true, Title: "Резерв до " + h.Until.In(core.ZoneOf(a.Services)).Format("15:04")}
+		if h.IsCar() {
+			dto.Resource = carKey(h.Booking)
+		} else {
+			dto.Resource = h.Key()
+		}
+		if all || dto.Mine {
+			dto.Organisation = h.UserName
+		}
+		used[dto.Resource] = true
+		out.Bookings = append(out.Bookings, dto)
+	}
+
 	// Resources: cars (active, then any other with a booking, then old free-text plates), mourning houses, morgues.
 	order := map[string]int{}
 	addRes := func(res scheduleResourceDTO) {

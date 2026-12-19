@@ -77,3 +77,26 @@ func purgeHolds(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	_, err := tx.ExecContext(ctx, "DELETE FROM transport_holds WHERE until <= ?", now.Unix())
 	return err
 }
+
+// closeDay runs after midnight: expired holds of draft client orders are deleted.
+func closeDay(ctx context.Context, tx *sql.Tx, now time.Time, _ core.Notifier) error {
+	return purgeHolds(ctx, tx, now)
+}
+
+// holdsBetween reads the live holds with a service date in [from, to].
+func holdsBetween(ctx context.Context, q core.Querier, from, to string, now time.Time) ([]holdRow, error) {
+	var out []holdRow
+	start, err := time.Parse("2006-01-02", from)
+	if err != nil {
+		return nil, err
+	}
+	for d := start; d.Format("2006-01-02") <= to; d = d.AddDate(0, 0, 3) {
+		days := []any{d.Format("2006-01-02"), d.AddDate(0, 0, 1).Format("2006-01-02"), d.AddDate(0, 0, 2).Format("2006-01-02")}
+		rows, err := liveHolds(ctx, q, days, "", now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, rows...)
+	}
+	return out, nil
+}

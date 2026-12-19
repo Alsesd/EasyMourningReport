@@ -49,6 +49,8 @@ var Module = core.Module{
 	Routes:            routes,
 	Overview:          overview,
 	Dashboard:         Dashboard,
+	Bookings:          newBookings,
+	DayClose:          closeDay,
 }
 
 func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {

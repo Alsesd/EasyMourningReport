@@ -1848,7 +1848,7 @@ export interface components {
             start: string;
             end: string;
             part: "route" | "delivery" | "carry" | "ritual" | "run";
-            source: "order" | "run";
+            source: "order" | "run" | "hold";
             id: number;
             status: string;
             military: boolean;
