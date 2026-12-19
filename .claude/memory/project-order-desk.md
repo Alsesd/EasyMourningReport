@@ -24,3 +24,8 @@ Dev setup (2026-12-19, owner): no env toggle; the dev is the branch dev kept nex
 the VPS by hand. config.Dev (const) forces HOST=127.0.0.1 and locks the tunnel off. Dev PWA icon: bright pink, not blue.
 Set config.Dev=false when merging into main. Local dev instance:
 data in `~/.local/share/legkyi-dev` (outside the repo), port 8100, `DEMO=1`.
+
+Status 2026-12-19: phases 1–7 done on `dev` (backend + screens in `frontend/src/modules/orders`, registered in
+`modules/index.ts` only when `DEV`). Phase 8 (general fields) waits for the owner's order form. Testing needs an
+account **inside a division** with the orders codes: the admin `alsesd` has no division, so division roles can't be
+assigned to it and the routes (Member) refuse it.

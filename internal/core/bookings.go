@@ -61,7 +61,8 @@ type BusySpan struct {
 	Label      string
 }
 
-// PlaceSlots is a place's day: busy stretches and the ritual starts still free (ritual places only).
+// PlaceSlots is a place's day: busy stretches and the ritual starts still free (FreeStarts: mourning houses and
+// morgues only; cemeteries are listed with none, for the final-point picker).
 type PlaceSlots struct {
 	ID         int64
 	Kind, Name string

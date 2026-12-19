@@ -540,13 +540,18 @@ func (p *provider) Availability(ctx context.Context, q core.Querier, date string
 		return out, err
 	}
 	for _, pl := range places {
-		if !pl.Active || !pl.RitualKind() {
+		if !pl.Active {
 			continue
 		}
 		key := (Booking{PlaceID: pl.ID}).Key()
 		ps := core.PlaceSlots{ID: pl.ID, Kind: pl.Kind, Name: pl.Name, Busy: byKey[key], FreeStarts: []string{}}
 		if ps.Busy == nil {
 			ps.Busy = []core.BusySpan{}
+		}
+		if !pl.RitualKind() {
+			// Cemeteries: listed for the final-point picker; nothing is booked there, no ritual starts.
+			out.Places = append(out.Places, ps)
+			continue
 		}
 		for m := firstRitualStart; m+RitualMinutes <= 24*60; m += StepMinutes {
 			start := day.Add(time.Duration(m) * time.Minute)

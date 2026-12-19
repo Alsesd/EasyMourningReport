@@ -44,6 +44,7 @@ var Module = core.Module{
 	},
 	Routes:            routes,
 	OrganisationUsage: usage,
+	Startup:           ensureDevRole,
 }
 
 var anyCode = []string{Create, View, ViewAll, Prepare}

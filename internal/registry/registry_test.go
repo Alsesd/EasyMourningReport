@@ -75,6 +75,13 @@ func TestDemoSeedGivesTheFleetAndPricedCatalogue(t *testing.T) {
 	if cars < 4 || nonstandard != 1 || unlinked != 0 || priced == 0 {
 		t.Fatalf("cars %d nonstandard %d unlinked orders %d priced products %d", cars, nonstandard, unlinked, priced)
 	}
+	// The dev build adds one ready-made desk role (no division, so any division's user can get it), once.
+	var roles, codes int
+	st.R.QueryRow("SELECT COUNT(*) FROM roles WHERE name = 'Стіл замовлень (dev)' AND organisation_id IS NULL").Scan(&roles)
+	st.R.QueryRow("SELECT COUNT(*) FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.name = 'Стіл замовлень (dev)'").Scan(&codes)
+	if want := map[bool]int{true: 1, false: 0}[config.Dev]; roles != want || codes != 3*want {
+		t.Fatalf("dev desk role: %d roles, %d codes", roles, codes)
+	}
 }
 
 func TestOrdersDevIsInstalledOnlyWhenSwitchedOn(t *testing.T) {

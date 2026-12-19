@@ -1,0 +1,229 @@
+/**
+ * «Обряди»: the division's placed rituals for a week, as the transport booking holds them now. A wide screen shows
+ * the chosen day as a time axis with a row per hall; a phone shows the day as a list by place. Other divisions'
+ * rituals in the same halls are «Зайнято» blocks without names. A ritual opens its event card.
+ */
+
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { Button } from "@/ui/Button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { QueryError } from "@/ui/QueryError";
+import { SkeletonRows } from "@/ui/Skeleton";
+import { useIsWide } from "@/ui/useMediaQuery";
+import { cn } from "@/ui/utils";
+import { ordersApi } from "../api";
+import { toMinutes } from "../draft";
+import { formatCurrency, formatDayReadable, formatDayShort, shiftDay, todayIso, uk } from "../i18n";
+import type { Ritual } from "../types";
+
+const t = uk.orders;
+
+const endMinutes = (r: Ritual) => (r.end === "24:00" ? 1440 : toMinutes(r.end));
+
+/** The hours the axis covers: 08:00–20:00, widened to fit the day's rituals. */
+export function axisOf(items: Ritual[]): [number, number] {
+  let lo = 8 * 60;
+  let hi = 20 * 60;
+  for (const r of items) {
+    lo = Math.min(lo, Math.floor(toMinutes(r.start) / 60) * 60);
+    hi = Math.max(hi, Math.ceil(endMinutes(r) / 60) * 60);
+  }
+  return [lo, hi];
+}
+
+function EventCard({ ritual, onClose }: { ritual: Ritual | null; onClose: () => void }) {
+  return (
+    <Dialog open={ritual !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        {ritual && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{ritual.deceased || t.noName}</DialogTitle>
+              <DialogDescription>
+                {formatDayReadable(ritual.date)} · {ritual.start}–{ritual.end} · {ritual.place}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+              {ritual.route.length > 0 && (
+                <>
+                  <dt className="text-text-muted">{t.route}</dt>
+                  <dd className="text-text-main">{ritual.route.join(" → ")}</dd>
+                </>
+              )}
+              {ritual.cars.length > 0 && (
+                <>
+                  <dt className="text-text-muted">{t.cars}</dt>
+                  <dd className="figure text-text-main">{ritual.cars.join("; ")}</dd>
+                </>
+              )}
+              <dt className="text-text-muted">{t.transportStatus}</dt>
+              <dd className="text-text-main">{ritual.status_label}</dd>
+              <dt className="text-text-muted">{t.total}</dt>
+              <dd className="figure text-text-main">{t.summary(ritual.items_count, formatCurrency(ritual.sum_cents))}</dd>
+              {ritual.prepared && (
+                <>
+                  <dt className="text-text-muted">{t.prepared}</dt>
+                  <dd className="figure text-text-main">{t.eventPrepared(ritual.prepared)}</dd>
+                </>
+              )}
+              {ritual.organisation && (
+                <>
+                  <dt className="text-text-muted">{t.general}</dt>
+                  <dd className="text-text-main">{ritual.organisation}</dd>
+                </>
+              )}
+            </dl>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={onClose}>
+                {uk.common.close}
+              </Button>
+              <Link to={`/admin/orders/${ritual.order_id}`} className="inline-flex min-h-[44px] items-center rounded-control bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover">
+                {t.openOrder}
+              </Link>
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Block({ r, onOpen, style }: { r: Ritual; onOpen: (r: Ritual) => void; style?: React.CSSProperties }) {
+  if (r.hidden) {
+    return (
+      <div style={style} className="absolute inset-y-1 overflow-hidden rounded-control border border-dashed border-border bg-surface-raised px-2 text-xs text-text-muted">
+        <span className="figure">{r.start}</span> · {t.busyOther}
+      </div>
+    );
+  }
+  return (
+    <button
+      type="button"
+      style={style}
+      onClick={() => onOpen(r)}
+      className="absolute inset-y-1 overflow-hidden rounded-control border border-primary/40 bg-primary-soft px-2 text-left text-xs text-text-main transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <span className="figure block font-medium">
+        {r.start}–{r.end}
+      </span>
+      <span className="block truncate">{r.deceased || t.noName}</span>
+    </button>
+  );
+}
+
+export function RitualsPanel() {
+  const today = todayIso();
+  const [from, setFrom] = useState(today);
+  const [day, setDay] = useState(today);
+  const [open, setOpen] = useState<Ritual | null>(null);
+  const wide = useIsWide();
+  const list = useQuery({ queryKey: ["orders", "rituals", from], queryFn: () => ordersApi.rituals({ from, days: 7 }), refetchInterval: 60_000 });
+
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDay(from, i)), [from]);
+  const items = (list.data?.items ?? []).filter((r) => r.date === day);
+  const counts = new Map<string, number>();
+  for (const r of list.data?.items ?? []) if (!r.hidden) counts.set(r.date, (counts.get(r.date) ?? 0) + 1);
+  const places = [...new Map(items.map((r) => [r.place_id, r.place])).entries()];
+  const [lo, hi] = axisOf(items);
+  const pct = (m: number) => `${((m - lo) / (hi - lo)) * 100}%`;
+  const hours = Array.from({ length: (hi - lo) / 60 + 1 }, (_, i) => lo + i * 60);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" size="icon" aria-label={t.dayLabels.previous} onClick={() => { setFrom(shiftDay(from, -7)); setDay(shiftDay(from, -7)); }}>
+          ‹
+        </Button>
+        <div role="tablist" aria-label={t.dayLabel} className="flex flex-1 gap-1 overflow-x-auto">
+          {days.map((d) => (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={d === day}
+              onClick={() => setDay(d)}
+              className={cn(
+                "min-h-[52px] min-w-[4.5rem] flex-1 rounded-control border px-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                d === day ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/50",
+              )}
+            >
+              <span className="figure block">{formatDayShort(d)}</span>
+              <span className="block text-xs opacity-80">{counts.get(d) ? t.ritualsCount(counts.get(d) as number) : d === today ? t.dayLabels.today : "\u00a0"}</span>
+            </button>
+          ))}
+        </div>
+        <Button type="button" variant="outline" size="icon" aria-label={t.dayLabels.next} onClick={() => { setFrom(shiftDay(from, 7)); setDay(shiftDay(from, 7)); }}>
+          ›
+        </Button>
+      </div>
+
+      {list.isPending ? (
+        <SkeletonRows rows={4} />
+      ) : list.isError ? (
+        <QueryError error={list.error} onRetry={() => void list.refetch()} />
+      ) : items.length === 0 ? (
+        <p className="text-sm text-text-muted">{t.noRituals}</p>
+      ) : wide ? (
+        <div className="overflow-x-auto rounded-card border border-border bg-surface p-3">
+          <div className="min-w-[640px]">
+            <div className="relative ml-40 h-6 text-xs text-text-muted" aria-hidden="true">
+              {hours.map((h) => (
+                <span key={h} className="figure absolute -translate-x-1/2" style={{ left: pct(h) }}>
+                  {String(h / 60).padStart(2, "0")}:00
+                </span>
+              ))}
+            </div>
+            {places.map(([pid, name]) => (
+              <div key={pid} className="flex items-stretch border-t border-border">
+                <div className="w-40 shrink-0 py-3 pr-2 text-sm font-medium text-text-main">{name}</div>
+                <div className="relative h-16 flex-1">
+                  {hours.map((h) => (
+                    <span key={h} className="absolute inset-y-0 border-l border-border/60" style={{ left: pct(h) }} aria-hidden="true" />
+                  ))}
+                  {items
+                    .filter((r) => r.place_id === pid)
+                    .map((r, i) => (
+                      <Block key={i} r={r} onOpen={setOpen} style={{ left: pct(toMinutes(r.start)), width: `calc(${pct(endMinutes(r))} - ${pct(toMinutes(r.start))})` }} />
+                    ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        places.map(([pid, name]) => (
+          <section key={pid} aria-label={name} className="rounded-card border border-border bg-surface p-3">
+            <h2 className="mb-1 font-medium text-text-main">{name}</h2>
+            <ul className="divide-y divide-border">
+              {items
+                .filter((r) => r.place_id === pid)
+                .map((r, i) => (
+                  <li key={i}>
+                    {r.hidden ? (
+                      <p className="py-2 text-sm text-text-muted">
+                        <span className="figure">
+                          {r.start}–{r.end}
+                        </span>{" "}
+                        · {t.busyOther}
+                      </p>
+                    ) : (
+                      <button type="button" onClick={() => setOpen(r)} className="flex min-h-[48px] w-full items-center gap-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                        <span className="figure w-24 shrink-0 font-medium text-text-main">
+                          {r.start}–{r.end}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate text-text-main">{r.deceased || t.noName}</span>
+                        <span className="text-xs text-text-muted">{r.status_label}</span>
+                      </button>
+                    )}
+                  </li>
+                ))}
+            </ul>
+          </section>
+        ))
+      )}
+      <EventCard ritual={open} onClose={() => setOpen(null)} />
+    </div>
+  );
+}

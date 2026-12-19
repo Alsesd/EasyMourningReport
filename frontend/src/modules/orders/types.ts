@@ -1,0 +1,204 @@
+/** Order-desk API shapes (internal/orders/http.go). The module is a dev build only, so they live here, not in schema.d.ts. */
+
+export type OrderStatus = "draft" | "placed" | "cancelled";
+export type ProductKind = "goods" | "service";
+
+export interface RitualPick {
+  place_id: number;
+  start: string;
+}
+
+export interface TripPick {
+  place_id: number;
+  departure: string;
+  destination: string;
+  final_kind: "" | "cemetery" | "cremation";
+  time: string;
+  car_id: number;
+  count: number;
+}
+
+export interface Booking {
+  ritual: RitualPick | null;
+  delivery: TripPick | null;
+  carriers: TripPick | null;
+  same_car: boolean;
+}
+
+export interface OrderItem {
+  id: number;
+  kind: ProductKind;
+  product_id: number;
+  name: string;
+  unit_price_cents: number;
+  quantity: number;
+  ready_by: string;
+  prepared_at: number;
+  prepared_by: string;
+  sum_cents: number;
+  /** The catalogue's price now; null when the product left the catalogue. */
+  catalog_price_cents: number | null;
+  /** The effective ready-by time (its own, else the order's first booked time); "" for services. */
+  due: string;
+  overdue: boolean;
+}
+
+export interface Problem {
+  field: string;
+  message: string;
+}
+
+export interface OrderEvent {
+  at: number;
+  user_name: string;
+  kind: string;
+  note: string;
+  lines: string[] | null;
+}
+
+export interface TransportPlace {
+  place_id: number;
+  name: string;
+  start: string;
+  end: string;
+}
+
+export interface TransportTrip {
+  from: string;
+  to: string;
+  start: string;
+  end: string;
+  car_id: number;
+  plate: string;
+  car_label: string;
+}
+
+export interface TransportState {
+  status: string;
+  status_label: string;
+  ritual: TransportPlace | null;
+  delivery: TransportTrip | null;
+  carriers: TransportTrip | null;
+  changes: string[];
+}
+
+export interface Order {
+  id: number;
+  status: OrderStatus;
+  organisation_id: number;
+  organisation_name: string;
+  service_date: string;
+  deceased: string;
+  notes: string;
+  military: boolean;
+  booking: Booking;
+  items: OrderItem[];
+  goods_sum_cents: number;
+  services_sum_cents: number;
+  sum_cents: number;
+  goods_count: number;
+  prepared_count: number;
+  first_time: string;
+  revision: number;
+  created_by: string;
+  updated_by: string;
+  updated_at: number;
+  placed_at: number;
+  /** Unix seconds while a hold is live. */
+  hold_until: number | null;
+  stale: boolean;
+  problems: Problem[];
+  transport: TransportState | null;
+  history?: OrderEvent[];
+  hold_dropped?: boolean;
+  mine: boolean;
+}
+
+export interface ItemInput {
+  id: number;
+  product_id: number;
+  quantity: number;
+  ready_by: string;
+  refresh_price?: boolean;
+}
+
+export interface OrderInput {
+  revision?: number;
+  service_date: string;
+  deceased: string;
+  notes: string;
+  military: boolean;
+  booking: Booking;
+  items: ItemInput[];
+  reason?: string;
+}
+
+export interface CatalogEntry {
+  id: number;
+  name: string;
+  price_cents: number | null;
+}
+
+export interface Catalog {
+  goods: CatalogEntry[];
+  services: CatalogEntry[];
+  bookings: boolean;
+}
+
+export interface BusySpan {
+  start: string;
+  end: string;
+  hold: boolean;
+  mine: boolean;
+  label: string;
+}
+
+export interface PlaceSlots {
+  id: number;
+  kind: "mourning_house" | "morgue" | "cemetery" | string;
+  name: string;
+  busy: BusySpan[];
+  free_starts: string[];
+}
+
+export interface CarSlots {
+  id: number;
+  plate: string;
+  label: string;
+  busy: BusySpan[];
+}
+
+export interface Availability {
+  date: string;
+  step_minutes: number;
+  ritual_minutes: number;
+  trip_minutes: number;
+  places: PlaceSlots[];
+  cars: CarSlots[];
+}
+
+export interface Ritual {
+  order_id: number;
+  date: string;
+  start: string;
+  end: string;
+  place_id: number;
+  place: string;
+  deceased: string;
+  organisation: string;
+  status: string;
+  status_label: string;
+  route: string[];
+  cars: string[];
+  sum_cents: number;
+  items_count: number;
+  prepared: string;
+  mine: boolean;
+  hidden: boolean;
+}
+
+export interface Ranged<T> {
+  from: string;
+  to: string;
+  items: T[];
+}
