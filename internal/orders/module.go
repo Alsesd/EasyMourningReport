@@ -5,6 +5,8 @@
 package orders
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 
 	"legkyi/internal/core"
@@ -40,7 +42,8 @@ var Module = core.Module{
 		"створено чернетку замовлення", "видалено чернетку замовлення", "оформлено замовлення",
 		"скориговано замовлення", "скасовано замовлення",
 	},
-	Routes: routes,
+	Routes:            routes,
+	OrganisationUsage: usage,
 }
 
 var anyCode = []string{Create, View, ViewAll, Prepare}
@@ -59,7 +62,11 @@ type catalogDTO struct {
 }
 
 func routes(s core.Services) []core.Route {
+	a := &api{s}
+	create := []string{Create}
+	prepare := []string{Prepare}
 	return []core.Route{
+		{Method: "GET", Path: "/orders", Codes: anyCode, Handler: a.listPlaced},
 		{Method: "GET", Path: "/orders/catalog", Codes: anyCode, Handler: func(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
 			out := catalogDTO{Goods: []catalogItemDTO{}, Services: []catalogItemDTO{}, Bookings: s.Bookings != nil}
 			if s.Catalog != nil {
@@ -79,5 +86,43 @@ func routes(s core.Services) []core.Route {
 			core.WriteJSON(w, http.StatusOK, out)
 			return nil
 		}},
+		{Method: "GET", Path: "/orders/drafts", Codes: create, Member: true, Handler: a.listDrafts},
+		{Method: "POST", Path: "/orders/drafts", Codes: create, Member: true, Handler: a.createDraft},
+		{Method: "GET", Path: "/orders/availability", Codes: create, Member: true, Handler: a.availability},
+		{Method: "GET", Path: "/orders/preparation", Codes: anyCode, Handler: a.preparation},
+		{Method: "GET", Path: "/orders/rituals", Codes: anyCode, Handler: a.rituals},
+		{Method: "GET", Path: "/orders/{oid}", Codes: anyCode, Handler: a.getOrder},
+		{Method: "PUT", Path: "/orders/{oid}/draft", Codes: create, Member: true, Handler: a.saveDraft},
+		{Method: "POST", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.hold},
+		{Method: "DELETE", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.release},
+		{Method: "POST", Path: "/orders/{oid}/complete", Codes: create, Member: true, Handler: a.complete},
+		{Method: "DELETE", Path: "/orders/{oid}", Codes: create, Member: true, Handler: a.deleteDraft},
+		{Method: "POST", Path: "/orders/{oid}/correction", Codes: create, Member: true, Handler: a.correct},
+		{Method: "POST", Path: "/orders/{oid}/cancel", Codes: create, Member: true, Handler: a.cancel},
+		{Method: "PUT", Path: "/orders/{oid}/items/{iid}/prepared", Codes: prepare, Member: true, Handler: a.setPrepared},
 	}
 }
+
+// usage counts the orders per organisation: an organisation with orders is archived instead of deleted.
+func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, "SELECT organisation_id, COUNT(*) FROM orders GROUP BY organisation_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+var (
+	jsonMarshal   = json.Marshal
+	jsonUnmarshal = json.Unmarshal
+)

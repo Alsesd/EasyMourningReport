@@ -1,0 +1,180 @@
+package web
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+type ordersFixture struct {
+	*v2
+	desk, other, cook *http.Cookie
+	car               int64
+}
+
+func newOrdersFixture(t *testing.T) *ordersFixture {
+	t.Setenv("DEV", "1")
+	v := newV2(t)
+	if _, err := v.e.st.W.Exec("UPDATE products SET kind = 'service' WHERE id = ?", v.cross); err != nil {
+		t.Fatal(err)
+	}
+	v.e.addUser("od_a", "Ірина Коваль", "Order-desk-a1", &v.orgA, "organisation", "orders.create", "orders.view")
+	v.e.addUser("od_b", "Богдан", "Order-desk-b1", &v.orgB, "organisation", "orders.create", "orders.view")
+	v.e.addUser("cook_a", "Склад А", "Store-keeper-a1", &v.orgA, "organisation", "orders.prepare", "orders.view")
+	return &ordersFixture{v2: v, car: v.car("АА 7001 АА"),
+		desk:  sessionCookie(v.e.login("od_a", "Order-desk-a1")),
+		other: sessionCookie(v.e.login("od_b", "Order-desk-b1")),
+		cook:  sessionCookie(v.e.login("cook_a", "Store-keeper-a1"))}
+}
+
+func (f *ordersFixture) draftBody(rev any, at string) map[string]any {
+	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Петро", "notes": "",
+		"booking": map[string]any{
+			"ritual":   map[string]any{"place_id": testHall, "start": at},
+			"carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car},
+		},
+		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}, {"product_id": f.cross, "quantity": 1}}}
+}
+
+func TestOrderDeskFlow(t *testing.T) {
+	f := newOrdersFixture(t)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	if d["status"] != "draft" || len(d["problems"].([]any)) == 0 {
+		t.Fatalf("new draft: %v", d)
+	}
+	// Autosave: anything well-formed; snapshots come from the catalogue.
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	items := d["items"].([]any)
+	if len(items) != 2 || num(items[0].(map[string]any)["unit_price_cents"]) != 150000 || items[1].(map[string]any)["kind"] != "service" ||
+		num(d["sum_cents"]) != 180000 || num(d["goods_count"]) != 1 {
+		t.Fatalf("lines: %v", d)
+	}
+	// An old revision is refused and names who saved.
+	if w := f.post(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(0, "10:00")); w.Code != 409 || !strings.Contains(w.Body.String(), "Ірина Коваль") {
+		t.Fatalf("stale save: %d %s", w.Code, w.Body)
+	}
+	// Hold, then another division's draft cannot take the hall.
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/hold", nil, 200)
+	if d["hold_until"] == nil {
+		t.Fatalf("hold: %v", d)
+	}
+	o2 := f.call(f.other, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id2 := strconv.Itoa(int(num(o2["id"])))
+	o2 = f.call(f.other, "PUT", "/api/v1/orders/"+id2+"/draft", f.draftBody(o2["revision"], "10:30"), 200)
+	if w := f.post(f.other, "POST", "/api/v1/orders/"+id2+"/hold", nil); w.Code != 409 || !strings.Contains(w.Body.String(), "busy_ritual") {
+		t.Fatalf("hall held by another desk: %d %s", w.Code, w.Body)
+	}
+	av := f.call(f.other, "GET", "/api/v1/orders/availability?date="+day+"&order="+id2, nil, 200)
+	for _, p := range av["places"].([]any) {
+		pm := p.(map[string]any)
+		if num(pm["id"]) == testHall && strings.Contains(strings.Join(toStrings(pm["free_starts"]), ","), "10:00") {
+			t.Fatal("held start offered")
+		}
+	}
+	// Changing the held choice drops the hold.
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "11:00"), 200)
+	if d["hold_dropped"] != true || d["hold_until"] != nil {
+		t.Fatalf("hold kept after a change: %v", d)
+	}
+	// Other desks cannot see or touch the draft.
+	if w := f.e.do("GET", "/api/v1/orders/"+id, "", nil, f.other); w.Code != 404 {
+		t.Fatalf("other desk reads a draft: %d", w.Code)
+	}
+	// Готово books transport.
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	tr, _ := d["transport"].(map[string]any)
+	if d["status"] != "placed" || tr == nil || tr["status"] != "submitted" || tr["ritual"].(map[string]any)["start"] != "11:00" {
+		t.Fatalf("complete: %v", d)
+	}
+	if w := f.post(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "11:00")); w.Code != 409 {
+		t.Fatalf("draft save of a placed order: %d", w.Code)
+	}
+	f.e.now = time.Date(2026, 11, 6, 6, 0, 0, 0, time.UTC) // 08:00 in Kyiv: before the ritual
+	// Preparation: the coffin is due at the ritual; the store ticks it.
+	prep := f.call(f.cook, "GET", "/api/v1/orders/preparation?from="+day+"&days=1", nil, 200)["items"].([]any)
+	if len(prep) != 1 {
+		t.Fatalf("preparation: %v", prep)
+	}
+	coffin := prep[0].(map[string]any)["items"].([]any)[0].(map[string]any)
+	if coffin["due"] != "11:00" || coffin["overdue"] != false {
+		t.Fatalf("due: %v", coffin)
+	}
+	iid := strconv.Itoa(int(num(coffin["id"])))
+	d = f.call(f.cook, "PUT", "/api/v1/orders/"+id+"/items/"+iid+"/prepared", map[string]any{"prepared": true}, 200)
+	if num(d["prepared_count"]) != 1 {
+		t.Fatalf("tick: %v", d)
+	}
+	if w := f.post(f.desk, "PUT", "/api/v1/orders/"+id+"/items/"+iid+"/prepared", map[string]any{"prepared": false}); w.Code != 403 {
+		t.Fatalf("tick without orders.prepare: %d", w.Code)
+	}
+	// Correction: reason required; the ticked line keeps its tick when untouched; transport amended.
+	body := f.draftBody(d["revision"], "13:00")
+	body["items"] = []map[string]any{{"id": num(coffin["id"]), "product_id": f.coffin, "quantity": 1},
+		{"id": num(d["items"].([]any)[1].(map[string]any)["id"]), "product_id": f.cross, "quantity": 2}}
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body); w.Code != 422 {
+		t.Fatalf("correction without a reason: %d %s", w.Code, w.Body)
+	}
+	body["reason"] = "родина попросила пізніше"
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+	hist := d["history"].([]any)
+	last := hist[len(hist)-1].(map[string]any)
+	lines := strings.Join(toStrings(last["lines"]), "|")
+	if last["kind"] != "correction" || last["note"] != "родина попросила пізніше" || !strings.Contains(lines, "Хрест: ×1 → ×2") ||
+		!strings.Contains(lines, "11:00 → Зал №1, 13:00") || num(d["prepared_count"]) != 1 {
+		t.Fatalf("correction: %v", last)
+	}
+	// Rituals: own with names and sum; the other division sees the hall busy without a name.
+	rit := f.call(f.desk, "GET", "/api/v1/orders/rituals?from="+day+"&days=1", nil, 200)["items"].([]any)
+	if len(rit) != 1 || rit[0].(map[string]any)["deceased"] != "Петренко Петро" || num(rit[0].(map[string]any)["sum_cents"]) != 210000 ||
+		rit[0].(map[string]any)["prepared"] != "1/1" {
+		t.Fatalf("rituals: %v", rit)
+	}
+	ritB := f.call(f.other, "GET", "/api/v1/orders/rituals?from="+day+"&days=1", nil, 200)["items"].([]any)
+	if len(ritB) != 1 || ritB[0].(map[string]any)["hidden"] != true || ritB[0].(map[string]any)["deceased"] != "" {
+		t.Fatalf("other division's view: %v", ritB)
+	}
+	// Cancel releases transport.
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/cancel", map[string]any{"reason": "родина відмовилась"}, 200)
+	if d["status"] != "cancelled" || d["transport"] != nil {
+		t.Fatalf("cancel: %v", d)
+	}
+	// A draft is deleted; a placed one is not.
+	f.call(f.other, "DELETE", "/api/v1/orders/"+id2, nil, 200)
+	if w := f.e.do("GET", "/api/v1/orders/"+id2, "", nil, f.other); w.Code != 404 {
+		t.Fatalf("deleted draft: %d", w.Code)
+	}
+	if w := f.post(f.desk, "DELETE", "/api/v1/orders/"+id, nil); w.Code != 409 {
+		t.Fatalf("delete placed: %d", w.Code)
+	}
+}
+
+func TestOrderCompleteChecksCompletenessAndKeepsTheDraftOnABusySlot(t *testing.T) {
+	f := newOrdersFixture(t)
+	// The hall is taken by a desk's own transport order at 10:00.
+	f.call(f.desks.a, "POST", "/api/v1/transport/orders", ritualOrder("Інший", "АА 1001 АА", "09:00", testHall, "10:00"), 200)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}); w.Code != 422 ||
+		!strings.Contains(w.Body.String(), "ПІБ") {
+		t.Fatalf("incomplete: %d %s", w.Code, w.Body)
+	}
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:30"), 200)
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}); w.Code != 409 ||
+		!strings.Contains(w.Body.String(), "зайнятий") {
+		t.Fatalf("busy hall: %d %s", w.Code, w.Body)
+	}
+	if got := f.call(f.desk, "GET", "/api/v1/orders/"+id, nil, 200); got["status"] != "draft" {
+		t.Fatalf("draft kept: %v", got["status"])
+	}
+}
+
+func toStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
