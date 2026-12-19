@@ -523,3 +523,58 @@ func TestDayQuantitiesAreCapped(t *testing.T) {
 		t.Fatalf("review list: %d %s", w.Code, w.Body)
 	}
 }
+
+// Days off: a reviewer marks dates as not worked (one division or all); the close neither marks nor notifies them,
+// and marking an already flagged day clears its marks.
+func TestDaysOffSilenceTheMissedReportWarnings(t *testing.T) {
+	e, clerk, boss, _, _ := dailyEnv(t)
+	e.closeDays("2026-11-02") // first close: records 1 November only
+	e.closeDays("2026-11-04") // 2 and 3 November are missed
+	missed := func() (n int) {
+		e.st.R.QueryRow("SELECT COUNT(*) FROM report_days WHERE missed != 0").Scan(&n)
+		return
+	}
+	if n := missed(); n != 2 {
+		t.Fatalf("missed before: %d", n)
+	}
+	if w := e.do("POST", "/api/v1/admin/days-off", `{"from":"2026-11-02","to":"2026-11-03"}`, nil, clerk); w.Code != 403 {
+		t.Fatalf("a store clerk cannot mark days off: %d", w.Code)
+	}
+	if w := e.do("POST", "/api/v1/admin/days-off", `{"from":"2026-11-03","to":"2026-11-02"}`, nil, boss); w.Code != 400 && w.Code != 422 {
+		t.Fatalf("reversed range: %d %s", w.Code, w.Body)
+	}
+	w := e.do("POST", "/api/v1/admin/days-off", `{"from":"2026-11-02","to":"2026-11-06","note":"Ще не працюємо"}`, nil, boss)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"cleared":2`) || !strings.Contains(w.Body.String(), `"added":5`) {
+		t.Fatalf("mark: %d %s", w.Code, w.Body)
+	}
+	if n := missed(); n != 0 {
+		t.Fatalf("marks left: %d", n)
+	}
+	if b := e.do("GET", "/api/v1/admin/missed-days?period=2026-11", "", nil, boss).Body.String(); strings.TrimSpace(b) != "[]" {
+		t.Fatalf("missed list: %s", b)
+	}
+	var before int
+	e.st.R.QueryRow("SELECT COUNT(*) FROM notifications WHERE kind = 'report.day_missed'").Scan(&before)
+	e.closeDays("2026-11-07") // 4–6 November are days off: nothing missed, no new notice
+	var after int
+	e.st.R.QueryRow("SELECT COUNT(*) FROM notifications WHERE kind = 'report.day_missed'").Scan(&after)
+	if n := missed(); n != 0 || after != before {
+		t.Fatalf("days off were flagged: missed %d, notices %d -> %d", n, before, after)
+	}
+	var list []struct {
+		StoreName string `json:"store_name"`
+		Day       string `json:"day"`
+		Note      string `json:"note"`
+	}
+	json.Unmarshal(e.do("GET", "/api/v1/admin/days-off?period=2026-11", "", nil, boss).Body.Bytes(), &list)
+	if len(list) != 5 || list[0].StoreName != "Усі підрозділи" || list[0].Note != "Ще не працюємо" {
+		t.Fatalf("list: %+v", list)
+	}
+	if w := e.do("DELETE", "/api/v1/admin/days-off?store_id=0&day=2026-11-06", "", nil, boss); w.Code != 200 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	e.closeDays("2026-11-08") // 7 November is a normal day again
+	if n := missed(); n != 1 {
+		t.Fatalf("after the days off: %d", n)
+	}
+}

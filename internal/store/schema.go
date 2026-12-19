@@ -216,6 +216,16 @@ var goOwned = []string{
 		day TEXT NOT NULL PRIMARY KEY,
 		closed_at INTEGER NOT NULL
 	)`,
+	// Days a reviewer marked as not worked («Неробочі дні»): store_id 0 = every division. The midnight close does not
+	// mark them missed.
+	`CREATE TABLE IF NOT EXISTS report_days_off (
+		store_id INTEGER NOT NULL,
+		day TEXT NOT NULL,
+		note TEXT NOT NULL DEFAULT '',
+		created_by_name TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (store_id, day)
+	)`,
 	// In-app notifications (the bell): one row per recipient. read_at is 0 while unread. dedupe_key makes a
 	// reminder idempotent per user (a restart or a second evaluation inserts nothing); it is '' for events.
 	// Rows change on every read and are pruned, so backups do not count them as a data change.
@@ -297,7 +307,7 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 
 // GoOwnedTables are the table names created from goOwned.
 var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
-	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
+	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close", "report_days_off",
 	"transport_places"}
 
 type object struct {

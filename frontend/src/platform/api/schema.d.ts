@@ -1184,6 +1184,17 @@ export interface components {
             /** Of those, the days submitted afterwards (after a reviewer unlocked them) */
             late: string[];
         };
+        /** DayOffDTO: a date marked as not worked («Неробочі дні»); store_id 0 = every division */
+        DayOffDTO: {
+            store_id: number;
+            store_name: string;
+            /** YYYY-MM-DD */
+            day: string;
+            note: string;
+            by: string;
+            /** Unix seconds */
+            at: number;
+        };
         /** AuditLogDTO */
         AuditLogDTO: {
             /** Id */

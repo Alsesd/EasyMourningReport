@@ -38,10 +38,12 @@ const missed: MissedStoreDTO[] = [
 
 describe("ReportsMonthPage", () => {
   beforeEach(() => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
       const body = url.includes("/api/v1/admin/summary")
         ? summary
-        : url.includes("/api/v1/admin/daily-reports")
+        : url.includes("/api/v1/admin/days-off")
+          ? (init?.method === "POST" ? { added: 2, cleared: 2 } : [])
+          : url.includes("/api/v1/admin/daily-reports")
           ? daily
           : url.includes("/api/v1/admin/missed-days")
             ? missed
@@ -128,5 +130,23 @@ describe("ReportsMonthPage", () => {
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/admin/reports/102?day=2026-10-04", "/admin/reports/102?day=2026-10-05"]);
     expect(links[0].getAttribute("aria-label")).toContain("Надіслано із запізненням");
     expect(links[1].getAttribute("aria-label")).toContain("Не надіслано вчасно");
+  });
+
+  it("marks a store's missed days as days off in one request per run of dates", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Магазин Вокзал: позначити ці дні як неробочі" }));
+    expect(await screen.findByText("Збережено. Знято позначок «Не надіслано вчасно»: 2.")).toBeDefined();
+    const posts = vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(String(posts[0][0])).toBe("/api/v1/admin/days-off");
+    expect(JSON.parse(String((posts[0][1] as RequestInit).body))).toEqual({ from: "2026-10-04", to: "2026-10-05", store_id: 2 });
+  });
+
+  it("offers the days-off form", async () => {
+    renderPage();
+    const section = screen.getByRole("region", { name: "Неробочі дні" });
+    expect(await within(section).findByText("У цьому місяці неробочих днів немає.")).toBeDefined();
+    fireEvent.click(within(section).getByRole("button", { name: "Позначити неробочі дні" }));
+    expect(within(section).getByRole("combobox", { name: "Підрозділ" })).toBeDefined();
   });
 });

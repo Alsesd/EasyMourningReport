@@ -110,6 +110,10 @@ func closeDay(ctx context.Context, tx *sql.Tx, store reportingStore, day string,
 	if cur != nil && cur.Status == "submitted" {
 		return false, nil
 	}
+	if off, err := isDayOff(ctx, tx, store.id, day); err != nil || off {
+		// A day off: nothing is created or marked; a draft left on it is locked by relockOpenDays like any past one.
+		return false, err
+	}
 	if cur != nil && cur.Submitted != nil {
 		// The store submitted the day and a reviewer unlocked it for a correction: lock it again (as
 		// relockOpenDays does), without marking it missed; a missed mark it already has stays.

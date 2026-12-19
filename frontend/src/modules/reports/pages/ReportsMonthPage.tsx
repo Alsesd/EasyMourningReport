@@ -4,7 +4,7 @@
  */
 
 import { SkeletonRows } from "@/ui/Skeleton";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Download } from "lucide-react";
@@ -13,9 +13,11 @@ import { uk, formatCurrency, formatPeriodReadable, formatDayReadable, formatDayS
 import { StatusPill } from "@/modules/reports/components/StatusPill";
 import { signatureLines } from "@/modules/reports/components/Signature";
 import { MissedBadge } from "@/modules/reports/components/MissedBadge";
+import { DaysOffSection, useMarkDaysOff } from "@/modules/reports/components/DaysOff";
+import { Notice, type NoticeMessage } from "@/ui/Notice";
 import type { AdminReportListItemDTO, DailyReportListItemDTO, MissedStoreDTO, SummaryDTO } from "@/platform/api/types";
 import { daysBetween } from "@/modules/reports/components/DayStrip";
-import { todayIso } from "@/platform/i18n";
+import { shiftDay, todayIso } from "@/platform/i18n";
 import { buttonClass, Button } from "@/ui/Button";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { PageHeader } from "@/ui/PageHeader";
@@ -51,6 +53,9 @@ export default function ReportsMonthPage() {
     queryKey: ["adminSummary", period, submittedOnly, day],
     queryFn: () => reportsApi.summary({ period, submitted_only: submittedOnly, day: day || undefined }),
   });
+
+  const [notice, setNotice] = useState<NoticeMessage | null>(null);
+  const mark = useMarkDaysOff(setNotice);
 
   const update = (change: (next: URLSearchParams) => void) => {
     const next = new URLSearchParams(searchParams);
@@ -118,10 +123,33 @@ export default function ReportsMonthPage() {
       {tab === "month" && <p className="text-sm text-text-muted">{uk.daily.monthTabNote}</p>}
 
       {(missedQuery.data ?? []).length > 0 && (
-        <LedgerSection id="missed" title={uk.daily.missedTitle} description={uk.daily.missedDescription}>
-          <MissedList stores={missedQuery.data ?? []} />
+        <LedgerSection
+          id="missed"
+          title={uk.daily.missedTitle}
+          description={uk.daily.missedDescription}
+          actions={
+            <Button
+              type="button"
+              variant="outline"
+              isLoading={mark.isPending}
+              onClick={() => mark.mutate(ranges(allMissedDays(missedQuery.data ?? [])).map(([from, to]) => ({ from, to })))}
+            >
+              {uk.daysOff.allDaysOff}
+            </Button>
+          }
+        >
+          <MissedList
+            stores={missedQuery.data ?? []}
+            busy={mark.isPending}
+            onDaysOff={(s) => mark.mutate(ranges(s.days).map(([from, to]) => ({ from, to, store_id: s.store_id })))}
+          />
         </LedgerSection>
       )}
+      <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
+
+      <LedgerSection id="days-off" title={uk.daysOff.title} description={uk.daysOff.description}>
+        <DaysOffSection period={period} stores={storesOf(reports)} />
+      </LedgerSection>
 
       <LedgerSection id="stores" title={m.storesTitle} description={day ? uk.daily.dayStoresDescription : m.storesDescription}>
         <StoreRegister query={registerQuery} reports={reports} day={day} />
@@ -149,7 +177,7 @@ export default function ReportsMonthPage() {
 }
 
 /** Who did not submit which days of the month before midnight; each date opens that day of the store's report. */
-function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
+function MissedList({ stores, busy, onDaysOff }: { stores: MissedStoreDTO[]; busy: boolean; onDaysOff: (s: MissedStoreDTO) => void }) {
   return (
     <ul className="divide-y divide-border">
       {stores.map((s) => (
@@ -174,6 +202,9 @@ function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
               );
             })}
           </span>
+          <Button type="button" variant="ghost" disabled={busy} aria-label={uk.daysOff.storeDaysOffLabel(s.store_name)} onClick={() => onDaysOff(s)}>
+            {uk.daysOff.storeDaysOff}
+          </Button>
         </li>
       ))}
     </ul>
@@ -235,6 +266,28 @@ function QueryState({ isLoading, error, onRetry }: { isLoading: boolean; error: 
 
 /** A store's line in the register: the month's report, or one day of it. */
 type RegisterItem = AdminReportListItemDTO | DailyReportListItemDTO;
+
+/** The divisions of the register, for the days-off form. */
+function storesOf(items: RegisterItem[]): { id: number; name: string }[] {
+  const seen = new Map<number, string>();
+  for (const r of items) seen.set(r.store_id, r.store_name);
+  return [...seen].map(([id, name]) => ({ id, name }));
+}
+
+function allMissedDays(stores: MissedStoreDTO[]): string[] {
+  return [...new Set(stores.flatMap((s) => s.days))].sort();
+}
+
+/** Consecutive dates joined into [from, to] ranges, so a long run is one request. */
+function ranges(days: string[]): [string, string][] {
+  const out: [string, string][] = [];
+  for (const d of [...days].sort()) {
+    const last = out[out.length - 1];
+    if (last && shiftDay(last[1], 1) === d) last[1] = d;
+    else out.push([d, d]);
+  }
+  return out;
+}
 
 function lastDayOf(period: string): string {
   const [y, mo] = period.split("-").map(Number);

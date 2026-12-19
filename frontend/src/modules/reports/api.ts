@@ -16,6 +16,7 @@ import type {
   DayReportDTO,
   DailyReportListItemDTO,
   MissedStoreDTO,
+  DayOffDTO,
 } from "@/platform/api/types";
 
 
@@ -25,6 +26,11 @@ export const reportsApi = {
       params: params.day ? { day: params.day, submitted_only: params.submitted_only } : { period: params.period, submitted_only: params.submitted_only },
     }),
   missedDays: (period: string) => api.get<MissedStoreDTO[]>("/api/v1/admin/missed-days", { params: { period } }),
+  daysOff: (period: string) => api.get<DayOffDTO[]>("/api/v1/admin/days-off", { params: { period } }),
+  /** Mark dates as not worked (store_id omitted: every division); also clears the missed marks of those days. */
+  addDaysOff: (input: { from: string; to?: string; store_id?: number; note?: string }) =>
+    api.post<{ added: number; cleared: number }>("/api/v1/admin/days-off", input),
+  removeDayOff: (storeId: number, day: string) => api.delete<{ message: string }>("/api/v1/admin/days-off", { params: { store_id: storeId, day } }),
   dailyReports: (day: string) => api.get<DailyReportListItemDTO[]>("/api/v1/admin/daily-reports", { params: { day } }),
   reportDays: (reportId: string) => api.get<MonthDaysDTO>(`/api/v1/admin/reports/${encodeURIComponent(reportId)}/days`),
   reportDay: (reportId: string, day: string) =>
