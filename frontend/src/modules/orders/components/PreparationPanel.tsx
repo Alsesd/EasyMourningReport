@@ -1,14 +1,13 @@
 /**
- * «Підготовка»: placed orders of today and the next 6 days with goods to prepare, by date and earliest deadline.
- * Each row shows progress and overdue lines; opening it lists the goods with their ticks.
+ * «Підготовка»: goods of the placed orders of the chosen day onward (7 days) as one flat checklist for the store.
+ * Per day the lines are grouped by the time they are due, overdue ones first; a line is a big tick with the name,
+ * quantity and the deceased it is for.
  */
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ChevronDown } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
-import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { DayPicker } from "@/ui/DayPicker";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { QueryError } from "@/ui/QueryError";
@@ -18,58 +17,73 @@ import { cn } from "@/ui/utils";
 import { ordersApi } from "../api";
 import { formatDayReadable, todayIso, uk } from "../i18n";
 import { OP } from "../permissions";
-import type { Order } from "../types";
-import { PrepLine } from "./PlacedOrder";
+import type { Order, OrderItem } from "../types";
+import { stamp } from "./History";
 
 const t = uk.orders;
 
-function PrepOrder({ o, canTick, onTicked, onError }: { o: Order; canTick: boolean; onTicked: (o: Order) => void; onError: (m: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(0);
-  const goods = o.items.filter((i) => i.kind !== "service");
-  const overdue = goods.filter((i) => i.overdue).length;
-  const place = o.transport?.ritual?.name ?? "";
-  const tick = async (id: number, prepared: boolean) => {
-    setBusy(id);
-    try {
-      onTicked(await ordersApi.setPrepared(o.id, id, prepared));
-    } catch (err) {
-      onError((err as Error).message);
-    } finally {
-      setBusy(0);
-    }
+interface Line {
+  order: Order;
+  item: OrderItem;
+}
+
+interface Group {
+  key: string;
+  title: string;
+  overdue: boolean;
+  lines: Line[];
+}
+
+/** A day's goods lines: overdue ones first, then by due time; lines without a time come last. */
+export function groupByDue(orders: Order[]): Group[] {
+  const groups = new Map<string, Group>();
+  const add = (key: string, title: string, overdue: boolean, line: Line) => {
+    const g = groups.get(key) ?? { key, title, overdue, lines: [] };
+    g.lines.push(line);
+    groups.set(key, g);
   };
-  const full = o.prepared_count === o.goods_count;
+  for (const order of orders) {
+    for (const item of order.items) {
+      if (item.kind === "service") continue;
+      const line = { order, item };
+      if (item.overdue && item.prepared_at === 0) add("overdue", t.overdueGroup, true, line);
+      else if (item.due) add(item.due, t.due(item.due), false, line);
+      else add("~", t.noTimeGroup, false, line);
+    }
+  }
+  const rank = (g: Group) => (g.overdue ? "" : g.key);
+  return [...groups.values()].sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0));
+}
+
+function PrepRow({ line, canTick, busy, onTick }: { line: Line; canTick: boolean; busy: boolean; onTick: (prepared: boolean) => void }) {
+  const { order, item } = line;
+  const done = item.prepared_at > 0;
+  const place = order.transport?.ritual?.name;
   return (
-    <li className="py-1">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-label={t.expand(o.deceased || t.noName)}
-        onClick={() => setOpen((v) => !v)}
-        className="flex min-h-[56px] w-full items-center gap-3 px-1 text-left transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <span className="figure w-14 shrink-0 text-sm font-medium text-text-main">{o.first_time || "—"}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium text-text-main">{o.deceased || t.noName}</span>
-          {place && <span className="block truncate text-xs text-text-muted">{place}</span>}
+    <li className="py-1.5">
+      <label className={cn("flex min-h-[56px] items-center gap-4 rounded-control px-1", canTick && "cursor-pointer active:bg-surface-raised")}>
+        <input
+          type="checkbox"
+          className="h-7 w-7 shrink-0 accent-[var(--primary)]"
+          checked={done}
+          disabled={!canTick || busy}
+          onChange={(e) => onTick(e.target.checked)}
+          aria-label={`${t.prepared}: ${item.name} ×${item.quantity}, ${order.deceased || t.noName}`}
+        />
+        <span className={cn("min-w-0 flex-1 text-base", done ? "text-text-muted line-through" : "text-text-main")}>
+          <span className="font-medium">{item.name}</span> <span className="figure whitespace-nowrap font-semibold">×{item.quantity}</span>
         </span>
-        <span className={cn("figure text-sm", full ? "text-primary" : "text-text-main")}>{t.readyOf(o.prepared_count, o.goods_count)}</span>
-        {overdue > 0 && <span className="rounded-control bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t.overdueCount(overdue)}</span>}
-        <ChevronDown className={cn("h-4 w-4 shrink-0 text-text-muted transition-transform", open && "rotate-180")} aria-hidden="true" />
-      </button>
-      <AnimatedCollapse open={open}>
-        <div className="pb-2 pl-4 sm:pl-[4.25rem]">
-          <ul className="divide-y divide-border">
-            {goods.map((it) => (
-              <PrepLine key={it.id} item={it} canTick={canTick && o.mine} busy={busy === it.id} onTick={(p) => void tick(it.id, p)} />
-            ))}
-          </ul>
-          <Link to={`/admin/orders/${o.id}`} className="mt-1 inline-flex min-h-[44px] items-center text-sm text-primary hover:underline">
-            {t.openOrder}
-          </Link>
-        </div>
-      </AnimatedCollapse>
+      </label>
+      <p className="ml-12 text-xs text-text-muted">
+        <Link
+          to={`/admin/orders/${order.id}`}
+          className="inline-block py-1.5 rounded-control text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {order.deceased || t.noName}
+        </Link>
+        {place && <span> · {place}</span>}
+        {done && <span> · {t.preparedBy(item.prepared_by, stamp(item.prepared_at))}</span>}
+      </p>
     </li>
   );
 }
@@ -79,13 +93,21 @@ export function PreparationPanel() {
   const qc = useQueryClient();
   const [from, setFrom] = useState(todayIso());
   const [unready, setUnready] = useState(true);
+  const [busy, setBusy] = useState(0);
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
-  const key = ["orders", "preparation", from, unready];
-  const list = useQuery({ queryKey: key, queryFn: () => ordersApi.preparation({ from, days: 7, unready }), refetchInterval: 60_000 });
+  const list = useQuery({ queryKey: ["orders", "preparation", from, unready], queryFn: () => ordersApi.preparation({ from, days: 7, unready }), refetchInterval: 60_000 });
 
-  const ticked = (o: Order) => {
-    qc.setQueryData(["orders", "order", o.id], o);
-    void qc.invalidateQueries({ queryKey: ["orders", "preparation"] });
+  const tick = async (o: Order, item: OrderItem, prepared: boolean) => {
+    setBusy(item.id);
+    try {
+      const fresh = await ordersApi.setPrepared(o.id, item.id, prepared);
+      qc.setQueryData(["orders", "order", fresh.id], fresh);
+      await qc.invalidateQueries({ queryKey: ["orders", "preparation"] });
+    } catch (err) {
+      setNotice({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(0);
+    }
   };
 
   const byDay = new Map<string, Order[]>();
@@ -93,7 +115,7 @@ export function PreparationPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="space-y-3">
         <DayPicker value={from} onChange={setFrom} labels={t.dayLabels} />
         <Switch checked={unready} onChange={setUnready} label={t.onlyUnready} onText={t.onlyUnready} offText={t.onlyUnready} />
       </div>
@@ -106,15 +128,25 @@ export function PreparationPanel() {
         <p className="text-sm text-text-muted">{t.noPreparation}</p>
       ) : (
         [...byDay].map(([day, orders]) => (
-          <section key={day} aria-labelledby={`prep-${day}`} className="rounded-card border border-border bg-surface p-3 sm:p-4">
+          <section key={day} aria-labelledby={`prep-${day}`} className="space-y-3">
             <h2 id={`prep-${day}`} className="font-serif text-lg font-semibold text-text-main">
               {formatDayReadable(day)}
             </h2>
-            <ul className="divide-y divide-border">
-              {orders.map((o) => (
-                <PrepOrder key={o.id} o={o} canTick={can(OP.prepare)} onTicked={ticked} onError={(m) => setNotice({ kind: "err", text: m })} />
-              ))}
-            </ul>
+            {groupByDue(orders).map((g) => (
+              <div
+                key={g.key}
+                role="group"
+                aria-label={g.title}
+                className={cn("rounded-card border bg-surface p-3", g.overdue ? "border-destructive/50 bg-destructive/5" : "border-border")}
+              >
+                <h3 className={cn("figure text-sm font-semibold", g.overdue ? "text-destructive" : "text-text-muted")}>{g.title}</h3>
+                <ul className="divide-y divide-border">
+                  {g.lines.map((l) => (
+                    <PrepRow key={l.item.id} line={l} canTick={can(OP.prepare) && l.order.mine} busy={busy === l.item.id} onTick={(p) => void tick(l.order, l.item, p)} />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
         ))
       )}

@@ -183,6 +183,7 @@ export const uk = {
     // Preparation
     preparation: (done: number, all: number) => `Підготовка ${done}/${all}`,
     prepared: "Готово",
+    prepShort: "Підготовка",
     preparedBy: (by: string, at: string) => `${by} · ${at}`,
     overdue: "Прострочено",
     due: (t: string) => `до ${t}`,
@@ -197,6 +198,11 @@ export const uk = {
     ritualsCount: (n: number) =>
       `${n} ${n % 10 === 1 && n % 100 !== 11 ? "обряд" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "обряди" : "обрядів"}`,
     busyOther: "Зайнято",
+    dayLine: (day: string, counted: string) => `${day} · ${counted}`,
+    noRitualsShort: "без обрядів",
+    pickDay: "Обрати день",
+    overdueGroup: "Прострочено",
+    noTimeGroup: "Без часу",
     openOrder: "Відкрити замовлення",
     eventPrepared: (p: string) => `Підготовка ${p}`,
     cars: "Авто",
