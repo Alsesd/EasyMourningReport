@@ -102,7 +102,11 @@ export function PreparationPanel() {
     try {
       const fresh = await ordersApi.setPrepared(o.id, item.id, prepared);
       qc.setQueryData(["orders", "order", fresh.id], fresh);
-      await qc.invalidateQueries({ queryKey: ["orders", "preparation"] });
+      // Update this list in place rather than reloading it: a ticked line stays where it was (a mis-tap can be undone)
+      // until the next regular refresh; other preparation lists reload.
+      const key = ["orders", "preparation", from, unready];
+      qc.setQueryData<typeof list.data>(key, (old) => (old ? { ...old, items: old.items.map((x) => (x.id === fresh.id ? fresh : x)) } : old));
+      void qc.invalidateQueries({ queryKey: ["orders", "preparation"], predicate: (q) => JSON.stringify(q.queryKey) !== JSON.stringify(key) });
     } catch (err) {
       setNotice({ kind: "err", text: (err as Error).message });
     } finally {

@@ -17,12 +17,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
 import { errorCode, ordersApi } from "../api";
-import { formFromOrder, sums, toInput, type OrderForm } from "../draft";
+import { formFromOrder, toInput, type OrderForm } from "../draft";
 import { formatCurrency, formatDayReadable, uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Catalog, Order, OrderItem, Problem } from "../types";
 import { History, stamp } from "./History";
-import { OrderFields } from "./OrderFields";
+import { CorrectionEditor } from "./CorrectionEditor";
 
 const t = uk.orders;
 
@@ -266,32 +266,20 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   };
 
   if (correcting && form) {
-    const total = sums(form.lines);
     return (
-      <div className="space-y-6 pb-28">
-        <div role="status" className="rounded-card border border-attention/40 bg-attention-soft p-4 text-sm font-medium text-attention">
-          {t.correctionBanner(reason)}
-        </div>
-        <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
-        <OrderFields
-          form={form}
-          update={(change) => setForm((f) => (f ? change(f) : f))}
-          catalog={catalog}
-          availability={availability.data}
-          problems={problems}
-        />
-        <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-3 border-t border-border bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-card sm:border">
-          <p className="figure min-w-0 flex-1 text-sm font-semibold text-text-main">
-            {t.total}: {formatCurrency(total.total)}
-          </p>
-          <Button type="button" variant="ghost" onClick={() => setForm(null)} disabled={busy}>
-            {t.cancelCorrection}
-          </Button>
-          <Button type="button" size="lg" onClick={saveCorrection} isLoading={busy}>
-            {t.saveCorrection}
-          </Button>
-        </div>
-      </div>
+      <CorrectionEditor
+        form={form}
+        update={(change) => setForm((f) => (f ? change(f) : f))}
+        catalog={catalog}
+        availability={availability.data}
+        problems={problems}
+        reason={reason}
+        notice={notice}
+        onDismiss={() => setNotice(null)}
+        busy={busy}
+        onSave={saveCorrection}
+        onCancel={() => setForm(null)}
+      />
     );
   }
 
