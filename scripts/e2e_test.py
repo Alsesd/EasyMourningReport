@@ -16,6 +16,8 @@ import tempfile
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
+BUSINESS_TIMEZONE = "Europe/Kyiv"
+
 def dismiss_first_login_dialogs(pg):
     """The first password sign-in on a device offers biometric sign-in ("Не зараз"). It is the only dialog over the
     landing page: the device setup (notifications / install) must wait for the person's second page."""
@@ -29,13 +31,16 @@ def dismiss_first_login_dialogs(pg):
     assert pg.get_by_role("dialog").count() == 0, "the device setup must not open over the landing page"
 
 
-def fresh_device(context):
-    """Exercise the prompt on a fresh device even when headless Chromium denies notifications by default."""
-    context.add_init_script("""
-        if (typeof Notification !== "undefined") {
-            Object.defineProperty(Notification, "permission", { get: () => "default" });
-        }
-    """)
+def new_context(browser, *, fresh_device=False, **options):
+    """Keep browser dates aligned with the app's business calendar, not the runner's timezone."""
+    context = browser.new_context(timezone_id=BUSINESS_TIMEZONE, **options)
+    if fresh_device:
+        # A fresh device has not answered the prompt; headless Chromium may deny it by default.
+        context.add_init_script("""
+            if (typeof Notification !== "undefined") {
+                Object.defineProperty(Notification, "permission", { get: () => "default" });
+            }
+        """)
     return context
 
 
@@ -78,6 +83,7 @@ def run_tests():
     env = os.environ.copy()
     env["LEGKYI_DATA_DIR"] = test_dir
     env["ADMIN_PASSWORD"] = "Admin123pass"
+    env["APP_TIMEZONE"] = BUSINESS_TIMEZONE
     env["DEMO"] = "1"
     env["AUTO_UPDATE"] = "0"  # a stamped CI build must never update itself during a test
     env["COOKIE_SECURE"] = "0"
@@ -112,7 +118,7 @@ def run_tests():
             # 1. Store Clerk Flow (Mobile viewport 390x844)
             # -------------------------------------------------------------
             print("\n--- 1. Testing Store Clerk Flow at 390x844 ---")
-            context = fresh_device(browser.new_context(viewport={"width": 390, "height": 844}))
+            context = new_context(browser, fresh_device=True, viewport={"width": 390, "height": 844})
             page = context.new_page()
 
             def on_console(msg):
@@ -275,7 +281,7 @@ def run_tests():
             context.close()
 
             # The second desk orders milk for the same run
-            desk2 = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+            desk2 = new_context(browser, viewport={"width": 390, "height": 844}, is_mobile=True)
             page2 = desk2.new_page()
             page2.on("console", on_console)
             page2.on("pageerror", lambda err: console_errors.append(f"[pageerror] {err}"))
@@ -314,7 +320,7 @@ def run_tests():
             # 2. Admin Flow (Desktop viewport 1280x800)
             # -------------------------------------------------------------
             print("\n--- 2. Testing Admin Flow at 1280x800 ---")
-            admin_context = fresh_device(browser.new_context(viewport={"width": 1280, "height": 800}))
+            admin_context = new_context(browser, fresh_device=True, viewport={"width": 1280, "height": 800})
             admin_page = admin_context.new_page()
             admin_page.on("console", on_console)
             admin_page.on("pageerror", lambda err: console_errors.append(f"[pageerror] {err}"))
