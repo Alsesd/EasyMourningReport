@@ -206,3 +206,38 @@ func TestBookingConfirmAmendCancel(t *testing.T) {
 		t.Fatalf("cancel: %q", status)
 	}
 }
+
+// What the picker offers is exactly what a booking accepts: for every start of the day, offered ⇔ a hold succeeds.
+func TestBookingAvailabilityEqualsWhatAHoldAccepts(t *testing.T) {
+	f := newBookingsFixture(t)
+	f.call(f.desks.b, "POST", "/api/v1/transport/orders", ritualOrder("Інший", "АА 1001 АА", "12:00", testHall, "13:00"), 200)
+	if _, err := f.hold("orders:1", "09:00"); err != nil {
+		t.Fatal(err)
+	}
+	av, err := f.b.Availability(context.Background(), f.e.st.R, day, "orders:2", f.orgA, f.e.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := map[string]bool{}
+	for _, p := range av.Places {
+		if p.ID == f.hall {
+			for _, s := range p.FreeStarts {
+				offered[s] = true
+			}
+		}
+	}
+	for m := 6 * 60; m+60 <= 24*60; m += 30 {
+		at := time.Date(2000, 1, 1, m/60, m%60, 0, 0, time.UTC).Format("15:04")
+		req := f.req("orders:2", at)
+		req.Carriers = nil // the hall alone: the car rule is checked elsewhere
+		err := f.write(func(tx *sql.Tx) error {
+			if _, err := f.b.Hold(context.Background(), tx, req, f.e.now); err != nil {
+				return err
+			}
+			return f.b.Release(context.Background(), tx, "orders:2")
+		})
+		if (err == nil) != offered[at] {
+			t.Errorf("%s: offered %v, hold error %v", at, offered[at], err)
+		}
+	}
+}

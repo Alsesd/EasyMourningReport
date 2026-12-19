@@ -246,90 +246,145 @@ func clash(mine, theirs []Booking) (Booking, Booking, bool) {
 	return Booking{}, Booking{}, false
 }
 
-// excludeRef leaves out the holds of one client order (its own reservation never blocks it).
-func findConflicts(ctx context.Context, q core.Querier, date string, mine []Booking, excludeOrderID, excludeRunID int64, excludeRef string, now time.Time) ([]Conflict, error) {
+// busyBlock is a block of time a resource is held, with who holds it: an order (OrderID), a goods run (RunID) or a
+// draft client order's live hold (Hold). It is the one list both the busy check (findConflicts) and the pickers
+// (the bookings provider's Availability) read, so a picker never offers what a booking would refuse.
+type busyBlock struct {
+	Booking
+	OrderID, OrgID, RunID int64
+	Status                string
+	Military              bool
+	Deceased, SourceRef   string
+	Hold                  bool
+	HoldRef               string
+	HoldUntil             time.Time
+}
+
+// busyBlocks lists every block held on the service date and its neighbours (blocks cross midnight): active orders
+// (cars while submitted, accepted or in progress; places also while bumped), planned or running goods runs, and live
+// holds. Order blocks come first, by order id, then holds, then runs.
+func busyBlocks(ctx context.Context, q core.Querier, date string, now time.Time) ([]busyBlock, error) {
 	days, ok := neighbourDays(date)
-	if !ok || len(mine) == 0 {
+	if !ok {
 		return nil, nil
 	}
-	day, _ := time.Parse("2006-01-02", date) // valid: neighbourDays parsed it
-	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date IN (?, ?, ?) AND o.status IN (?, ?, ?, ?) AND o.id != ? ORDER BY o.id`,
-		append(append(append([]any{}, days...), placeHolderStatuses...), excludeOrderID)...)
+	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date IN (?, ?, ?) AND o.status IN (?, ?, ?, ?) ORDER BY o.id`,
+		append(append([]any{}, days...), placeHolderStatuses...)...)
 	if err != nil {
 		return nil, err
 	}
-	var out []Conflict
+	var out []busyBlock
 	for _, o := range orders {
-		var theirs []Booking
 		for _, b := range orderBookings(o) {
 			if (b.IsCar() && holdsCar(o.Status)) || (!b.IsCar() && holdsPlace(o.Status)) {
-				theirs = append(theirs, b)
-			}
-		}
-		// Place clashes first: they refuse everybody, so the caller must see them before any car rule.
-		var placeMine, carMine []Booking
-		for _, m := range mine {
-			if m.IsCar() {
-				carMine = append(carMine, m)
-			} else {
-				placeMine = append(placeMine, m)
-			}
-		}
-		for _, set := range [][]Booking{placeMine, carMine} {
-			if m, t, ok := clash(set, theirs); ok {
-				c := Conflict{OrderID: o.ID, OrganisationID: o.OrganisationID, Status: o.Status, Military: o.Military, Start: t.Start, End: t.End, Day: day}
-				if m.IsCar() {
-					c.Car = m.CarText
-				} else {
-					c.Place, c.Car, c.PlaceKind = true, m.Place, m.Kind
-					if c.PlaceKind == "" {
-						c.PlaceKind = t.Kind
-					}
-				}
-				out = append(out, c)
+				out = append(out, busyBlock{Booking: b, OrderID: o.ID, OrgID: o.OrganisationID, Status: o.Status, Military: o.Military,
+					Deceased: o.Deceased, SourceRef: o.SourceRef})
 			}
 		}
 	}
-	// Live holds of draft client orders.
-	holds, err := liveHolds(ctx, q, days, excludeRef, now)
+	holds, err := liveHolds(ctx, q, days, "", now)
 	if err != nil {
 		return nil, err
 	}
 	for _, h := range holds {
-		if m, t, ok := clash(mine, []Booking{h.Booking}); ok {
-			c := Conflict{OrganisationID: h.OrgID, Hold: true, HoldUntil: h.Until, Start: t.Start, End: t.End, Day: day}
-			if m.IsCar() {
-				c.Car = m.CarText
-			} else {
-				c.Place, c.Car, c.PlaceKind = true, m.Place, m.Kind
-				if c.PlaceKind == "" {
-					c.PlaceKind = t.Kind
-				}
-			}
-			out = append(out, c)
-		}
+		out = append(out, busyBlock{Booking: h.Booking, OrgID: h.OrgID, Hold: true, HoldRef: h.Ref, HoldUntil: h.Until})
 	}
-	// Goods runs hold their car while planned or in progress.
 	rrows, err := q.QueryContext(ctx, `SELECT id, status, service_date, car_plate, time FROM transport_runs
-		WHERE service_date IN (?, ?, ?) AND status IN ('planned', 'in_progress') AND id != ? ORDER BY id`, append(append([]any{}, days...), excludeRunID)...)
+		WHERE service_date IN (?, ?, ?) AND status IN ('planned', 'in_progress') ORDER BY id`, days...)
 	if err != nil {
 		return nil, err
 	}
 	defer rrows.Close()
 	for rrows.Next() {
-		c := Conflict{Day: day}
-		var runDay, plate, at string
-		if err := rrows.Scan(&c.RunID, &c.Status, &runDay, &plate, &at); err != nil {
+		var id int64
+		var status, runDay, plate, at string
+		if err := rrows.Scan(&id, &status, &runDay, &plate, &at); err != nil {
 			return nil, err
 		}
 		if b, ok := runBooking(runDay, plate, 0, at); ok {
-			if m, t, ok := clash(mine, []Booking{b}); ok {
-				c.Car, c.Start, c.End = m.CarText, t.Start, t.End
+			out = append(out, busyBlock{Booking: b, RunID: id, Status: status})
+		}
+	}
+	return out, rrows.Err()
+}
+
+// findConflicts: the blocks of others that the new blocks (mine) overlap. Per order at most one place clash and one
+// car clash (place first: it refuses everybody); each hold and each run that overlaps. excludeOrderID/excludeRunID
+// are the order or run being edited, excludeRef a client order whose own hold never blocks it.
+func findConflicts(ctx context.Context, q core.Querier, date string, mine []Booking, excludeOrderID, excludeRunID int64, excludeRef string, now time.Time) ([]Conflict, error) {
+	if len(mine) == 0 {
+		return nil, nil
+	}
+	blocks, err := busyBlocks(ctx, q, date, now)
+	if err != nil || blocks == nil {
+		return nil, err
+	}
+	day, _ := time.Parse("2006-01-02", date) // valid: busyBlocks parsed it
+	var placeMine, carMine []Booking
+	for _, m := range mine {
+		if m.IsCar() {
+			carMine = append(carMine, m)
+		} else {
+			placeMine = append(placeMine, m)
+		}
+	}
+	fill := func(c *Conflict, m, t Booking) {
+		c.Start, c.End, c.Day = t.Start, t.End, day
+		if m.IsCar() {
+			c.Car = m.CarText
+			return
+		}
+		c.Place, c.Car, c.PlaceKind = true, m.Place, m.Kind
+		if c.PlaceKind == "" {
+			c.PlaceKind = t.Kind
+		}
+	}
+	var out []Conflict
+	// orders: group their blocks
+	var ids []int64
+	byOrder := map[int64][]busyBlock{}
+	for _, b := range blocks {
+		if b.OrderID != 0 && b.OrderID != excludeOrderID {
+			if _, seen := byOrder[b.OrderID]; !seen {
+				ids = append(ids, b.OrderID)
+			}
+			byOrder[b.OrderID] = append(byOrder[b.OrderID], b)
+		}
+	}
+	for _, id := range ids {
+		list := byOrder[id]
+		theirs := make([]Booking, len(list))
+		for i, b := range list {
+			theirs[i] = b.Booking
+		}
+		for _, set := range [][]Booking{placeMine, carMine} {
+			if m, t, ok := clash(set, theirs); ok {
+				c := Conflict{OrderID: id, OrganisationID: list[0].OrgID, Status: list[0].Status, Military: list[0].Military}
+				fill(&c, m, t)
 				out = append(out, c)
 			}
 		}
 	}
-	return out, rrows.Err()
+	for _, b := range blocks {
+		switch {
+		case b.Hold && b.HoldRef != excludeRef:
+			if m, t, ok := clash(mine, []Booking{b.Booking}); ok {
+				c := Conflict{OrganisationID: b.OrgID, Hold: true, HoldUntil: b.HoldUntil}
+				fill(&c, m, t)
+				out = append(out, c)
+			}
+		}
+	}
+	for _, b := range blocks {
+		if b.RunID != 0 && b.RunID != excludeRunID {
+			if m, t, ok := clash(mine, []Booking{b.Booking}); ok {
+				c := Conflict{RunID: b.RunID, Status: b.Status}
+				fill(&c, m, t)
+				out = append(out, c)
+			}
+		}
+	}
+	return out, nil
 }
 
 // placeBusyText explains a place refusal.

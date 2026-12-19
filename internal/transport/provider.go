@@ -351,10 +351,31 @@ func hhmm(day, t time.Time) string {
 	return t.Format("15:04")
 }
 
+// placeholders is "?, ?, …" for n arguments.
+func placeholders(n int) string {
+	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+}
+
+// State reads all refs at once (three queries whatever their number): the rituals scheme and the preparation list
+// ask for a week of orders.
 func (p *provider) State(ctx context.Context, q core.Querier, refs []core.BookingRef, now time.Time) (map[core.BookingRef]core.BookingState, error) {
 	out := map[core.BookingRef]core.BookingState{}
 	if len(refs) == 0 {
 		return out, nil
+	}
+	args := make([]any, len(refs))
+	for i, r := range refs {
+		args[i] = string(r)
+	}
+	// newest live order per ref
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
+		append(append([]any{}, args...), Cancelled, Rejected)...)
+	if err != nil {
+		return nil, err
+	}
+	byRef := map[string]Order{}
+	for _, o := range list {
+		byRef[o.SourceRef] = o
 	}
 	cars, err := ListCars(ctx, q, true)
 	if err != nil {
@@ -364,6 +385,50 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 	for _, c := range cars {
 		label[c.ID] = c.Label
 	}
+	events := map[int64][]Event{}
+	if len(byRef) > 0 {
+		ids := make([]any, 0, len(byRef))
+		for _, o := range byRef {
+			ids = append(ids, o.ID)
+		}
+		rows, err := q.QueryContext(ctx, `SELECT order_id, id, ts, COALESCE(user_id, 0), user_name, kind, status, note FROM transport_order_events
+			WHERE order_id IN (`+placeholders(len(ids))+`) ORDER BY id`, ids...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var oid int64
+			var e Event
+			if err := rows.Scan(&oid, &e.ID, &e.TS, &e.UserID, &e.UserName, &e.Kind, &e.Status, &e.Note); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			events[oid] = append(events[oid], e)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	holdUntil := map[string]int64{}
+	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
+		append(append([]any{}, args...), now.Unix())...)
+	if err != nil {
+		return nil, err
+	}
+	for hrows.Next() {
+		var ref string
+		var until int64
+		if err := hrows.Scan(&ref, &until); err != nil {
+			hrows.Close()
+			return nil, err
+		}
+		holdUntil[ref] = until
+	}
+	hrows.Close()
+	if err := hrows.Err(); err != nil {
+		return nil, err
+	}
 	trip := func(o Order, car string, id int64, at, from, to string) *core.StateTrip {
 		t := &core.StateTrip{From: from, To: to, Start: at, CarID: id, Plate: CarText(car), CarLabel: label[id]}
 		if end, ok := addMinutes(at, o.TripMinutes); ok {
@@ -372,16 +437,9 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 		return t
 	}
 	for _, ref := range refs {
-		o, err := orderOf(ctx, q, string(ref))
-		if err != nil {
-			return nil, err
-		}
-		if o == nil {
-			var until int64
-			if err := q.QueryRowContext(ctx, "SELECT COALESCE(MAX(until), 0) FROM transport_holds WHERE ref = ? AND until > ?", string(ref), now.Unix()).Scan(&until); err != nil {
-				return nil, err
-			}
-			if until > 0 {
+		o, ok := byRef[string(ref)]
+		if !ok {
+			if until := holdUntil[string(ref)]; until > 0 {
 				u := time.Unix(until, 0)
 				out[ref] = core.BookingState{Ref: ref, Status: "hold", StatusLabel: "Зарезервовано", HoldUntil: &u}
 			}
@@ -392,20 +450,16 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			st.Ritual = &core.StatePlace{PlaceID: r.PlaceID, Name: r.Place, Start: r.Time, End: r.End()}
 		}
 		if d := o.Delivery; d != nil {
-			st.Delivery = trip(*o, d.CarNumber, d.CarID, d.Time, d.Departure, d.Destination)
+			st.Delivery = trip(o, d.CarNumber, d.CarID, d.Time, d.Departure, d.Destination)
 		}
 		if c := o.Carriers; c != nil {
 			to := ""
 			if c.Final != nil {
 				to = c.Final.Place
 			}
-			st.Carriers = trip(*o, c.CarNumber, c.CarID, c.Time, c.Departure, to)
+			st.Carriers = trip(o, c.CarNumber, c.CarID, c.Time, c.Departure, to)
 		}
-		events, err := OrderEvents(ctx, q, o.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range events {
+		for _, e := range events[o.ID] {
 			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
 				continue // the desk's own steps are in the client order's history already
 			}
@@ -417,6 +471,8 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 				line += "авто знято"
 			case "override":
 				line += "змінено вручну"
+			case "assigned":
+				line += "змінено призначення"
 			default:
 				line += e.Kind
 			}
@@ -433,73 +489,36 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 func (p *provider) Availability(ctx context.Context, q core.Querier, date string, exclude core.BookingRef, orgID int64, now time.Time) (core.Availability, error) {
 	out := core.Availability{Date: date, StepMinutes: StepMinutes, RitualMinutes: RitualMinutes, TripMinutes: TripMinutes,
 		Places: []core.PlaceSlots{}, Cars: []core.CarSlots{}}
-	days, ok := neighbourDays(date)
-	if !ok {
+	if !ValidDate(date) {
 		return out, errBadDate
 	}
 	day, _ := time.Parse("2006-01-02", date)
 	dayEnd := day.AddDate(0, 0, 1)
-	type span struct {
-		key  string
-		b    Booking
-		busy core.BusySpan
-	}
-	var spans []span
-	add := func(b Booking, hold, mine bool, lbl string) {
-		if !b.Start.Before(dayEnd) || !day.Before(b.End) {
-			return
-		}
-		spans = append(spans, span{b.Key(), b, core.BusySpan{Start: hhmm(day, b.Start), End: hhmm(day, b.End), Hold: hold, Mine: mine, Label: lbl}})
-	}
-	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date IN (?, ?, ?) AND o.status IN (?, ?, ?, ?) ORDER BY o.id`,
-		append(append([]any{}, days...), placeHolderStatuses...)...)
+	// The same list the busy check reads: what is free here is what a booking accepts.
+	blocks, err := busyBlocks(ctx, q, date, now)
 	if err != nil {
-		return out, err
-	}
-	for _, o := range orders {
-		mine := exclude != "" && o.SourceRef == string(exclude)
-		lbl := ""
-		if o.OrganisationID == orgID {
-			lbl = o.Deceased
-		}
-		for _, b := range orderBookings(o) {
-			if (b.IsCar() && holdsCar(o.Status)) || (!b.IsCar() && holdsPlace(o.Status)) {
-				add(b, false, mine, lbl)
-			}
-		}
-	}
-	holds, err := liveHolds(ctx, q, days, "", now)
-	if err != nil {
-		return out, err
-	}
-	for _, h := range holds {
-		add(h.Booking, true, exclude != "" && h.Ref == string(exclude), "Резерв")
-	}
-	rrows, err := q.QueryContext(ctx, `SELECT service_date, car_plate, time FROM transport_runs
-		WHERE service_date IN (?, ?, ?) AND status IN ('planned', 'in_progress')`, days...)
-	if err != nil {
-		return out, err
-	}
-	for rrows.Next() {
-		var d, plate, at string
-		if err := rrows.Scan(&d, &plate, &at); err != nil {
-			rrows.Close()
-			return out, err
-		}
-		if b, ok := runBooking(d, plate, 0, at); ok {
-			add(b, false, false, "Рейс продукції")
-		}
-	}
-	rrows.Close()
-	if err := rrows.Err(); err != nil {
 		return out, err
 	}
 	byKey := map[string][]core.BusySpan{}
-	other := map[string][]Booking{} // what blocks a new ritual start (not the asking order's own)
-	for _, s := range spans {
-		byKey[s.key] = append(byKey[s.key], s.busy)
-		if !s.busy.Mine {
-			other[s.key] = append(other[s.key], s.b)
+	other := map[string][]Booking{} // what blocks the asking order (not its own hold or booking)
+	for _, b := range blocks {
+		if !b.Start.Before(dayEnd) || !day.Before(b.End) {
+			continue
+		}
+		mine := exclude != "" && ((b.Hold && b.HoldRef == string(exclude)) || (b.OrderID != 0 && b.SourceRef == string(exclude)))
+		label := ""
+		switch {
+		case b.Hold:
+			label = "Резерв"
+		case b.RunID != 0:
+			label = "Рейс продукції"
+		case b.OrgID == orgID:
+			label = b.Deceased
+		}
+		key := b.Key()
+		byKey[key] = append(byKey[key], core.BusySpan{Start: hhmm(day, b.Start), End: hhmm(day, b.End), Hold: b.Hold, Mine: mine, Label: label})
+		if !mine {
+			other[key] = append(other[key], b.Booking)
 		}
 	}
 	for k := range byKey {
@@ -510,7 +529,7 @@ func (p *provider) Availability(ctx context.Context, q core.Querier, date string
 		return out, err
 	}
 	for _, c := range cars {
-		busy := byKey["car:"+c.Plate]
+		busy := byKey[(Booking{Car: c.Plate}).Key()]
 		if busy == nil {
 			busy = []core.BusySpan{}
 		}

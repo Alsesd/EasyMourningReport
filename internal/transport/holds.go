@@ -23,9 +23,12 @@ type holdRow struct {
 
 // liveHolds reads the unexpired holds on the given service dates, leaving out excludeRef's own.
 func liveHolds(ctx context.Context, q core.Querier, days []any, excludeRef string, now time.Time) ([]holdRow, error) {
+	return readHolds(ctx, q, "service_date IN (?, ?, ?) AND until > ? AND ref != ?", append(append([]any{}, days...), now.Unix(), excludeRef)...)
+}
+
+func readHolds(ctx context.Context, q core.Querier, where string, args ...any) ([]holdRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT ref, organisation_id, user_name, part, car, car_text, car_id, place_id, place_name, place_kind,
-		start_at, end_at, until FROM transport_holds WHERE service_date IN (?, ?, ?) AND until > ? AND ref != ? ORDER BY id`,
-		append(append([]any{}, days...), now.Unix(), excludeRef)...)
+		start_at, end_at, until FROM transport_holds WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -85,18 +88,5 @@ func closeDay(ctx context.Context, tx *sql.Tx, now time.Time, _ core.Notifier) e
 
 // holdsBetween reads the live holds with a service date in [from, to].
 func holdsBetween(ctx context.Context, q core.Querier, from, to string, now time.Time) ([]holdRow, error) {
-	var out []holdRow
-	start, err := time.Parse("2006-01-02", from)
-	if err != nil {
-		return nil, err
-	}
-	for d := start; d.Format("2006-01-02") <= to; d = d.AddDate(0, 0, 3) {
-		days := []any{d.Format("2006-01-02"), d.AddDate(0, 0, 1).Format("2006-01-02"), d.AddDate(0, 0, 2).Format("2006-01-02")}
-		rows, err := liveHolds(ctx, q, days, "", now)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, rows...)
-	}
-	return out, nil
+	return readHolds(ctx, q, "service_date >= ? AND service_date <= ? AND until > ?", from, to, now.Unix())
 }
