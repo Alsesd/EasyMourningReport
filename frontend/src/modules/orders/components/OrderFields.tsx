@@ -6,6 +6,7 @@
 
 import type { ReactNode } from "react";
 import type { OrderForm } from "../draft";
+import { cn } from "@/ui/utils";
 import { uk } from "../i18n";
 import type { Availability, Catalog, Problem } from "../types";
 import { BookingSection } from "./BookingSection";
@@ -26,6 +27,7 @@ export function OrderFields({
   availability,
   problems,
   holdSlot,
+  step,
   disabled,
 }: {
   form: OrderForm;
@@ -34,30 +36,42 @@ export function OrderFields({
   availability: Availability | undefined;
   problems: Problem[];
   holdSlot?: ReactNode;
+  /** Phones: the step (0–3) to show; unset shows everything. From `sm` up the form is always one page. */
+  step?: number;
   disabled?: boolean;
 }) {
+  // On phones one step shows at a time (`step` set); the others stay mounted but hidden, so nothing is lost between steps.
+  const pane = (i: number) => cn("flex flex-col gap-6", step !== undefined && step !== i && "hidden sm:flex");
   return (
-    <div className="space-y-6">
-      <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+    <div className="flex flex-col gap-6">
+      <div className={pane(0)}>
+        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+      </div>
 
-      <Section id="booking" title={t.ritualSection}>
-        {catalog && !catalog.bookings ? (
-          <p className="text-sm text-text-muted">{t.noTransport}</p>
-        ) : (
-          <BookingSection form={form} update={update} availability={availability} problems={problems} disabled={disabled}>
-            {holdSlot}
-          </BookingSection>
-        )}
-      </Section>
+      <div className={pane(1)}>
+        <Section id="booking" title={t.ritualSection}>
+          {catalog && !catalog.bookings ? (
+            <p className="text-sm text-text-muted">{t.noTransport}</p>
+          ) : (
+            <BookingSection form={form} update={update} availability={availability} problems={problems} disabled={disabled}>
+              {holdSlot}
+            </BookingSection>
+          )}
+        </Section>
+      </div>
 
-      <Section id="goods" title={t.goods}>
-        <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
-      </Section>
-      <Section id="services" title={t.services}>
-        <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
-      </Section>
+      <div className={pane(2)}>
+        <Section id="goods" title={t.goods}>
+          <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
+        </Section>
+        <Section id="services" title={t.services}>
+          <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
+        </Section>
+      </div>
 
-      <ContractFields part="paper" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+      <div className={pane(3)}>
+        <ContractFields part="paper" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+      </div>
     </div>
   );
 }
