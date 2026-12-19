@@ -1,6 +1,8 @@
 # Beta on the VPS next to production (proposal, waiting for the owner's approval)
 
-Status: **proposed 2026-12-19, nothing deployed.** The beta is the `beta/order-desk` branch kept next to main (owner,
+Status: **approved 2026-12-19; Cloudflare hostname beta.<domain> added by the owner; NixOS module written
+(`~/.config/nixos` e1b65de, `modules/features/services/legkyi-beta.nix`, `my.legkyi-beta.enable` on vps-emr); waiting for
+the owner's `nixos-rebuild switch`.** The beta is the `beta/order-desk` branch kept next to main (owner,
 2026-12-19: no env toggle); `legkyi-beta-up` builds that branch. Owner's request: the beta runs on the production VPS next to prod,
 on an isolated copy of the live database taken into a temporary folder, reachable over HTTPS at «mourning report /beta»
 with a huge warning that it is not the real app, started and stopped by hand only (never permanent).
