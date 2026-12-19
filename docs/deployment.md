@@ -16,7 +16,9 @@ branch ──pull request──▶ main ──CI tags Soup.V6.N──▶ legkyi-
 1. **Work on a branch** (`fix/...`, `feat/...`). `main` changes only through a pull request and is always deployable.
 2. **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`: frontend lint, typecheck,
    tests and build; `go vet` and `go test`; the Linux binary built with `scripts/build.sh`; the bundled-build tests;
-   `cmd/smoke` (with and without the tunnel process) and the browser end-to-end test. Merge only when it is green.
+   local smoke checks and the browser end-to-end test. The beta (`dev`) check also verifies that the local
+   origin doesn't start an embedded tunnel: the VPS routes the separate beta hostname. Production CI still
+   starts the bundled tunnel process and verifies that it shuts down with the app. Merge only when CI is green.
    Protect `main` on GitHub (Settings → Branches): require a pull request and the `Lint, test, build, smoke` check.
 3. **Release = a Soup tag on `main`.** After a green push to `main` that changes the program, CI tags it
    `Soup.V<series>.<n>` (the next free number, e.g. `Soup.V6.6`; docs-only pushes get none). To start a new series,
