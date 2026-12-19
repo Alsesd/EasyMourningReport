@@ -1,10 +1,12 @@
 /**
- * After sign-in on a device that has not decided yet: one dialog that offers the two things the browser only does
- * after a tap, device notifications and installing the app. Each button calls the browser directly from its click
+ * On a device that has not decided yet: one dialog that offers the two things the browser only does after a tap,
+ * device notifications and installing the app. It waits until the person has started working (a second page, or a few
+ * minutes in the app), never over the landing page. Each button calls the browser directly from its click
  * (no await before the call), and the two are never chained on one click. "Later" asks again after a week.
  */
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation } from "react-router-dom";
 import { Bell, Download, Share } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ukPlatform as uk } from "@/platform/i18n";
@@ -18,6 +20,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 const t = uk.device;
 const LATER_KEY = "legkyi.deviceSetupLater";
 const WEEK_MS = 7 * 24 * 3600 * 1000;
+/** Never over the first screen: the dialog waits for a second page, or for this long in the app. */
+const SETTLE_MS = 3 * 60 * 1000;
 
 const laterActive = (): boolean => {
   try {
@@ -35,8 +39,31 @@ const setLater = () => {
   }
 };
 
+/** True once the person has moved on from where they landed (a second page) or has used the app for a while. */
+function useSettledIn(active: boolean): boolean {
+  const { pathname } = useLocation();
+  const landedOn = useRef<string | null>(null);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      landedOn.current = null;
+      setSettled(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSettled(true), SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [active]);
+  useEffect(() => {
+    if (!active || pathname === "/" || pathname === "/login") return; // redirects on the way to the landing page do not count
+    if (landedOn.current === null) landedOn.current = pathname;
+    else if (pathname !== landedOn.current) setSettled(true);
+  }, [active, pathname]);
+  return settled;
+}
+
 export function DeviceSetup() {
   const { isAuthenticated } = useAuth();
+  const settled = useSettledIn(isAuthenticated);
   const installable = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false);
   const [permission, setPermission] = useState(notificationPermission);
   const [skipped, setSkipped] = useState(laterActive);
@@ -55,7 +82,7 @@ export function DeviceSetup() {
 
   const needNotifications = notificationsSupported() && permission === "default";
   const needInstall = !installed && (installable || isIosTab());
-  const want = isAuthenticated && !skipped && (needNotifications || needInstall);
+  const want = isAuthenticated && settled && !skipped && (needNotifications || needInstall);
   const open = useDialogSlot(want);
 
   const enable = async () => {

@@ -17,5 +17,9 @@ export const transportModule: AppModule = {
     { path: "transport/schedule", component: lazy(() => import("./pages/TransportSchedulePage")), permissions: [TP.manage, TP.viewAll, TP.override] },
   ],
   nav: [{ id: "transport", to: "/admin/transport", label: uk.nav.transport, icon: Truck, permissions: ANY_TRANSPORT, order: 30 }],
-  landing: [{ path: "/admin/transport", permissions: ANY_TRANSPORT, priority: 30 }],
+  // The dispatcher answers requests all day: transport is their home.
+  landing: [
+    { path: "/admin/transport", permissions: [TP.manage], priority: 12 },
+    { path: "/admin/transport", permissions: ANY_TRANSPORT, priority: 30 },
+  ],
 };

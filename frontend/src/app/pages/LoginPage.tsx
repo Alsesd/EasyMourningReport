@@ -148,7 +148,7 @@ export function LoginPage() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[minmax(380px,1fr)_minmax(460px,1fr)]">
       {/* The title page of the record book: the one large, quiet gesture on this screen. */}
-      <aside className="flex flex-col border-b border-border bg-surface-raised px-6 py-6 sm:px-10 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-[clamp(40px,6vw,96px)] lg:py-12">
+      <aside className="flex flex-col border-b border-border bg-surface-raised px-5 py-3 sm:px-10 sm:py-6 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-[clamp(40px,6vw,96px)] lg:py-12">
         <div className="flex items-center justify-between gap-3">
           <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-control bg-primary font-serif text-base font-semibold text-primary-fg">
             ЛЗ
@@ -158,11 +158,11 @@ export function LoginPage() {
             <ThemeToggle />
           </div>
         </div>
-        <div className="mt-8 max-w-[520px] lg:my-auto">
-          <h1 className="font-serif text-[2.5rem] font-semibold leading-none text-text-main sm:text-[3.25rem] lg:text-[clamp(3.25rem,5vw,4.5rem)]">
+        <div className="mt-2 max-w-[520px] sm:mt-8 lg:my-auto">
+          <h1 className="font-serif text-[1.75rem] font-semibold leading-none text-text-main sm:text-[3.25rem] lg:text-[clamp(3.25rem,5vw,4.5rem)]">
             {uk.appTitle}
           </h1>
-          <div className="ledger mt-5 max-w-[420px] pt-3">
+          <div className="ledger mt-2 max-w-[420px] pt-2 sm:mt-5 sm:pt-3">
             <p className="text-[0.9375rem] text-text-muted">{uk.appSubtitle}</p>
             <p className="mt-3 hidden text-[0.9375rem] leading-7 text-text-muted sm:block">{uk.auth.portalDescription}</p>
           </div>
@@ -172,7 +172,7 @@ export function LoginPage() {
         </p>
       </aside>
 
-      <section className="flex flex-col px-6 py-8 sm:px-10 lg:min-h-screen lg:px-[clamp(40px,7vw,112px)] lg:py-12">
+      <section className="flex flex-col px-5 py-5 sm:px-10 sm:py-8 lg:min-h-screen lg:px-[clamp(40px,7vw,112px)] lg:py-12">
         <div className="hidden items-center justify-end gap-2 lg:flex">
           <MakerMark />
           <ThemeToggle />
@@ -185,7 +185,7 @@ export function LoginPage() {
 
             <TestSignIn />
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4 sm:mt-8 sm:space-y-5" noValidate>
               {error && (
                 <div role="alert" className="flex items-start gap-2.5 border-l-2 border-destructive bg-destructive/10 px-3.5 py-3 text-sm text-destructive">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
