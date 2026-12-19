@@ -5,12 +5,13 @@
  * for a reason.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, PencilLine, Printer } from "lucide-react";
+import { Ban, ChevronDown, PencilLine, Printer } from "lucide-react";
 import { Link } from "react-router-dom";
 import { buttonClass } from "@/ui/Button";
 import { useAuth } from "@/platform/auth/AuthContext";
+import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/Dialog";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
@@ -21,7 +22,7 @@ import { formatCurrency, formatDayReadable, uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Catalog, Order, OrderItem, Problem } from "../types";
 import { History, stamp } from "./History";
-import { OrderFields, Section } from "./OrderFields";
+import { OrderFields } from "./OrderFields";
 
 const t = uk.orders;
 
@@ -94,12 +95,24 @@ function ReasonDialog({
   );
 }
 
+/** A tighter card section for the read-only order card. */
+function CompactSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-2 rounded-card border border-border bg-surface p-4">
+      <h2 id={`${id}-title`} className="font-serif text-lg font-semibold text-text-main">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 /** One goods line with its tick (for those who prepare goods) and its deadline. */
 export function PrepLine({ item, canTick, busy, onTick }: { item: OrderItem; canTick: boolean; busy: boolean; onTick: (prepared: boolean) => void }) {
   const done = item.prepared_at > 0;
   return (
     // Two rows on every width: the line with its tick, then its meta, so a phone never squeezes the name.
-    <li className="py-2">
+    <li className="py-1">
       <label className={cn("flex min-h-[44px] items-center gap-3", canTick && "cursor-pointer")}>
         <input
           type="checkbox"
@@ -150,8 +163,8 @@ function ContractSummary({ order }: { order: Order }) {
     [c.payment, paid],
   ];
   return (
-    <Section id="contract" title={c.summary}>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+    <CompactSection id="contract" title={c.summary}>
+      <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
         {rows
           .filter(([, v]) => v)
           .map(([k, v]) => (
@@ -161,7 +174,7 @@ function ContractSummary({ order }: { order: Order }) {
             </div>
           ))}
       </dl>
-    </Section>
+    </CompactSection>
   );
 }
 
@@ -175,6 +188,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
   const [ticking, setTicking] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const editable = order.status === "placed" && order.mine && can(OP.create);
   const canTick = order.status === "placed" && order.mine && can(OP.prepare);
@@ -284,77 +298,85 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const goods = order.items.filter((i) => i.kind !== "service");
   const services = order.items.filter((i) => i.kind === "service");
   const tr = order.transport;
+  const overdue = goods.filter((i) => i.overdue && i.prepared_at === 0).length;
+  const d = order.details;
+  const hall = tr?.ritual ? `${tr.ritual.name} · ${tr.ritual.start}–${tr.ritual.end}` : "";
+  const glance: [string, ReactNode][] = [
+    [t.ritual, hall],
+    [t.contract.cemetery, d.cemetery],
+    [t.total, <span className="figure font-semibold">{formatCurrency(order.sum_cents)}</span>],
+    [
+      t.prepShort,
+      goods.length > 0 && (
+        <span className="figure">
+          {order.prepared_count}/{order.goods_count}
+          {overdue > 0 && <span className="ml-2 rounded-control bg-destructive/10 px-2 py-0.5 font-sans text-xs font-medium text-destructive">{t.overdueCount(overdue)}</span>}
+        </span>
+      ),
+    ],
+    [t.transportStatus, tr?.status_label ?? ""],
+  ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
       {order.status === "cancelled" && (
         <p role="status" className="rounded-card border border-destructive/40 bg-destructive/5 p-4 text-sm font-medium text-destructive">
           {t.cancelledBanner}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+
+      <section aria-labelledby="summary-title" className="rounded-card border border-border bg-surface p-4">
+        <h2 id="summary-title" className="font-serif text-lg font-semibold text-text-main">
+          {formatDayReadable(order.service_date)}
+          {order.military && <span className="ml-2 align-middle font-sans text-xs font-medium text-text-muted">· {t.military.toLowerCase()}</span>}
+        </h2>
+        <dl className="mt-2 grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+          {glance
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-text-muted">{k}</dt>
+                <dd className="min-w-0 break-words text-text-main">{v}</dd>
+              </div>
+            ))}
+        </dl>
+        {order.notes && <p className="mt-2 whitespace-pre-line text-sm text-text-main">{order.notes}</p>}
+        {order.placed_at > 0 && (
+          <p className="mt-2 text-xs text-text-muted">
+            {t.status[order.status]}: {t.placedAt(order.created_by, stamp(order.placed_at))}
+          </p>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {editable && (
+          <Button type="button" onClick={() => setAsking("correction")}>
+            <PencilLine className="h-4 w-4" aria-hidden="true" />
+            {t.correction}
+          </Button>
+        )}
         <Link to={`/print/order/${order.id}`} className={buttonClass("outline")}>
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t.print}
         </Link>
         {editable && (
-          <>
-            <Button type="button" onClick={() => setAsking("correction")}>
-              <PencilLine className="h-4 w-4" aria-hidden="true" />
-              {t.correction}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setAsking("cancel")}>
-              <Ban className="h-4 w-4" aria-hidden="true" />
-              {t.cancelOrder}
-            </Button>
-          </>
+          <Button type="button" variant="ghost" className="ml-auto text-destructive hover:text-destructive" onClick={() => setAsking("cancel")}>
+            <Ban className="h-4 w-4" aria-hidden="true" />
+            {t.cancelOrder}
+          </Button>
         )}
       </div>
 
-      <Section id="summary" title={formatDayReadable(order.service_date)}>
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-          <dt className="text-text-muted">{t.deceased}</dt>
-          <dd className="font-medium text-text-main">{order.deceased}</dd>
-          {order.military && (
-            <>
-              <dt className="text-text-muted">{t.military}</dt>
-              <dd className="text-text-main">✓</dd>
-            </>
-          )}
-          {order.notes && (
-            <>
-              <dt className="text-text-muted">{t.notes}</dt>
-              <dd className="whitespace-pre-line text-text-main">{order.notes}</dd>
-            </>
-          )}
-          <dt className="text-text-muted">{t.total}</dt>
-          <dd className="figure font-semibold text-text-main">
-            {formatCurrency(order.sum_cents)}
-            <span className="ml-2 font-normal text-text-muted">
-              ({t.goodsSum} {formatCurrency(order.goods_sum_cents)} · {t.servicesSum} {formatCurrency(order.services_sum_cents)})
-            </span>
-          </dd>
-          {order.placed_at > 0 && (
-            <>
-              <dt className="text-text-muted">{t.status[order.status]}</dt>
-              <dd className="text-text-main">{t.placedAt(order.created_by, stamp(order.placed_at))}</dd>
-            </>
-          )}
-        </dl>
-      </Section>
-
       <ContractSummary order={order} />
 
-      {tr && (
-        <Section id="transport" title={t.transport}>
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-            <dt className="text-text-muted">{t.transportStatus}</dt>
-            <dd className="font-medium text-text-main">{tr.status_label}</dd>
+      {tr && (tr.delivery || tr.carriers || tr.changes.length > 0) && (
+        <CompactSection id="transport" title={t.transport}>
+          <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
             {tr.delivery && (
               <>
                 <dt className="text-text-muted">{t.delivery}</dt>
-                <dd className="text-text-main">
+                <dd className="min-w-0 break-words text-text-main">
                   <span className="figure">
                     {tr.delivery.start}–{tr.delivery.end}
                   </span>{" "}
@@ -362,21 +384,10 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
                 </dd>
               </>
             )}
-            {tr.ritual && (
-              <>
-                <dt className="text-text-muted">{t.ritual}</dt>
-                <dd className="text-text-main">
-                  <span className="figure">
-                    {tr.ritual.start}–{tr.ritual.end}
-                  </span>{" "}
-                  · {tr.ritual.name}
-                </dd>
-              </>
-            )}
             {tr.carriers && (
               <>
                 <dt className="text-text-muted">{t.carriers}</dt>
-                <dd className="text-text-main">
+                <dd className="min-w-0 break-words text-text-main">
                   <span className="figure">
                     {tr.carriers.start}–{tr.carriers.end}
                   </span>{" "}
@@ -395,21 +406,21 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
               </ul>
             </div>
           )}
-        </Section>
+        </CompactSection>
       )}
 
       {goods.length > 0 && (
-        <Section id="prep" title={t.preparation(order.prepared_count, order.goods_count)}>
+        <CompactSection id="prep" title={t.preparation(order.prepared_count, order.goods_count)}>
           <ul className="divide-y divide-border">
             {goods.map((it) => (
               <PrepLine key={it.id} item={it} canTick={canTick} busy={ticking === it.id} onTick={(p) => void tick(it, p)} />
             ))}
           </ul>
-        </Section>
+        </CompactSection>
       )}
 
       {services.length > 0 && (
-        <Section id="services-list" title={t.services}>
+        <CompactSection id="services-list" title={t.services}>
           <ul className="divide-y divide-border text-sm">
             {services.map((it) => (
               <li key={it.id} className="flex justify-between gap-3 py-2">
@@ -420,13 +431,34 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
               </li>
             ))}
           </ul>
-        </Section>
+          <p className="figure text-xs text-text-muted">
+            {t.goodsSum} {formatCurrency(order.goods_sum_cents)} · {t.servicesSum} {formatCurrency(order.services_sum_cents)}
+          </p>
+        </CompactSection>
       )}
 
       {order.history && order.history.length > 0 && (
-        <Section id="history" title={t.history}>
-          <History events={order.history} />
-        </Section>
+        <section aria-labelledby="history-title" className="rounded-card border border-border bg-surface">
+          <h2 id="history-title" className="m-0">
+            <button
+              type="button"
+              aria-expanded={historyOpen}
+              aria-controls="history-body"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left font-serif text-lg font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span>
+                {t.history} <span className="figure font-sans text-sm font-normal text-text-muted">{order.history.length}</span>
+              </span>
+              <ChevronDown className={cn("h-5 w-5 shrink-0 text-text-muted transition-transform", historyOpen && "rotate-180")} aria-hidden="true" />
+            </button>
+          </h2>
+          <AnimatedCollapse open={historyOpen}>
+            <div id="history-body" className="px-4 pb-4">
+              <History events={order.history} />
+            </div>
+          </AnimatedCollapse>
+        </section>
       )}
 
       <ReasonDialog

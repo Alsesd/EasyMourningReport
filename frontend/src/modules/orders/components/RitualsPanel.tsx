@@ -4,15 +4,16 @@
  * rituals in the same halls are «Зайнято» blocks without names. A ritual opens its event card.
  */
 
-import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { DayPicker } from "@/ui/DayPicker";
 import { QueryError } from "@/ui/QueryError";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { useIsWide } from "@/ui/useMediaQuery";
-import { cn } from "@/ui/utils";
 import { ordersApi } from "../api";
 import { toMinutes } from "../draft";
 import { formatCurrency, formatDayReadable, formatDayShort, shiftDay, todayIso, uk } from "../i18n";
@@ -117,47 +118,65 @@ export function RitualsPanel() {
   const today = todayIso();
   const [from, setFrom] = useState(today);
   const [day, setDay] = useState(today);
+  const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState<Ritual | null>(null);
   const wide = useIsWide();
-  const list = useQuery({ queryKey: ["orders", "rituals", from], queryFn: () => ordersApi.rituals({ from, days: 7 }), refetchInterval: 60_000 });
+  const list = useQuery({ queryKey: ["orders", "rituals", from], queryFn: () => ordersApi.rituals({ from, days: 7 }), refetchInterval: 60_000, placeholderData: keepPreviousData });
 
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDay(from, i)), [from]);
   const items = (list.data?.items ?? []).filter((r) => r.date === day);
-  const counts = new Map<string, number>();
-  for (const r of list.data?.items ?? []) if (!r.hidden) counts.set(r.date, (counts.get(r.date) ?? 0) + 1);
+  const count = items.filter((r) => !r.hidden).length;
   const places = [...new Map(items.map((r) => [r.place_id, r.place])).entries()];
   const [lo, hi] = axisOf(items);
   const pct = (m: number) => `${((m - lo) / (hi - lo)) * 100}%`;
   const hours = Array.from({ length: (hi - lo) / 60 + 1 }, (_, i) => lo + i * 60);
 
+  // The fetched week follows the chosen day: stepping past its edge moves the window, so each step is one day.
+  const go = (d: string) => {
+    if (d < from) setFrom(shiftDay(d, -6));
+    else if (d > shiftDay(from, 6)) setFrom(d);
+    setDay(d);
+  };
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+
   return (
-    <div className="space-y-4">
+    <div
+      className="space-y-4"
+      onTouchStart={(e) => {
+        const p = e.touches[0];
+        swipe.current = e.touches.length === 1 && p ? { x: p.clientX, y: p.clientY } : null;
+      }}
+      onTouchEnd={(e) => {
+        const p = e.changedTouches[0];
+        const s = swipe.current;
+        swipe.current = null;
+        if (!p || !s) return;
+        const dx = p.clientX - s.x;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(p.clientY - s.y)) go(shiftDay(day, dx < 0 ? 1 : -1));
+      }}
+    >
       <div className="flex items-center gap-2">
-        <Button type="button" variant="outline" size="icon" aria-label={t.dayLabels.previous} onClick={() => { setFrom(shiftDay(from, -7)); setDay(shiftDay(from, -7)); }}>
-          ‹
+        <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t.dayLabels.previous} onClick={() => go(shiftDay(day, -1))}>
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </Button>
-        <div role="tablist" aria-label={t.dayLabel} className="flex flex-1 gap-1 overflow-x-auto">
-          {days.map((d) => (
-            <button
-              key={d}
-              type="button"
-              role="tab"
-              aria-selected={d === day}
-              onClick={() => setDay(d)}
-              className={cn(
-                "min-h-[52px] min-w-[4.5rem] flex-1 rounded-control border px-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                d === day ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/50",
-              )}
-            >
-              <span className="figure block">{formatDayShort(d)}</span>
-              <span className="block text-xs opacity-80">{counts.get(d) ? t.ritualsCount(counts.get(d) as number) : d === today ? t.dayLabels.today : "\u00a0"}</span>
-            </button>
-          ))}
-        </div>
-        <Button type="button" variant="outline" size="icon" aria-label={t.dayLabels.next} onClick={() => { setFrom(shiftDay(from, 7)); setDay(shiftDay(from, 7)); }}>
-          ›
+        <button
+          type="button"
+          aria-expanded={picking}
+          aria-label={t.pickDay}
+          onClick={() => setPicking((v) => !v)}
+          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-control px-2 text-center font-medium text-text-main hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="figure truncate">{t.dayLine(formatDayShort(day), count ? t.ritualsCount(count) : t.noRitualsShort)}</span>
+        </button>
+        <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t.dayLabels.next} onClick={() => go(shiftDay(day, 1))}>
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
         </Button>
       </div>
+      {picking && <DayPicker compact value={day} onChange={(d) => { go(d); setPicking(false); }} labels={t.dayLabels} />}
+      {day !== today && (
+        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => go(today)}>
+          {t.dayLabels.today}
+        </Button>
+      )}
 
       {list.isPending ? (
         <SkeletonRows rows={4} />
@@ -202,19 +221,21 @@ export function RitualsPanel() {
                 .map((r, i) => (
                   <li key={i}>
                     {r.hidden ? (
-                      <p className="py-2 text-sm text-text-muted">
-                        <span className="figure">
+                      <p className="flex min-h-[44px] items-center gap-3 text-sm text-text-muted">
+                        <span className="figure w-28 shrink-0 text-base font-semibold">
                           {r.start}–{r.end}
-                        </span>{" "}
-                        · {t.busyOther}
+                        </span>
+                        {t.busyOther}
                       </p>
                     ) : (
                       <button type="button" onClick={() => setOpen(r)} className="flex min-h-[48px] w-full items-center gap-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        <span className="figure w-24 shrink-0 font-medium text-text-main">
+                        <span className="figure w-28 shrink-0 text-base font-semibold text-text-main">
                           {r.start}–{r.end}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-text-main">{r.deceased || t.noName}</span>
-                        <span className="text-xs text-text-muted">{r.status_label}</span>
+                        <span className="min-w-0 flex-1 text-text-main">
+                          <span className="block truncate">{r.deceased || t.noName}</span>
+                          <span className="block truncate text-xs text-text-muted">{r.status_label}</span>
+                        </span>
                       </button>
                     )}
                   </li>
