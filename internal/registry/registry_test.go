@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 	"io"
+	"legkyi/internal/config"
 	"path/filepath"
 	"testing"
 	"time"
@@ -26,7 +27,11 @@ func TestRegistryDescribesInstalledModules(t *testing.T) {
 	if !r.Codes("platform")["platform.users.manage"] || r.Codes("organisation")["platform.users.manage"] || len(r.Codes("")) < len(r.Codes("platform")) {
 		t.Fatal("codes by scope")
 	}
-	if len(r.Names()) != 4 || len(r.AuditActions()) == 0 || r.DefaultGrants() == nil {
+	want := 4
+	if config.Beta {
+		want = 5
+	}
+	if len(r.Names()) != want || len(r.AuditActions()) == 0 || r.DefaultGrants() == nil {
 		t.Fatalf("%v", r.Names())
 	}
 	_ = context.Background
@@ -82,11 +87,11 @@ func TestOrdersBetaIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
 		return false
 	}
 	if has(installed(false)) {
-		t.Fatal("orders installed outside DEV=1")
+		t.Fatal("orders installed in a main build")
 	}
 	on := installed(true)
 	if !has(on) {
-		t.Fatal("orders missing with DEV=1")
+		t.Fatal("orders missing in a beta build")
 	}
 	if _, _, ok := on.Permission("orders.create"); !ok {
 		t.Fatal("orders.create not offered with the beta on")

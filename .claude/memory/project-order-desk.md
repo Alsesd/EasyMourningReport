@@ -1,6 +1,6 @@
 ---
 name: project-order-desk
-description: order-desk BETA (separate `orders` slice behind DEV=1, core.Bookings implemented by transport, hold button, «Коригування», goods/services via products.kind, preparation ticks) — approved 2026-12-19, checkpoint tag checkpoint/pre-orders-beta
+description: order-desk BETA (separate `orders` slice, only on branch beta/order-desk via const config.Beta, core.Bookings implemented by transport, hold button, «Коригування», goods/services via products.kind, preparation ticks) — approved 2026-12-19, checkpoint tag checkpoint/pre-orders-beta
 type: project
 ---
 
@@ -15,11 +15,12 @@ prepared flag + ready-by time, with a «Підготовка» view of upcoming 
 
 **Why:** more order features are coming and it is an experiment, so it must be isolated and removable.
 **How to apply:** orders talks to transport only through `core.Bookings` (provider hook like `Catalog`), inside the
-caller's write tx; never HTTP between slices. Module registered only with `DEV=1` (development mode); transport must behave
-exactly as before when it is off. After «Готово» the transport booking is the truth for times/cars. Ticking
+caller's write tx; never HTTP between slices. Module registered only in the beta build (config.Beta = true on the beta branch, no env toggle); transport must
+behave exactly as before without it. After «Готово» the transport booking is the truth for times/cars. Ticking
 «Підготовлено» is not a correction. «Коригування» (orders) ≠ transport «Коригувати» override.
 See [[project-slice-boundaries]], [[feedback-slice-isolation]].
 
-Dev setup (2026-12-19, owner): betas are switched by the development mode `DEV=1` (config.IsDev), which also forces
-HOST=127.0.0.1 and locks the tunnel off (`system.Tunnel.Off`, admin page cannot start it). Local dev instance:
+Beta setup (2026-12-19, owner): no env toggle; the beta is the branch beta/order-desk kept next to main, spun up on
+the VPS by hand. config.Beta (const) forces HOST=127.0.0.1 and locks the tunnel off. Beta PWA icon: bright pink, not blue.
+Set config.Beta=false when merging into main. Local dev instance:
 data in `~/.local/share/legkyi-dev` (outside the repo), port 8100, `DEMO=1`.

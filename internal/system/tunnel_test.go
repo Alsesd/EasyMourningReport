@@ -415,7 +415,7 @@ func TestDevModeNeverStartsTheTunnel(t *testing.T) {
 	if f.tun.StartIfEnabled() != nil {
 		t.Fatal("development mode: no tunnel at start-up")
 	}
-	if s := f.tun.Start("y", true); s.State != "error" || !strings.Contains(s.Error, "DEV=1") {
+	if s := f.tun.Start("y", true); s.State != "error" || !strings.Contains(s.Error, "Бета-збірка") {
 		t.Fatalf("development mode: the admin page cannot start it: %+v", s)
 	}
 	if s := f.tun.Status(); s.State == "running" || s.State == "starting" {

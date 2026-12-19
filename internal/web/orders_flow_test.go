@@ -15,7 +15,6 @@ type ordersFixture struct {
 }
 
 func newOrdersFixture(t *testing.T) *ordersFixture {
-	t.Setenv("DEV", "1")
 	v := newV2(t)
 	if _, err := v.e.st.W.Exec("UPDATE products SET kind = 'service' WHERE id = ?", v.cross); err != nil {
 		t.Fatal(err)

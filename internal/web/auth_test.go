@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"legkyi/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -402,6 +403,9 @@ func TestEffectivePermissions(t *testing.T) {
 	var dto sessionDTO
 	json.Unmarshal(r.Body.Bytes(), &dto)
 	want := "management.dashboard.view,platform.audit.view,platform.organisations.manage,platform.roles.manage,platform.system.manage,platform.users.manage,reports.catalog.manage,reports.review,reports.settings.manage,transport.orders.manage,transport.orders.override,transport.orders.view_all"
+	if config.Beta { // the beta build adds the orders module; boss holds every platform-scope code
+		want = strings.Replace(want, "management.dashboard.view,", "management.dashboard.view,orders.view_all,", 1)
+	}
 	if strings.Join(dto.Permissions, ",") != want {
 		t.Fatalf("%v", dto.Permissions)
 	}

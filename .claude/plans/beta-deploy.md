@@ -1,6 +1,7 @@
 # Beta on the VPS next to production (proposal, waiting for the owner's approval)
 
-Status: **proposed 2026-12-19, nothing deployed.** Owner's request: the beta runs on the production VPS next to prod,
+Status: **proposed 2026-12-19, nothing deployed.** The beta is the `beta/order-desk` branch kept next to main (owner,
+2026-12-19: no env toggle); `legkyi-beta-up` builds that branch. Owner's request: the beta runs on the production VPS next to prod,
 on an isolated copy of the live database taken into a temporary folder, reachable over HTTPS at «mourning report /beta»
 with a huge warning that it is not the real app, started and stopped by hand only (never permanent).
 
@@ -23,7 +24,7 @@ Optional: a Cloudflare Access policy on `beta.<domain>` (only the owner's e-mail
 |---|---|
 | Database | `sqlite3 /var/lib/legkyi/reports.db ".backup"` into a fresh `mktemp -d /var/lib/legkyi-beta.XXXX` (0700); the beta never sees `/var/lib/legkyi` |
 | OS user | its own system user `legkyi-beta` (cannot read prod's 0700 folder); systemd sandbox like staging: `ProtectSystem=strict`, `ReadWritePaths=<temp>` only, `ProtectHome`, `PrivateTmp`, `MemoryMax=1G` |
-| Network | `DEV=1` (already in the app): listens on 127.0.0.1:8200 only, its own tunnel locked off; reached only through prod's tunnel route |
+| Network | the beta build itself (`config.Beta`, the beta branch; no env switch): listens on 127.0.0.1:8200 only, its own tunnel locked off; reached only through prod's tunnel route |
 | Keys | no copy of `secret.key` / `vapid.key`: new ones, so prod sessions do not work there and push cannot reach anyone |
 | Side effects on real people | in the copy: `DELETE FROM push_subscriptions` and `user_sessions`; no Telegram variables; `AUTO_UPDATE=0`; backups only inside the temp folder; reminders/day close only touch the copy |
 | Personal data | the copy lives only while the beta runs; `legkyi-beta-down` deletes the folder |
@@ -44,10 +45,10 @@ Prod's deploy, rollback, monitor and backups are untouched; the beta port (8200)
 
 ## 4. The warning in the app (app change, built with the beta)
 
-When `DEV=1`: a fixed red bar on every screen, the sign-in page included, that cannot be closed:
+In the beta build: a fixed red bar on every screen, the sign-in page included, that cannot be closed:
 «⚠ БЕТА — ТЕСТОВА КОПІЯ. Це не справжня програма: дані скопійовано з робочої бази <дата/час>, усі зміни буде
-видалено, у робочу програму нічого не потрапляє.» Plus the tab title «[БЕТА] …» and a different theme colour.
-The server tells the page through `/healthz`/`/api/v1/meta` (`dev: true`, copy time from an env var).
+видалено, у робочу програму нічого не потрапляє.» Plus the tab title «[БЕТА] …» and a different theme colour; the installed PWA icon is bright pink instead of blue (owner, 2026-12-19).
+The server tells the page through `/healthz`/`/api/v1/meta` (`beta: true`, copy time from an env var).
 
 ## 5. What needs the owner
 

@@ -27,13 +27,13 @@ type RitualSlot struct {
 // TripSlot is one car part of an order. For the delivery Place is the pickup place, for the carriers it is the final
 // point (FinalKind "cemetery" or "cremation"). CarID 0 = no car chosen yet.
 type TripSlot struct {
-	PlaceID   int64
-	Departure string // free-text pickup when the place is not in the list
+	PlaceID     int64
+	Departure   string // free-text pickup when the place is not in the list
 	Destination string // the delivery's free-text destination when there is no ritual
-	FinalKind string
-	Time      string // "HH:MM"; for the carriers after a ritual the provider uses the ritual's end
-	CarID     int64
-	Count     int // the carriers' men (4 or 6); 0 for the delivery
+	FinalKind   string
+	Time        string // "HH:MM"; for the carriers after a ritual the provider uses the ritual's end
+	CarID       int64
+	Count       int // the carriers' men (4 or 6); 0 for the delivery
 }
 
 // BookingRequest is everything the provider needs to check, hold or book an order's resources. By is the acting user

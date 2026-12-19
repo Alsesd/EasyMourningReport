@@ -1,8 +1,9 @@
 # Orders module (beta)
 
 The order desk: the client's order with its general fields, goods and services, drafts with autosave, the order's
-history, the preparation list of goods and the rituals scheme. **Beta**: it is installed only when the server runs with
-`DEV=1` (development mode). Off, it has no routes, permissions or menu entry; its data, if any, stays in the database untouched.
+history, the preparation list of goods and the rituals scheme. **Beta**: it exists only on the `beta/order-desk` branch, kept next to main.
+There is no switch: a build from that branch (`config.Beta = true`) installs it, listens on 127.0.0.1 only and never
+starts the public tunnel. Main has no orders routes, permissions or menu entry. Set `config.Beta` to false when merging.
 
 ## How it relates to the other modules
 

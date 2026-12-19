@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"maps"
-	"os"
 	"slices"
 	"time"
 
@@ -21,12 +20,16 @@ import (
 
 type Registry struct{ Modules []core.Module }
 
-// Beta modules (the order desk) are installed only in the development mode (DEV=1, see config.IsDev). Off, the
-// orders module does not exist: no routes, permissions or menu entry; its tables stay empty and transport behaves
+// Beta modules (the order desk) are installed only in a beta build (config.Beta, true on the beta branch). In main
+// the orders module does not exist: no routes, permissions or menu entry; its tables stay empty and transport behaves
 // as without it.
 func Installed() *Registry {
-	return installed(config.IsDev(os.Getenv))
+	return installed(config.Beta)
 }
+
+// Main is the module set of a main build, without the beta modules. The frozen API contracts describe it, so the
+// contract test runs against it even on the beta branch: the beta must not change what main serves.
+func Main() *Registry { return installed(false) }
 
 func installed(betaOrders bool) *Registry {
 	mods := []core.Module{platform.Module, reports.Module, transport.Module, management.Module}

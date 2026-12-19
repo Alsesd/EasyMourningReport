@@ -139,7 +139,9 @@ func TestBookingConfirmAmendCancel(t *testing.T) {
 	if err := f.write(func(tx *sql.Tx) error { return f.b.Confirm(context.Background(), tx, bad, f.e.now) }); err == nil {
 		t.Fatal("confirm without a name")
 	}
-	if err := f.write(func(tx *sql.Tx) error { return f.b.Confirm(context.Background(), tx, f.req("orders:7", "10:00"), f.e.now) }); err != nil {
+	if err := f.write(func(tx *sql.Tx) error {
+		return f.b.Confirm(context.Background(), tx, f.req("orders:7", "10:00"), f.e.now)
+	}); err != nil {
 		t.Fatalf("confirm over its own hold: %v", err)
 	}
 	var id int64
@@ -153,7 +155,9 @@ func TestBookingConfirmAmendCancel(t *testing.T) {
 		t.Fatalf("hold left after confirm: %d", holds)
 	}
 	// Twice is refused; the desk's transport form cannot change it.
-	if err := f.write(func(tx *sql.Tx) error { return f.b.Confirm(context.Background(), tx, f.req("orders:7", "10:00"), f.e.now) }); err == nil {
+	if err := f.write(func(tx *sql.Tx) error {
+		return f.b.Confirm(context.Background(), tx, f.req("orders:7", "10:00"), f.e.now)
+	}); err == nil {
 		t.Fatal("confirmed twice")
 	}
 	if w := f.post(f.a, "PUT", "/api/v1/transport/orders/"+itoa(int(id)), ritualOrder("Петренко", "АА 1001 АА", "08:00", testHall, "12:00")); w.Code != 409 ||

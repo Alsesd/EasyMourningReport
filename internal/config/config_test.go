@@ -128,19 +128,22 @@ func TestLoadEnvFileWindowsEncodings(t *testing.T) {
 	}
 }
 
-func TestDevModeListensOnLocalhostOnly(t *testing.T) {
-	c, err := Load(env(map[string]string{"DEV": "1", "HOST": "0.0.0.0", "LEGKYI_DATA_DIR": t.TempDir()}), t.TempDir())
+func TestBetaBuildListensOnLocalhostOnly(t *testing.T) {
+	defer func(b bool) { buildBeta = b }(buildBeta)
+	buildBeta = true
+	c, err := Load(env(map[string]string{"HOST": "0.0.0.0", "LEGKYI_DATA_DIR": t.TempDir()}), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !c.Dev || c.Host != "127.0.0.1" {
-		t.Fatalf("dev: %v host %q", c.Dev, c.Host)
+	if !c.Beta || c.Host != "127.0.0.1" {
+		t.Fatalf("beta: %v host %q", c.Beta, c.Host)
 	}
+	buildBeta = false
 	c, err = Load(env(map[string]string{"HOST": "0.0.0.0", "LEGKYI_DATA_DIR": t.TempDir()}), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Dev || c.Host != "0.0.0.0" {
-		t.Fatalf("not dev: %v host %q", c.Dev, c.Host)
+	if c.Beta || c.Host != "0.0.0.0" {
+		t.Fatalf("main build: %v host %q", c.Beta, c.Host)
 	}
 }

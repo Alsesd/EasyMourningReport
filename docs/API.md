@@ -179,7 +179,7 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 
 ## Orders module endpoints (beta)
 
-Only when the server runs with `DEV=1` (development mode); otherwise these routes do not exist (404).
+Only in the beta build (the `beta/order-desk` branch, `config.Beta`); main has no such routes (404).
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
