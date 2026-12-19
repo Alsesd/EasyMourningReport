@@ -3,7 +3,7 @@
  * back while the desk keeps typing, which booking parts are chosen, and the times the pickers compare.
  */
 
-import type { Booking, Order, OrderInput, ProductKind, TripPick } from "./types";
+import type { Booking, Details, Order, OrderInput, ProductKind, TripPick } from "./types";
 
 /** A line as the form holds it; `key` is stable across saves (new lines have id 0 until the server answers). */
 export interface FormLine {
@@ -26,6 +26,7 @@ export interface OrderForm {
   notes: string;
   military: boolean;
   booking: Booking;
+  details: Details;
   lines: FormLine[];
 }
 
@@ -40,8 +41,34 @@ export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
   return { place_id: 0, departure: "", destination: "", final_kind: "", time: "", car_id: 0, count: 0, ...patch };
 }
 
+export function emptyDetails(): Details {
+  return {
+    customer: "",
+    customer_phone: "",
+    certificate: "",
+    settlement: "",
+    street: "",
+    row: "",
+    sector: "",
+    plot: "",
+    burial_time: "",
+    goods_address: "",
+    goods_time: "",
+    body_address: "",
+    body_time: "",
+    service_address: "",
+    service_time: "",
+    marker: "",
+    ribbons: [],
+    other: "",
+    payment: "",
+    receipt_no: "",
+    receipt_date: "",
+  };
+}
+
 export function emptyForm(date: string): OrderForm {
-  return { service_date: date, deceased: "", notes: "", military: false, booking: emptyBooking(), lines: [] };
+  return { service_date: date, deceased: "", notes: "", military: false, booking: emptyBooking(), details: emptyDetails(), lines: [] };
 }
 
 export function formFromOrder(o: Order): OrderForm {
@@ -56,6 +83,7 @@ export function formFromOrder(o: Order): OrderForm {
       carriers: o.booking.carriers ? { ...o.booking.carriers } : null,
       same_car: o.booking.same_car,
     },
+    details: { ...emptyDetails(), ...o.details, ribbons: [...(o.details?.ribbons ?? [])] },
     lines: o.items.map((it) => ({
       key: `i${it.id}`,
       id: it.id,
@@ -80,6 +108,7 @@ export function toInput(f: OrderForm, revision?: number): OrderInput {
     notes: f.notes,
     military: f.military,
     booking: f.booking,
+    details: f.details,
     items: f.lines.map((l) => ({
       id: l.id,
       product_id: l.product_id,

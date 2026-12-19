@@ -62,6 +62,7 @@ type orderDTO struct {
 	Notes            string        `json:"notes"`
 	Military         bool          `json:"military"`
 	Booking          Booking       `json:"booking"`
+	Details          Details       `json:"details"`
 	Items            []itemDTO     `json:"items"`
 	GoodsSumCents    int64         `json:"goods_sum_cents"`
 	ServicesSumCents int64         `json:"services_sum_cents"`
@@ -143,7 +144,7 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 	now := a.Now()
 	goods, services, total := o.Sums()
 	d := orderDTO{ID: o.ID, Status: o.Status, OrganisationID: o.OrgID, OrganisationName: o.OrgName, ServiceDate: o.ServiceDate,
-		Deceased: o.Deceased, Notes: o.Notes, Military: o.Military, Booking: o.Booking, Items: []itemDTO{},
+		Deceased: o.Deceased, Notes: o.Notes, Military: o.Military, Booking: o.Booking, Details: o.Details, Items: []itemDTO{},
 		GoodsSumCents: goods, ServicesSumCents: services, SumCents: total, Revision: o.Revision, CreatedBy: o.CreatedByName,
 		UpdatedBy: o.UpdatedByName, UpdatedAt: o.UpdatedAt, PlacedAt: o.PlacedAt, Problems: []Problem{},
 		Mine: c != nil && c.Org != nil && c.Org.ID == o.OrgID}
@@ -291,7 +292,7 @@ func readInput(r *http.Request) (Input, error) {
 		return in, err
 	}
 	raw := map[string]any{}
-	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "items", "reason"} {
+	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "details", "items", "reason"} {
 		if body.Has(k) {
 			raw[k] = body.Raw(k)
 		}

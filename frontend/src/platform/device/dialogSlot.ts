@@ -7,7 +7,11 @@ const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((l) => l());
 
 /** `wanted` says the component wants to open its dialog; the result says it may. Releasing happens when it stops wanting. */
-export function useDialogSlot(wanted: boolean): boolean {
+/** Pages made for printing (`/print/...`) never get an offer dialog over them. */
+const printing = () => typeof window !== "undefined" && window.location.pathname.startsWith("/print/");
+
+export function useDialogSlot(want: boolean): boolean {
+  const wanted = want && !printing();
   const [id] = useState(() => Symbol("dialog"));
   const [, bump] = useState(0);
   useEffect(() => {

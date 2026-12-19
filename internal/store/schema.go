@@ -329,6 +329,8 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
 	// A transport order made from a client order (orders dev): its ref ("orders:<id>"); '' for a desk's own order.
 	{"transport_orders", "source_ref", "TEXT NOT NULL DEFAULT ''"},
+	// The order desk's general fields (the owner's contract form), JSON.
+	{"orders", "details", "TEXT NOT NULL DEFAULT '{}'"},
 	{"transport_orders", "is_military", "INTEGER NOT NULL DEFAULT 0"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},

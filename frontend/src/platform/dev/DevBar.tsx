@@ -16,7 +16,7 @@ export function DevBar() {
     <div
       role="alert"
       data-testid="dev-bar"
-      className="sticky top-0 z-[1000] w-full border-b-4 border-black px-3 py-2 text-center text-sm font-semibold leading-snug text-white"
+      className="sticky top-0 z-[1000] w-full print:hidden border-b-4 border-black px-3 py-2 text-center text-sm font-semibold leading-snug text-white"
       style={{ background: "repeating-linear-gradient(-45deg, #c8102e 0 18px, #a50d26 18px 36px)" }}
     >
       ⚠ DEV — ТЕСТОВА КОПІЯ. Це не справжня програма

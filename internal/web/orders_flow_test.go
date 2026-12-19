@@ -30,6 +30,7 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 
 func (f *ordersFixture) draftBody(rev any, at string) map[string]any {
 	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Петро", "notes": "",
+		"details": map[string]any{"customer": "Петренко Олена", "settlement": "Київ", "row": "3", "ribbons": []string{"Від дружини", " "}},
 		"booking": map[string]any{
 			"ritual":   map[string]any{"place_id": testHall, "start": at},
 			"carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car},
@@ -116,13 +117,15 @@ func TestOrderDeskFlow(t *testing.T) {
 	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body); w.Code != 422 {
 		t.Fatalf("correction without a reason: %d %s", w.Code, w.Body)
 	}
+	body["details"] = map[string]any{"customer": "Петренко Олена", "settlement": "Київ", "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
 	body["reason"] = "родина попросила пізніше"
 	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
 	hist := d["history"].([]any)
 	last := hist[len(hist)-1].(map[string]any)
 	lines := strings.Join(toStrings(last["lines"]), "|")
 	if last["kind"] != "correction" || last["note"] != "родина попросила пізніше" || !strings.Contains(lines, "Хрест: ×1 → ×2") ||
-		!strings.Contains(lines, "11:00 → Зал №1, 13:00") || num(d["prepared_count"]) != 1 {
+		!strings.Contains(lines, "11:00 → Зал №1, 13:00") || !strings.Contains(lines, "Ряд: 3 → 4") || !strings.Contains(lines, "Написи на стрічках: Від дружини → Від дружини | Від дітей") ||
+		len(d["details"].(map[string]any)["ribbons"].([]any)) != 2 || num(d["prepared_count"]) != 1 {
 		t.Fatalf("correction: %v", last)
 	}
 	// Rituals: own with names and sum; the other division sees the hall busy without a name.

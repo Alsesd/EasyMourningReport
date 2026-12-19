@@ -25,6 +25,31 @@ export interface Booking {
   same_car: boolean;
 }
 
+/** The general fields of the contract form («Договір-замовлення»); empty times are taken from the booking on print. */
+export interface Details {
+  customer: string;
+  customer_phone: string;
+  certificate: string;
+  settlement: string;
+  street: string;
+  row: string;
+  sector: string;
+  plot: string;
+  burial_time: string;
+  goods_address: string;
+  goods_time: string;
+  body_address: string;
+  body_time: string;
+  service_address: string;
+  service_time: string;
+  marker: string;
+  ribbons: string[];
+  other: string;
+  payment: "" | "cash" | "cashless";
+  receipt_no: string;
+  receipt_date: string;
+}
+
 export interface OrderItem {
   id: number;
   kind: ProductKind;
@@ -92,6 +117,7 @@ export interface Order {
   notes: string;
   military: boolean;
   booking: Booking;
+  details: Details;
   items: OrderItem[];
   goods_sum_cents: number;
   services_sum_cents: number;
@@ -129,6 +155,7 @@ export interface OrderInput {
   notes: string;
   military: boolean;
   booking: Booking;
+  details: Details;
   items: ItemInput[];
   reason?: string;
 }

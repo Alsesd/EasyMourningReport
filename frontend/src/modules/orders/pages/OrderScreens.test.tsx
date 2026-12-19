@@ -9,6 +9,8 @@ import OrderPage from "./OrderPage";
 import OrdersPage from "./OrdersPage";
 import { todayIso } from "../i18n";
 import type { Catalog, Order, Ritual } from "../types";
+import { emptyDetails } from "../draft";
+import PrintPage from "./PrintPage";
 
 const session: SessionDTO = {
   user_id: 3,
@@ -47,6 +49,7 @@ function order(over: Partial<Order> = {}): Order {
     notes: "",
     military: false,
     booking: { ritual: null, delivery: null, carriers: null, same_car: false },
+    details: emptyDetails(),
     items: [],
     goods_sum_cents: 0,
     services_sum_cents: 0,
@@ -79,6 +82,7 @@ function renderAt(path: string, routes: Record<string, unknown>): Call[] {
           <Routes>
             <Route path="/admin/orders" element={<OrdersPage />} />
             <Route path="/admin/orders/:id" element={<OrderPage />} />
+            <Route path="/print/order/:id" element={<PrintPage />} />
           </Routes>
         </MemoryRouter>
       </AuthProvider>
@@ -193,5 +197,52 @@ describe("order desk", () => {
     expect(card.textContent).toContain("Морг №1 → Зал «Світлиця» → Кладовище");
     expect(card.textContent).toContain("3 позиції");
     expect(within(card).getByRole("link", { name: "Відкрити замовлення" }).getAttribute("href")).toBe("/admin/orders/5");
+  });
+});
+
+describe("the contract", () => {
+  it("fills the contract's general fields on the form (autosaved with the draft)", async () => {
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ deceased: "Іваненко" }), "PUT /api/v1/orders/5/draft": order({ revision: 2 }) });
+    fireEvent.change(await screen.findByRole("textbox", { name: /Замовник \(ПІБ\)/ }), { target: { value: "Іваненко Олена" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати стрічку" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Стрічка 1" }), { target: { value: "Від дружини" } });
+    await waitFor(() => {
+      const put = calls.filter((c) => c.method === "PUT").pop();
+      expect((put?.body as { details?: { customer: string; ribbons: string[] } })?.details).toMatchObject({ customer: "Іваненко Олена", ribbons: ["Від дружини"] });
+    });
+  });
+
+  it("prints the filled contract: parties, lines, sum in words, ribbons, payment", async () => {
+    const placed = order({
+      status: "placed",
+      deceased: "Іваненко Петро Іванович",
+      placed_at: Math.floor(new Date("2026-12-19T12:00:00").getTime() / 1000),
+      service_date: "2026-12-20",
+      details: { ...emptyDetails(), customer: "Іваненко Олена", settlement: "Київ", row: "3", ribbons: ["Від дружини", "Від дітей"], payment: "cash", receipt_no: "127" },
+      items: [
+        { id: 11, kind: "goods", product_id: 1, name: "Вінок малий", unit_price_cents: 1245000, quantity: 1, ready_by: "", prepared_at: 0, prepared_by: "", sum_cents: 1245000, catalog_price_cents: 1245000, due: "", overdue: false },
+      ],
+      sum_cents: 1245000,
+      transport: { status: "accepted", status_label: "Прийнято", ritual: { place_id: 4, name: "Зал «Світлиця»", start: "10:00", end: "12:00" }, delivery: null, carriers: { from: "Зал «Світлиця»", to: "Байкове кладовище", start: "12:00", end: "13:00", car_id: 1, plate: "АА 1111 АА", car_label: "" }, changes: [] },
+    });
+    renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
+    const doc = await screen.findByRole("article");
+    const text = doc.textContent ?? "";
+    expect(text).toContain("ДОГОВІР-ЗАМОВЛЕННЯ");
+    expect(text).toContain("Іваненко Олена");
+    expect(text).toContain("Іваненко Петро Іванович");
+    expect(text).toContain("Байкове кладовище, Київ");
+    expect(text).toContain("Вінок малий");
+    expect(text).toContain("дванадцять тисяч чотириста п’ятдесят гривень 00 копійок");
+    expect(text).toContain("Зал «Світлиця»"); // п. 5 from the booking
+    expect(text).toContain("127");
+    expect(within(doc).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Від дружини", "Від дітей"]);
+    expect(text).not.toContain("ЧЕРНЕТКА");
+    expect(screen.getByRole("button", { name: "Друкувати" })).toBeDefined();
+  });
+
+  it("offers printing on the order card", async () => {
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ status: "placed", deceased: "Іваненко" }) });
+    expect((await screen.findByRole("link", { name: "Друкувати договір" })).getAttribute("href")).toBe("/print/order/5");
   });
 });

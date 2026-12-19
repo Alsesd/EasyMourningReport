@@ -7,7 +7,9 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, PencilLine } from "lucide-react";
+import { Ban, PencilLine, Printer } from "lucide-react";
+import { Link } from "react-router-dom";
+import { buttonClass } from "@/ui/Button";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/Dialog";
@@ -235,8 +237,13 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           {t.cancelledBanner}
         </p>
       )}
-      {editable && (
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Link to={`/print/order/${order.id}`} className={buttonClass("outline")}>
+          <Printer className="h-4 w-4" aria-hidden="true" />
+          {t.print}
+        </Link>
+        {editable && (
+          <>
           <Button type="button" onClick={() => setAsking("correction")}>
             <PencilLine className="h-4 w-4" aria-hidden="true" />
             {t.correction}
@@ -245,8 +252,9 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             <Ban className="h-4 w-4" aria-hidden="true" />
             {t.cancelOrder}
           </Button>
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       <Section id="summary" title={formatDayReadable(order.service_date)}>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">

@@ -82,6 +82,7 @@ type Order struct {
 	UpdatedByName                string
 	CreatedAt, UpdatedAt         int64
 	PlacedAt                     int64
+	Details                      Details
 	Items                        []Item
 }
 
@@ -103,21 +104,25 @@ func (o Order) Sums() (goods, services, total int64) {
 var errNotFound = errors.New("order not found")
 
 const orderCols = `o.id, o.organisation_id, org.name, o.status, o.service_date, o.deceased, o.notes, o.military, o.booking, o.hold_until,
-	o.revision, COALESCE(o.created_by_id, 0), o.created_by_name, o.updated_by_name, o.created_at, o.updated_at, o.placed_at`
+	o.revision, COALESCE(o.created_by_id, 0), o.created_by_name, o.updated_by_name, o.created_at, o.updated_at, o.placed_at, o.details`
 
 type scanner interface{ Scan(dest ...any) error }
 
 func scanOrder(r scanner) (Order, error) {
 	var o Order
 	var mil int
-	var booking string
+	var booking, details string
 	err := r.Scan(&o.ID, &o.OrgID, &o.OrgName, &o.Status, &o.ServiceDate, &o.Deceased, &o.Notes, &mil, &booking, &o.HoldUntil,
-		&o.Revision, &o.CreatedByID, &o.CreatedByName, &o.UpdatedByName, &o.CreatedAt, &o.UpdatedAt, &o.PlacedAt)
+		&o.Revision, &o.CreatedByID, &o.CreatedByName, &o.UpdatedByName, &o.CreatedAt, &o.UpdatedAt, &o.PlacedAt, &details)
 	if err != nil {
 		return o, err
 	}
 	o.Military = mil != 0
 	_ = json.Unmarshal([]byte(booking), &o.Booking)
+	_ = json.Unmarshal([]byte(details), &o.Details)
+	if o.Details.Ribbons == nil {
+		o.Details.Ribbons = []string{}
+	}
 	return o, nil
 }
 
@@ -179,9 +184,10 @@ func loadOrder(ctx context.Context, q core.Querier, id int64) (Order, error) {
 // deleted), bumps the revision and returns it.
 func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now time.Time) error {
 	booking, _ := json.Marshal(o.Booking)
+	details, _ := json.Marshal(o.Details)
 	o.Revision++
-	if _, err := tx.ExecContext(ctx, `UPDATE orders SET service_date = ?, deceased = ?, notes = ?, military = ?, booking = ?, revision = ?,
-		updated_by_name = ?, updated_at = ? WHERE id = ?`, o.ServiceDate, o.Deceased, o.Notes, b2i(o.Military), string(booking), o.Revision,
+	if _, err := tx.ExecContext(ctx, `UPDATE orders SET service_date = ?, deceased = ?, notes = ?, military = ?, booking = ?, details = ?, revision = ?,
+		updated_by_name = ?, updated_at = ? WHERE id = ?`, o.ServiceDate, o.Deceased, o.Notes, b2i(o.Military), string(booking), string(details), o.Revision,
 		userName, now.Unix(), o.ID); err != nil {
 		return err
 	}
@@ -271,6 +277,7 @@ type Input struct {
 	Notes       string   `json:"notes"`
 	Military    bool     `json:"military"`
 	Booking     Booking  `json:"booking"`
+	Details     Details  `json:"details"`
 	Items       []ItemIn `json:"items"`
 	Reason      string   `json:"reason"`
 }
@@ -325,6 +332,7 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 		errs.add("Не довше 1000 символів", "notes")
 	}
 	n.Military = in.Military
+	n.Details = in.Details.clean(&errs)
 	b := in.Booking
 	if r := b.Ritual; r != nil && !optTime(r.Start) {
 		errs.add("Час має мати вигляд 09:30", "booking", "ritual", "start")
@@ -406,6 +414,9 @@ func problems(o Order) []Problem {
 	out := []Problem{}
 	if o.Deceased == "" {
 		out = append(out, Problem{"deceased", "Вкажіть ПІБ померлого"})
+	}
+	if o.Details.Customer == "" {
+		out = append(out, Problem{"details.customer", "Вкажіть замовника"})
 	}
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
@@ -515,6 +526,7 @@ func diffLines(old, n Order) []string {
 	if old.Notes != n.Notes {
 		out = append(out, "Примітки: "+orNone(old.Notes)+" → "+orNone(n.Notes))
 	}
+	out = append(out, detailDiff(old.Details, n.Details)...)
 	if old.Military != n.Military {
 		out = append(out, map[bool]string{true: "Позначено як військове", false: "Знято позначку «військове»"}[n.Military])
 	}

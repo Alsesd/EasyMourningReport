@@ -43,7 +43,10 @@ use an account inside a division. The dev build creates the role «Стіл за
 
 The order page (`/admin/orders/:id`, `new` for an empty form):
 
-- **Draft**: «Загальні відомості» (placeholder until the owner's form), «Обряд і транспорт» (hall with its free
+- **Draft**: the contract's general fields (customer, deceased and death certificate, grave: settlement, street, row,
+  sector, plot, burial time; пп. 3–5 addresses and times; marker text, wreath ribbons, other obligations; payment by
+  cash with the receipt number and date or cashless; kept in `orders.details` as JSON, a customer is required for
+  «Готово»), «Обряд і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
   with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Готово до» per goods line).
@@ -53,8 +56,13 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
 - **Placed**: read-only card (summary, transport as the dispatcher holds it, «Диспетчер змінив», «Підготовка N/M»
   with ticks, services, history). «Коригування» asks for a reason, opens the form without autosave and saves every
   change in one step; «Скасувати замовлення» asks for a reason too.
+- **Print** (`/print/order/:id`, no menu; «Друкувати договір» on the card, «Переглянути договір» on a draft, which
+  prints with a «ЧЕРНЕТКА» mark): the owner's form «Договір-замовлення на організацію та проведення поховання» filled
+  from the order, every line in the services table (ПДВ «—»), the total in words, blanks left to fill by hand. Empty
+  addresses and times of пп. 4–5 come from the booking (the delivery's pickup, the ritual hall), the cemetery from the
+  carrying-out. The «пеня» amount stays a blank.
 
 ## Status
 
 Phases 1–7 done on `dev` (contract, transport provider, backend, screens, «Коригування», preparation, «Обряди»).
-Phase 8 (the general fields from the owner's order form) waits for the form.
+Phase 8 done: the contract's general fields and the printed contract.

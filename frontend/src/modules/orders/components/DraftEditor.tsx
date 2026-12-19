@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle2, CloudOff, Loader2, Trash2 } from "lucide-react";
+import { CheckCircle2, CloudOff, Loader2, Printer, Trash2 } from "lucide-react";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { Button } from "@/ui/Button";
 import { Notice } from "@/ui/Notice";
@@ -186,6 +186,18 @@ export function DraftEditor({
               {saveText}
             </p>
           </div>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={placing || !server}
+            onClick={async () => {
+              const saved = await d.flush();
+              if (saved) navigate(`/print/order/${saved.id}`);
+            }}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            {t.printPreview}
+          </Button>
           <Button type="button" variant="ghost" onClick={remove} disabled={placing}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             {t.deleteDraft}
