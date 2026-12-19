@@ -12,7 +12,7 @@ and live in `.claude/`.
 | [security.md](security.md) | Sessions, passkeys, headers, dependencies, known limitations |
 | [modules/reports.md](modules/reports.md) | Monthly reports module |
 | [modules/transport.md](modules/transport.md) | Transport module |
-| [modules/orders.md](modules/orders.md) | Orders module (beta, `BETA_ORDERS=1`) |
+| [modules/orders.md](modules/orders.md) | Orders module (beta, `DEV=1` (development mode)) |
 | [ux-contract.md](ux-contract.md) | Interface rules and workflow invariants |
 | [design-system.md](design-system.md) | Visual language, tokens, components (the canonical design contract) |
 | [DESIGN.md](DESIGN.md) | Responsive behaviour of the store and admin screens, price editing rules |

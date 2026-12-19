@@ -1,6 +1,6 @@
 # Order desk: client orders in their own slice, booking through a core contract
 
-**Phase 1 done 2026-12-19 (contract, switch, products.kind, catalogue endpoint, productSearch in platform/search). Status: v2, approved as a BETA dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is beta"). Checkpoint tag `checkpoint/pre-orders-beta` marks the code before this module. Built behind `BETA_ORDERS=1` (§11).**
+**Phase 1 done 2026-12-19 (contract, switch, products.kind, catalogue endpoint, productSearch in platform/search). Status: v2, approved as a BETA dev test on 2026-12-19 (defaults in §10 accepted: "whatever, it is beta"). Checkpoint tag `checkpoint/pre-orders-beta` marks the code before this module. Built behind `DEV=1` (development mode) (§11).**
 v1 (the order grown out of `transport_orders`) is replaced: the owner wants the order separated from the transport
 logic, because more order features are coming ("and that's not all").
 
@@ -235,7 +235,7 @@ the roles that hold `transport.create` today get `orders.create`.
 ## 8. Phases (verify gate + e2e after each)
 
 1. Contract + skeleton: `core/bookings.go`, `Module.Bookings` + `Services.Bookings` wiring, empty `orders` module
-   registered behind `BETA_ORDERS=1`, boundaries rule, `productSearch` to `platform/`, `products.kind` (§12).
+   registered behind `DEV=1` (development mode), boundaries rule, `productSearch` to `platform/`, `products.kind` (§12).
 2. Transport provider: holds table + busy/schedule counting, `source_ref`, Availability/Hold/Release/Confirm/State.
 3. Orders backend: tables, drafts/autosave/hold/complete/delete, history.
 4. Orders UI: form, pickers with the hold button, goods and services sections, drafts list, Готово.
@@ -270,7 +270,7 @@ Docs per phase: new `docs/modules/orders.md`, `docs/modules/transport.md` (holds
 
 ## 11. Beta switch
 
-The whole module is a dev test. `orders.Module` is registered only when `BETA_ORDERS=1` (read in
+The whole module is a dev test. `orders.Module` is registered only when `DEV=1` (development mode) (read in
 `registry.Installed()` through config, documented in `.env.example`). Off: no orders routes, permissions or nav; the
 tables exist empty; the transport provider is still built (holds table empty, `source_ref` always '') so transport
 behaves exactly as before. Removing the beta = drop the module from the registry; transport keeps working.

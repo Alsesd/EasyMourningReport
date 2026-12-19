@@ -16,6 +16,9 @@ const AppName = "LegkyiZvit"
 
 // Config holds everything Slice 1 needs from the environment.
 type Config struct {
+	// Dev (DEV=1) is the development mode: beta modules are installed, the app listens on 127.0.0.1 only and the
+	// public tunnel never starts, so a beta is never reachable from outside this machine.
+	Dev          bool
 	Host         string
 	Port         string
 	DataDir      string
@@ -49,8 +52,14 @@ func Load(getenv Getenv, appDir string) (Config, error) {
 	if every < 1 {
 		every = 1
 	}
+	dev := IsDev(getenv)
+	host := orDefault(getenv("HOST"), "127.0.0.1")
+	if dev {
+		host = "127.0.0.1"
+	}
 	return Config{
-		Host:         orDefault(getenv("HOST"), "127.0.0.1"),
+		Dev:          dev,
+		Host:         host,
 		Port:         orDefault(getenv("PORT"), "8000"),
 		DataDir:      dataDir,
 		BackupsDir:   filepath.Clean(backups),
@@ -235,4 +244,13 @@ func decodeUTF16(b []byte, bigEndian bool) string {
 		}
 	}
 	return string(utf16.Decode(u))
+}
+
+// IsDev reports the development mode: DEV=1 (also true/yes/on).
+func IsDev(getenv Getenv) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv("DEV"))) {
+	case "1", "true", "yes", "on":
+		return true
+	}
+	return false
 }

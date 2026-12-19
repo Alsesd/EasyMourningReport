@@ -1,4 +1,4 @@
-// Package orders is the order desk (BETA, registered only with BETA_ORDERS=1): the client's order with its general
+// Package orders is the order desk (BETA, registered only with DEV=1): the client's order with its general
 // fields, goods and services, drafts with autosave, the order's history, the preparation list and the rituals scheme.
 // It owns no cars or places: it reserves them through core.Services.Bookings, which the transport module provides,
 // and reads products through core.Services.Catalog, which the reports module provides. It imports core only.

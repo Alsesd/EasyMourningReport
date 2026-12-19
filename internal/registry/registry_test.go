@@ -82,11 +82,11 @@ func TestOrdersBetaIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
 		return false
 	}
 	if has(installed(false)) {
-		t.Fatal("orders installed without BETA_ORDERS=1")
+		t.Fatal("orders installed outside DEV=1")
 	}
 	on := installed(true)
 	if !has(on) {
-		t.Fatal("orders missing with BETA_ORDERS=1")
+		t.Fatal("orders missing with DEV=1")
 	}
 	if _, _, ok := on.Permission("orders.create"); !ok {
 		t.Fatal("orders.create not offered with the beta on")

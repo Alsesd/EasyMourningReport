@@ -2,7 +2,7 @@
 
 The order desk: the client's order with its general fields, goods and services, drafts with autosave, the order's
 history, the preparation list of goods and the rituals scheme. **Beta**: it is installed only when the server runs with
-`BETA_ORDERS=1`. Off, it has no routes, permissions or menu entry; its data, if any, stays in the database untouched.
+`DEV=1` (development mode). Off, it has no routes, permissions or menu entry; its data, if any, stays in the database untouched.
 
 ## How it relates to the other modules
 

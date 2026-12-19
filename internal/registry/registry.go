@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"legkyi/internal/config"
 	"legkyi/internal/core"
 	"legkyi/internal/management"
 	"legkyi/internal/orders"
@@ -20,12 +21,11 @@ import (
 
 type Registry struct{ Modules []core.Module }
 
-// BetaOrders is the switch of the order-desk beta (BETA_ORDERS=1). Off, the orders module is not installed: no
-// routes, permissions or menu entry; its tables stay empty and transport behaves as without it.
-const BetaOrders = "BETA_ORDERS"
-
+// Beta modules (the order desk) are installed only in the development mode (DEV=1, see config.IsDev). Off, the
+// orders module does not exist: no routes, permissions or menu entry; its tables stay empty and transport behaves
+// as without it.
 func Installed() *Registry {
-	return installed(os.Getenv(BetaOrders) == "1")
+	return installed(config.IsDev(os.Getenv))
 }
 
 func installed(betaOrders bool) *Registry {

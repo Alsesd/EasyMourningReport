@@ -9,4 +9,4 @@
 - [feedback-docs-separation](feedback-docs-separation.md) - agent material in .claude/, human docs only in docs/ (user directive)
 - [feedback-no-ai-attribution](feedback-no-ai-attribution.md) - no AI attribution in commits or human docs; fixed commit author; enforced by blank `attribution` in .claude/settings.json (owner directive)
 - [project-biometric-login](project-biometric-login.md): root causes of the missing auto biometric prompt; conditional mediation on the login page
-- [project-order-desk](project-order-desk.md) - order-desk BETA behind BETA_ORDERS=1 on branch beta/order-desk; checkpoint tag checkpoint/pre-orders-beta; plan .claude/plans/order-desk.md
+- [project-order-desk](project-order-desk.md) - order-desk BETA behind DEV=1 on branch beta/order-desk; checkpoint tag checkpoint/pre-orders-beta; plan .claude/plans/order-desk.md

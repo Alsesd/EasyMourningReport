@@ -147,7 +147,10 @@ func serve(exe string) (bool, error) {
 		log.Printf("auto-update is on (build %s); AUTO_UPDATE=0 turns it off", updater.Build.Tag)
 	}
 	go updater.Loop(ctx, 10*time.Minute, time.Duration(max(1, atoiEnv("AUTO_UPDATE_CHECK_HOURS", 6)))*time.Hour)
-	tun := &system.Tunnel{Root: cfg.DataDir, Port: cfg.Port, EnableByDefault: tunnelbin.Bundled}
+	tun := &system.Tunnel{Root: cfg.DataDir, Port: cfg.Port, EnableByDefault: tunnelbin.Bundled && !cfg.Dev, Off: cfg.Dev}
+	if cfg.Dev {
+		log.Printf("DEV=1: development mode — beta modules on, listening on %s only, tunnel off", cfg.Host)
+	}
 	if tunnelbin.Bundled {
 		tun.Bundled = tunnelbin.Extract
 	}
