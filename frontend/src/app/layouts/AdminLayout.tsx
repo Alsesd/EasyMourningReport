@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Outlet, NavLink, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ThemeToggle } from "@/ui/ThemeToggle";
@@ -10,6 +10,7 @@ import { NotificationBell } from "@/platform/notifications/NotificationBell";
 import { HubRailNav } from "@/platform/admin/HubNav";
 import { HUB_PATH } from "@/platform/admin/sections";
 import { adminSectionsFor, useModuleRegistry } from "@/platform/modules";
+import { BottomNavControl } from "@/platform/shell/bottomNav";
 import { cn } from "@/ui/utils";
 
 /** The record book's monogram: the two initials of «Легкий звіт» in the book serif. */
@@ -29,6 +30,8 @@ export default function AdminLayout() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const period = searchParams.get("period");
+  // A page with its own bottom bar hides the bottom navigation (see platform/shell/bottomNav).
+  const [navHidden, setNavHidden] = useState(false);
 
   const hubSections = adminSectionsFor(useModuleRegistry(), session?.permissions);
 
@@ -96,7 +99,7 @@ export default function AdminLayout() {
         </div>
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col pb-[calc(4.25rem+env(safe-area-inset-bottom))] lg:pb-0">
+      <div className={cn("flex min-h-screen min-w-0 flex-1 flex-col lg:pb-0", !navHidden && "pb-[calc(4.25rem+env(safe-area-inset-bottom))]")}>
         {/* Narrow screens: a slim bar with the brand and the personal controls. */}
         <header className="sticky top-0 z-30 flex min-h-[60px] print:hidden items-center justify-between gap-3 border-b border-border bg-page/95 px-4 lg:hidden">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -112,11 +115,14 @@ export default function AdminLayout() {
         </header>
 
         <main className="flex-1 px-4 pb-12 pt-6 print:p-0 sm:px-8 lg:px-12 lg:pt-10">
-          <Outlet />
+          <BottomNavControl.Provider value={setNavHidden}>
+            <Outlet />
+          </BottomNavControl.Provider>
         </main>
       </div>
 
       {/* Mobile bottom navigation keeps the daily destinations within thumb reach. */}
+      {!navHidden && (
       <nav
         aria-label={uk.nav.portalLabel}
         className="fixed bottom-0 left-0 right-0 z-40 grid print:hidden border-t border-border bg-surface px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
@@ -141,6 +147,7 @@ export default function AdminLayout() {
           );
         })}
       </nav>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -97,6 +97,11 @@ afterEach(() => {
 });
 
 describe("order desk", () => {
+  // Desktop by default (the test setup reports no media match, i.e. a phone); the phone flow stubs its own.
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+
   it("creates the draft on the first change (autosave) and finds goods with 3 suggestions", async () => {
     const calls = renderAt("/admin/orders/new", { "POST /api/v1/orders/drafts": [201, order({ deceased: "Іваненко" })] });
     const name = await screen.findByRole("textbox", { name: /ПІБ померлого/ });
@@ -118,6 +123,31 @@ describe("order desk", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Вкажіть ПІБ померлого");
     expect(calls.some((c) => c.url.includes("/complete"))).toBe(false);
+  });
+
+  describe("on a phone", () => {
+    const phone = () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      window.scrollTo = vi.fn();
+    };
+
+    it("walks the four steps with Назад / Далі and names the step of a problem at «Готово»", async () => {
+      phone();
+      const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [{ field: "booking.ritual.place_id", message: "Оберіть місце" }] }) });
+      expect(await screen.findByText("Крок 1 з 4 · Хто")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Готово" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+      expect(screen.getByText("Крок 2 з 4 · Обряд і транспорт")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Крок 3: Товари й послуги" }));
+      expect(screen.getByText("Крок 3 з 4 · Товари й послуги")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+      fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+      const jump = await screen.findByRole("button", { name: /Обряд і транспорт: Оберіть місце/ });
+      expect(calls.some((c) => c.url.includes("/complete"))).toBe(false);
+      fireEvent.click(jump);
+      expect(screen.getByText("Крок 2 з 4 · Обряд і транспорт")).toBeTruthy();
+    });
   });
 
   it("deletes a draft only after confirmation", async () => {
