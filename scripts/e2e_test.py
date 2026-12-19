@@ -29,6 +29,16 @@ def dismiss_first_login_dialogs(pg):
     assert pg.get_by_role("dialog").count() == 0, "the device setup must not open over the landing page"
 
 
+def fresh_device(context):
+    """Exercise the prompt on a fresh device even when headless Chromium denies notifications by default."""
+    context.add_init_script("""
+        if (typeof Notification !== "undefined") {
+            Object.defineProperty(Notification, "permission", { get: () => "default" });
+        }
+    """)
+    return context
+
+
 def dismiss_device_setup(pg):
     """After the person's second page the device setup (notifications / install) is offered once: «Пізніше»."""
     pg.wait_for_selector('[role="dialog"]', state="visible", timeout=5000)
@@ -102,7 +112,7 @@ def run_tests():
             # 1. Store Clerk Flow (Mobile viewport 390x844)
             # -------------------------------------------------------------
             print("\n--- 1. Testing Store Clerk Flow at 390x844 ---")
-            context = browser.new_context(viewport={"width": 390, "height": 844})
+            context = fresh_device(browser.new_context(viewport={"width": 390, "height": 844}))
             page = context.new_page()
 
             def on_console(msg):
@@ -304,7 +314,7 @@ def run_tests():
             # 2. Admin Flow (Desktop viewport 1280x800)
             # -------------------------------------------------------------
             print("\n--- 2. Testing Admin Flow at 1280x800 ---")
-            admin_context = browser.new_context(viewport={"width": 1280, "height": 800})
+            admin_context = fresh_device(browser.new_context(viewport={"width": 1280, "height": 800}))
             admin_page = admin_context.new_page()
             admin_page.on("console", on_console)
             admin_page.on("pageerror", lambda err: console_errors.append(f"[pageerror] {err}"))
