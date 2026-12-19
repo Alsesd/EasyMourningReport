@@ -828,7 +828,7 @@ func militaryMark(m bool) string {
 // trip (in_progress); otherwise it takes the car: each order it meets is bumped, which keeps the order (and its
 // hall), drops its car and tells the desk (history and audit).
 func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID int64, p *core.Caller, name, ip string) error {
-	conflicts, err := FindConflicts(ctx, tx, in, excludeID)
+	conflicts, err := FindConflicts(ctx, tx, in, excludeID, a.Now())
 	if err != nil || len(conflicts) == 0 {
 		return err
 	}
@@ -839,6 +839,11 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 	}
 	if !in.Military {
 		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0])}
+	}
+	for _, c := range conflicts {
+		if c.Hold { // a reservation is not an order: there is nothing to bump, the desk must wait or choose another car
+			return core.HTTPError{Status: 409, Detail: busyText(c)}
+		}
 	}
 	for _, c := range conflicts {
 		if c.RunID != 0 { // a goods run has no "bumped" state: the army cannot take its car

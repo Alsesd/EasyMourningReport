@@ -172,7 +172,7 @@ func (a *api) prepareRun(r *http.Request, tx *sql.Tx, in *RunInput, carID, exclu
 			in.Stops[i].Place = org.Name
 		}
 	}
-	conflicts, err := FindRunConflicts(r.Context(), tx, in.ServiceDate, car.Display(), in.Time, excludeRun)
+	conflicts, err := FindRunConflicts(r.Context(), tx, in.ServiceDate, car.Display(), in.Time, excludeRun, a.Now())
 	if err != nil {
 		return err
 	}

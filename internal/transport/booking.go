@@ -151,6 +151,9 @@ type Conflict struct {
 	Car                     string // the car as the new order spells it, or the place's name
 	Start, End              time.Time
 	Day                     time.Time // midnight of the service date the check ran for (zero: unknown)
+	// Hold: the resource is reserved by a draft client order for 20 minutes (orders beta), until HoldUntil.
+	Hold      bool
+	HoldUntil time.Time
 }
 
 // Span is the other side's busy block, "09:00–13:00". A time on another day than the one checked is marked, since
@@ -191,17 +194,18 @@ func showsCarBlock(status string) bool { return holdsCar(status) || status == Do
 // FindConflicts lists the orders and goods runs (other than the order excludeID) that hold a car or a place of the
 // new content at an overlapping time. The parts of one order never clash with each other. Run it in the same
 // transaction as the write that follows: with one writer that makes the check-and-book atomic.
-func FindConflicts(ctx context.Context, q core.Querier, in Input, excludeID int64) ([]Conflict, error) {
-	return findConflicts(ctx, q, in.ServiceDate, orderBookings(in.order()), excludeID, 0)
+// Live holds of draft client orders count as busy until they expire (now).
+func FindConflicts(ctx context.Context, q core.Querier, in Input, excludeID int64, now time.Time) ([]Conflict, error) {
+	return findConflicts(ctx, q, in.ServiceDate, orderBookings(in.order()), excludeID, 0, "", now)
 }
 
 // FindRunConflicts is the same check for a goods run's car (excludeRunID is the run itself on an edit).
-func FindRunConflicts(ctx context.Context, q core.Querier, date, car, at string, excludeRunID int64) ([]Conflict, error) {
+func FindRunConflicts(ctx context.Context, q core.Querier, date, car, at string, excludeRunID int64, now time.Time) ([]Conflict, error) {
 	var mine []Booking
 	if b, ok := runBooking(date, car, 0, at); ok {
 		mine = append(mine, b)
 	}
-	return findConflicts(ctx, q, date, mine, 0, excludeRunID)
+	return findConflicts(ctx, q, date, mine, 0, excludeRunID, "", now)
 }
 
 // neighbourDays are the day before, the day and the day after (blocks cross midnight).
@@ -242,7 +246,8 @@ func clash(mine, theirs []Booking) (Booking, Booking, bool) {
 	return Booking{}, Booking{}, false
 }
 
-func findConflicts(ctx context.Context, q core.Querier, date string, mine []Booking, excludeOrderID, excludeRunID int64) ([]Conflict, error) {
+// excludeRef leaves out the holds of one client order (its own reservation never blocks it).
+func findConflicts(ctx context.Context, q core.Querier, date string, mine []Booking, excludeOrderID, excludeRunID int64, excludeRef string, now time.Time) ([]Conflict, error) {
 	days, ok := neighbourDays(date)
 	if !ok || len(mine) == 0 {
 		return nil, nil
@@ -285,6 +290,25 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 			}
 		}
 	}
+	// Live holds of draft client orders.
+	holds, err := liveHolds(ctx, q, days, excludeRef, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range holds {
+		if m, t, ok := clash(mine, []Booking{h.Booking}); ok {
+			c := Conflict{OrganisationID: h.OrgID, Hold: true, HoldUntil: h.Until, Start: t.Start, End: t.End, Day: day}
+			if m.IsCar() {
+				c.Car = m.CarText
+			} else {
+				c.Place, c.Car, c.PlaceKind = true, m.Place, m.Kind
+				if c.PlaceKind == "" {
+					c.PlaceKind = t.Kind
+				}
+			}
+			out = append(out, c)
+		}
+	}
 	// Goods runs hold their car while planned or in progress.
 	rrows, err := q.QueryContext(ctx, `SELECT id, status, service_date, car_plate, time FROM transport_runs
 		WHERE service_date IN (?, ?, ?) AND status IN ('planned', 'in_progress') AND id != ? ORDER BY id`, append(append([]any{}, days...), excludeRunID)...)
@@ -310,6 +334,9 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 
 // placeBusyText explains a place refusal.
 func placeBusyText(c Conflict) string {
+	if c.Hold {
+		return "Місце «" + c.Car + "» зарезервоване іншим замовленням до " + c.HoldUntil.Format("15:04") + " (" + c.Span() + "). Оберіть інший час або місце."
+	}
 	if c.PlaceKind == MourningHouse {
 		// Halls are usually named «Зал прощання …»: do not say «Зал» twice.
 		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c.Car)), "зал") {
@@ -324,6 +351,9 @@ func placeBusyText(c Conflict) string {
 func busyText(c Conflict) string {
 	if c.Place {
 		return placeBusyText(c)
+	}
+	if c.Hold {
+		return "Авто " + c.Car + " зарезервоване іншим замовленням до " + c.HoldUntil.Format("15:04") + " (" + c.Span() + "). Оберіть інший час або авто."
 	}
 	if c.RunID != 0 {
 		return "Авто " + c.Car + " уже зайняте рейсом з доставки продукції: " + c.Span() + ". Оберіть інший час або авто."

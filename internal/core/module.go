@@ -97,7 +97,7 @@ type Module struct {
 	// Catalog lists the products other modules may offer for ordering, sorted by name (the shell hands the first
 	// module that provides it to every module as Services.Catalog).
 	Catalog func(ctx context.Context, q Querier) ([]CatalogProduct, error)
-	// Bookings offers the module's cars and places to other modules (see bookings.go); the shell hands the first
-	// module that provides it to every module as Services.Bookings.
-	Bookings Bookings
+	// Bookings builds the module's offer of cars and places to other modules (see bookings.go) from the shell's
+	// services; the shell hands the first module's provider to every module as Services.Bookings.
+	Bookings func(s Services) Bookings
 }

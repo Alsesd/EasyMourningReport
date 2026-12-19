@@ -29,18 +29,19 @@ type RitualSlot struct {
 type TripSlot struct {
 	PlaceID   int64
 	Departure string // free-text pickup when the place is not in the list
+	Destination string // the delivery's free-text destination when there is no ritual
 	FinalKind string
 	Time      string // "HH:MM"; for the carriers after a ritual the provider uses the ritual's end
 	CarID     int64
 	Count     int // the carriers' men (4 or 6); 0 for the delivery
 }
 
-// BookingRequest is everything the provider needs to check, hold or book an order's resources.
+// BookingRequest is everything the provider needs to check, hold or book an order's resources. By is the acting user
+// (their organisation is the order's), IP their address for the audit log.
 type BookingRequest struct {
 	Ref         BookingRef
-	OrgID       int64
-	UserID      int64
-	UserName    string
+	By          *Caller
+	IP          string
 	ServiceDate string // YYYY-MM-DD
 	Deceased    string
 	Notes       string
@@ -125,8 +126,9 @@ type StateTrip struct {
 
 // Bookings is what the owner of cars and places offers to other modules.
 type Bookings interface {
-	// Availability lists the day's places and cars; exclude is the asking order (its own hold/booking is Mine).
-	Availability(ctx context.Context, q Querier, date string, exclude BookingRef) (Availability, error)
+	// Availability lists the day's places and cars; exclude is the asking order (its own hold/booking is Mine);
+	// bookings of other organisations than orgID come without names.
+	Availability(ctx context.Context, q Querier, date string, exclude BookingRef, orgID int64, now time.Time) (Availability, error)
 	// Hold reserves the request's place and cars until now+HoldLength, replacing the ref's earlier hold. A taken
 	// resource returns *BookingConflict and holds nothing.
 	Hold(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) (until time.Time, err error)
@@ -138,7 +140,7 @@ type Bookings interface {
 	// the lines describing what changed.
 	Amend(ctx context.Context, tx *sql.Tx, req BookingRequest, reason string, now time.Time) ([]string, error)
 	// Cancel cancels a confirmed booking.
-	Cancel(ctx context.Context, tx *sql.Tx, ref BookingRef, reason string, userID int64, userName string, now time.Time) error
+	Cancel(ctx context.Context, tx *sql.Tx, ref BookingRef, reason string, by *Caller, ip string, now time.Time) error
 	// State reads the live bookings of refs (missing refs are absent from the map).
 	State(ctx context.Context, q Querier, refs []BookingRef, now time.Time) (map[BookingRef]BookingState, error)
 }

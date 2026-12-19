@@ -105,7 +105,7 @@ func TestFindConflictsCoversCarsPlacesAndNeighbouringDays(t *testing.T) {
 	check := func(in Input, exclude int64, want string) {
 		t.Helper()
 		in.ServiceDate = "2026-11-06"
-		cs, err := FindConflicts(ctx, tx, in, exclude)
+		cs, err := FindConflicts(ctx, tx, in, exclude, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

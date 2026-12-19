@@ -14,7 +14,20 @@ import (
 // services it may use and registers every route the module lists behind the permission check the route declares.
 // A module cannot register an unprotected route, and the shell never imports a module.
 
+// services builds what the shell hands to the modules. The booking provider is built last, from the other services
+// (it writes audit lines and notifications like the module's own handlers).
 func (a *App) services() core.Services {
+	s := a.baseServices()
+	for _, m := range a.Registry.Modules {
+		if m.Bookings != nil {
+			s.Bookings = m.Bookings(s)
+			break
+		}
+	}
+	return s
+}
+
+func (a *App) baseServices() core.Services {
 	var catalog func(ctx context.Context, q core.Querier) ([]core.CatalogProduct, error)
 	for _, m := range a.Registry.Modules {
 		if m.Catalog != nil {
@@ -22,16 +35,8 @@ func (a *App) services() core.Services {
 			break
 		}
 	}
-	var bookings core.Bookings
-	for _, m := range a.Registry.Modules {
-		if m.Bookings != nil {
-			bookings = m.Bookings
-			break
-		}
-	}
 	return core.Services{
 		Catalog:  catalog,
-		Bookings: bookings,
 		Read:     a.Store.R,
 		Write:    a.write,
 		Now:      a.now,

@@ -169,7 +169,7 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 		if err := a.Audit(tx, ip, p, "змінено замовлення транспорту вручну", core.JoinNames(o.OrganisationName, in.Deceased, in.ServiceDate, reason)); err != nil {
 			return err
 		}
-		if warnings, err = overrideWarnings(r.Context(), tx, in, id, status); err != nil {
+		if warnings, err = overrideWarnings(r.Context(), tx, in, id, status, a.Now()); err != nil {
 			return err
 		}
 		if o.SubmittedByID == 0 || o.SubmittedByID == p.ID {
@@ -191,9 +191,9 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 
 // overrideWarnings are the conflicts the overridden content has (worded like the refusals), for what the new status
 // still holds: a car while submitted, accepted or in progress, a place also while bumped.
-func overrideWarnings(ctx context.Context, q core.Querier, in Input, id int64, status string) ([]string, error) {
+func overrideWarnings(ctx context.Context, q core.Querier, in Input, id int64, status string, now time.Time) ([]string, error) {
 	out := []string{}
-	conflicts, err := FindConflicts(ctx, q, in, id)
+	conflicts, err := FindConflicts(ctx, q, in, id, now)
 	if err != nil {
 		return nil, err
 	}
