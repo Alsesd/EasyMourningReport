@@ -132,10 +132,7 @@ export function ContractFields({
             disabled={disabled}
             onChange={(e) => update((f) => ({ ...f, military: e.target.checked }))}
           />
-          <span>
-            {o.military}
-            <span className="block text-xs text-text-muted">{o.militaryHint}</span>
-          </span>
+          <span>{o.military}</span>
         </label>
         <Field label={o.notes} hint={t.notesHint} className="sm:col-span-2">
           <textarea

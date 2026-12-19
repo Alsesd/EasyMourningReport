@@ -66,7 +66,7 @@ export function ItemsSection({
             const newPrice = l.catalog_price_cents != null && l.catalog_price_cents !== l.unit_price_cents && !l.refresh_price;
             return (
               <li key={l.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-                <div className="min-w-[12rem] flex-1">
+                <div className="w-full sm:w-auto sm:min-w-[12rem] sm:flex-1">
                   <p className="font-medium text-text-main">{l.name}</p>
                   <p className={cn("figure text-sm", l.unit_price_cents > 0 ? "text-text-muted" : "text-destructive")}>
                     {l.unit_price_cents > 0 ? formatCurrency(l.unit_price_cents) : t.noPrice}
@@ -90,18 +90,20 @@ export function ItemsSection({
                   {problem && <p className="text-sm text-destructive">{problem}</p>}
                 </div>
                 {goods && (
-                  <div className="w-28">
+                  <div className="order-1 w-1/2 sm:w-28">
                     <TimeField
                       aria-label={`${t.readyBy}: ${l.name}`}
                       placeholder={t.readyBy}
                       title={t.readyByHint}
                       value={l.ready_by}
                       disabled={disabled}
+                      className="figure"
                       onChange={(v) => update((f) => ({ ...f, lines: f.lines.map((x) => (x.key === l.key ? { ...x, ready_by: v } : x)) }), "text")}
                     />
                   </div>
                 )}
                 <QuantityStepper
+                  className="sm:order-2"
                   value={l.quantity}
                   min={1}
                   max={100000}
@@ -109,9 +111,9 @@ export function ItemsSection({
                   label={`${t.quantity}: ${l.name}`}
                   onChange={(q) => update((f) => ({ ...f, lines: f.lines.map((x) => (x.key === l.key ? { ...x, quantity: Math.max(1, q) } : x)) }), "text")}
                 />
-                <span className="figure w-28 text-right font-medium text-text-main">{formatCurrency(l.unit_price_cents * l.quantity)}</span>
+                <span className="figure ml-auto w-28 text-right font-medium text-text-main sm:order-2 sm:ml-0">{formatCurrency(l.unit_price_cents * l.quantity)}</span>
                 {!disabled && (
-                  <Button type="button" variant="ghost" size="icon" aria-label={t.removeLine(l.name)} onClick={() => update((f) => ({ ...f, lines: f.lines.filter((x) => x.key !== l.key) }))}>
+                  <Button type="button" variant="ghost" size="icon" className="order-3 ml-auto sm:ml-0" aria-label={t.removeLine(l.name)} onClick={() => update((f) => ({ ...f, lines: f.lines.filter((x) => x.key !== l.key) }))}>
                     <X className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 )}

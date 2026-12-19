@@ -53,7 +53,6 @@ export const uk = {
     serviceDate: "Дата обряду",
     notes: "Примітки",
     military: "Військовий",
-    militaryHint: "Військові поховання мають пріоритет у диспетчера.",
     ritualSection: "Обряд і транспорт",
     funeralDate: "Дата похорону",
     funeralDatePrev: "Попередній день",
