@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 
 	"legkyi/internal/assets"
 	"legkyi/internal/config"
+	"legkyi/internal/devtest"
 	"legkyi/internal/platform"
 	"legkyi/internal/registry"
 	"legkyi/internal/store"
@@ -108,7 +110,8 @@ func serve(exe string) (bool, error) {
 	}
 	// The business zone (APP_TIMEZONE): "today" for the seed, the modules and the reminders.
 	sched := schedulerConfig()
-	if err := seed(st, sched.Loc); err != nil {
+	testMode, err := seed(st, sched.Loc, cfg.Dev)
+	if err != nil {
 		return false, err
 	}
 	backups := &store.Backups{Store: st, Dir: cfg.BackupsDir, Keep: cfg.BackupKeep}
@@ -180,7 +183,7 @@ func serve(exe string) (bool, error) {
 	deps := web.Deps{Access: access, Push: pusher, Logs: logRing,
 		Store: st, Assets: assets.FS(), Registry: registry.Installed(), Secret: secret, Backups: backups,
 		BackupEveryMin: cfg.BackupEveryM, Tunnel: tun,
-		DevCopyAt:    devCopyAt(cfg),
+		TestMode:     testMode,
 		CookieSecure: os.Getenv("COOKIE_SECURE") == "1",
 		PasskeyRPID:  strings.TrimSpace(os.Getenv("PASSKEY_RP_ID")), Updater: updater,
 		// Only the local cloudflared may set the client address (X-Forwarded-For).
@@ -188,6 +191,11 @@ func serve(exe string) (bool, error) {
 		Zone:    sched.Loc, // modules count days and months in the business zone, not the machine's
 	}
 	handler := web.New(deps)
+	if testMode {
+		if err := devtest.SeedOrders(handler, st.W, time.Now().In(sched.Loc)); err != nil {
+			log.Printf("test orders were not added: %v", err)
+		}
+	}
 	// Background jobs (the modules' daily reminders, notification pruning).
 	// REMINDER_AT is "HH:MM" in APP_TIMEZONE (default 14:30, Europe/Kyiv); "off" disables the reminder.
 	jobs.Go(func() { web.RunPushDispatcher(ctx, deps) })
@@ -269,23 +277,53 @@ func atoiEnv(k string, def int) int {
 
 // seed runs the first-run seed and the modules' backfills. now is in the business zone loc, so a module's "today"
 // is the desks' day, not the machine's.
-func seed(st *store.Store, loc *time.Location) error {
+//
+// In a dev build started with LEGKYI_TEST_DATA=1 an empty database becomes a test database (devtest): the modules'
+// demo data renamed to test names, plus test users, goods and services. testMode is true only for such a database.
+func seed(st *store.Store, loc *time.Location, dev bool) (testMode bool, err error) {
 	tx, err := st.W.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
 	now := time.Now().In(loc)
-	if err := platform.Seed(tx, os.Getenv, os.Stdout, now, registry.Installed().Seeds()...); err != nil {
-		return err
+	ctx := context.Background()
+	wantTest := devtest.Requested(dev, os.Getenv)
+	fresh := false
+	if wantTest {
+		if fresh, err = devtest.Fresh(ctx, tx); err != nil {
+			return false, err
+		}
+	}
+	getenv, out := os.Getenv, io.Writer(os.Stdout)
+	if wantTest && fresh { // no admin password banner: test users sign in without one
+		getenv, out = devtest.Getenv(os.Getenv), io.Discard
+	}
+	if err := platform.Seed(tx, getenv, out, now, registry.Installed().Seeds()...); err != nil {
+		return false, err
 	}
 	// Idempotent, insert-only backfills of the modules (e.g. the transport fleet from existing orders).
 	for _, startup := range registry.Installed().Startups() {
 		if err := startup(context.Background(), tx, now); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit()
+	if wantTest && fresh {
+		if err := devtest.SeedFixtures(ctx, tx, now); err != nil {
+			return false, err
+		}
+	}
+	if wantTest {
+		if testMode, err = devtest.IsTestDB(ctx, tx); err != nil {
+			return false, err
+		}
+		if testMode {
+			log.Printf("TEST MODE: test data only, sign-in without a password")
+		} else {
+			log.Printf("LEGKYI_TEST_DATA=1 ignored: this database was not created as a test database")
+		}
+	}
+	return testMode, tx.Commit()
 }
 
 func backupLoop(ctx context.Context, b *store.Backups, every time.Duration) {
@@ -346,12 +384,4 @@ func schedulerConfig() web.SchedulerConfig {
 	}
 	cfg.Loc = loc
 	return cfg
-}
-
-// devCopyAt is the time the dev's data was copied (DEV_COPY_AT from legkyi-dev-up), only in a dev build.
-func devCopyAt(cfg config.Config) string {
-	if !cfg.Dev {
-		return ""
-	}
-	return strings.TrimSpace(os.Getenv("DEV_COPY_AT"))
 }

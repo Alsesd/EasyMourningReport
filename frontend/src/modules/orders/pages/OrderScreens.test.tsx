@@ -218,7 +218,7 @@ describe("the contract", () => {
       deceased: "Іваненко Петро Іванович",
       placed_at: Math.floor(new Date("2026-12-19T12:00:00").getTime() / 1000),
       service_date: "2026-12-20",
-      details: { ...emptyDetails(), customer: "Іваненко Олена", settlement: "Київ", row: "3", ribbons: ["Від дружини", "Від дітей"], payment: "cash", receipt_no: "127" },
+      details: { ...emptyDetails(), customer: "Іваненко Олена", cemetery_id: 7, cemetery: "Байкове кладовище", cemetery_address: "вул. Байкова, 6", row: "3", ribbons: ["Від дружини", "Від дітей"], payment: "cash", receipt_no: "127" },
       items: [
         { id: 11, kind: "goods", product_id: 1, name: "Вінок малий", unit_price_cents: 1245000, quantity: 1, ready_by: "", prepared_at: 0, prepared_by: "", sum_cents: 1245000, catalog_price_cents: 1245000, due: "", overdue: false },
       ],
@@ -231,7 +231,8 @@ describe("the contract", () => {
     expect(text).toContain("ДОГОВІР-ЗАМОВЛЕННЯ");
     expect(text).toContain("Іваненко Олена");
     expect(text).toContain("Іваненко Петро Іванович");
-    expect(text).toContain("Байкове кладовище, Київ");
+    expect(text).toContain("Байкове кладовище");
+    expect(text).toContain("вул. Байкова, 6");
     expect(text).toContain("Вінок малий");
     expect(text).toContain("дванадцять тисяч чотириста п’ятдесят гривень 00 копійок");
     expect(text).toContain("Зал «Світлиця»"); // п. 5 from the booking

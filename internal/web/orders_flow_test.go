@@ -30,7 +30,7 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 
 func (f *ordersFixture) draftBody(rev any, at string) map[string]any {
 	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Петро", "notes": "",
-		"details": map[string]any{"customer": "Петренко Олена", "settlement": "Київ", "row": "3", "ribbons": []string{"Від дружини", " "}},
+		"details": map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "3", "ribbons": []string{"Від дружини", " "}},
 		"booking": map[string]any{
 			"ritual":   map[string]any{"place_id": testHall, "start": at},
 			"carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car},
@@ -117,7 +117,13 @@ func TestOrderDeskFlow(t *testing.T) {
 	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body); w.Code != 422 {
 		t.Fatalf("correction without a reason: %d %s", w.Code, w.Body)
 	}
-	body["details"] = map[string]any{"customer": "Петренко Олена", "settlement": "Київ", "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
+	body["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
+	bad := f.draftBody(d["revision"], "13:00")
+	bad["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testHall}
+	bad["reason"] = "перевірка кладовища"
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", bad); w.Code != 422 || !strings.Contains(w.Body.String(), "cemetery_id") {
+		t.Fatalf("a hall as the cemetery: %d %s", w.Code, w.Body)
+	}
 	body["reason"] = "родина попросила пізніше"
 	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
 	hist := d["history"].([]any)
@@ -125,7 +131,7 @@ func TestOrderDeskFlow(t *testing.T) {
 	lines := strings.Join(toStrings(last["lines"]), "|")
 	if last["kind"] != "correction" || last["note"] != "родина попросила пізніше" || !strings.Contains(lines, "Хрест: ×1 → ×2") ||
 		!strings.Contains(lines, "11:00 → Зал №1, 13:00") || !strings.Contains(lines, "Ряд: 3 → 4") || !strings.Contains(lines, "Написи на стрічках: Від дружини → Від дружини | Від дітей") ||
-		len(d["details"].(map[string]any)["ribbons"].([]any)) != 2 || num(d["prepared_count"]) != 1 {
+		len(d["details"].(map[string]any)["ribbons"].([]any)) != 2 || d["details"].(map[string]any)["cemetery"] == "" || num(d["prepared_count"]) != 1 {
 		t.Fatalf("correction: %v", last)
 	}
 	// Rituals: own with names and sum; the other division sees the hall busy without a name.

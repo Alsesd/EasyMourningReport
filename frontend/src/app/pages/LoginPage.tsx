@@ -13,6 +13,7 @@ import { conditionalMediationAvailable, passkeysSupported } from "@/platform/aut
 import { biometricChoice, clearSuppressAutoBiometric, markFreshPasswordLogin, setBiometricChoice, takeSuppressAutoBiometric } from "@/platform/auth/biometricPref";
 import { AlertCircle, Eye, EyeOff, Fingerprint } from "lucide-react";
 import { returnPath } from "./returnPath";
+import { TestSignIn } from "@/platform/dev/testMode";
 
 export function LoginPage() {
   const { session, isLoading, login, loginWithPasskey } = useAuth();
@@ -181,6 +182,8 @@ export function LoginPage() {
           <div className="w-full max-w-[400px]">
             <h2 className="text-[1.75rem] leading-tight text-text-main">{uk.auth.loginTitle}</h2>
             <p className="mt-1.5 text-[0.9375rem] text-text-muted">{uk.auth.loginDescription}</p>
+
+            <TestSignIn />
 
             <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
               {error && (

@@ -1,6 +1,10 @@
 package orders
 
 import (
+	"context"
+	"database/sql"
+
+	"legkyi/internal/core"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -11,27 +15,30 @@ import (
 // are filled on the printout from the booking (the delivery's pickup, the ritual). The printed contract is rendered by
 // the browser from the order.
 type Details struct {
-	Customer       string   `json:"customer"`       // Замовник: ПІБ
-	CustomerPhone  string   `json:"customer_phone"` // not printed: for the desk
-	Certificate    string   `json:"certificate"`    // свідоцтво про смерть: номер, дата видачі, ким видано
-	Settlement     string   `json:"settlement"`     // the cemetery's town or village
-	Street         string   `json:"street"`
-	Row            string   `json:"row"`
-	Sector         string   `json:"sector"`
-	Plot           string   `json:"plot"`
-	BurialTime     string   `json:"burial_time"`     // HH:MM; empty: from the booking
-	GoodsAddress   string   `json:"goods_address"`   // п. 3: where the funeral goods are brought
-	GoodsTime      string   `json:"goods_time"`      // HH:MM
-	BodyAddress    string   `json:"body_address"`    // п. 4: where the coffin is picked up; empty: the delivery's pickup
-	BodyTime       string   `json:"body_time"`       // empty: the delivery's time
-	ServiceAddress string   `json:"service_address"` // п. 5: where the service car and the organiser come; empty: the ritual place
-	ServiceTime    string   `json:"service_time"`    // empty: the ritual's start
-	Marker         string   `json:"marker"`          // п. 6: text on the temporary grave marker
-	Ribbons        []string `json:"ribbons"`         // п. 7: one text per wreath ribbon
-	Other          string   `json:"other"`           // п. 8: other obligations
-	Payment        string   `json:"payment"`         // "", "cash", "cashless"
-	ReceiptNo      string   `json:"receipt_no"`
-	ReceiptDate    string   `json:"receipt_date"` // YYYY-MM-DD
+	Customer    string `json:"customer"`    // Замовник: ПІБ
+	Certificate string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі, ким видано
+	// The cemetery: one of the registered places (transport), chosen by id. Its name and address are kept as they were
+	// when chosen (set by the server), so renaming or retiring the place does not change the order.
+	CemeteryID      int64    `json:"cemetery_id"`
+	Cemetery        string   `json:"cemetery"`
+	CemeteryAddress string   `json:"cemetery_address"`
+	Street          string   `json:"street"` // empty: the cemetery's address on print
+	Row             string   `json:"row"`
+	Sector          string   `json:"sector"`
+	Plot            string   `json:"plot"`
+	BurialTime      string   `json:"burial_time"`     // HH:MM; empty: from the booking
+	GoodsAddress    string   `json:"goods_address"`   // п. 3: where the funeral goods are brought
+	GoodsTime       string   `json:"goods_time"`      // HH:MM
+	BodyAddress     string   `json:"body_address"`    // п. 4: where the coffin is picked up; empty: the delivery's pickup
+	BodyTime        string   `json:"body_time"`       // empty: the delivery's time
+	ServiceAddress  string   `json:"service_address"` // п. 5: where the service car and the organiser come; empty: the ritual place
+	ServiceTime     string   `json:"service_time"`    // empty: the ritual's start
+	Marker          string   `json:"marker"`          // п. 6: text on the temporary grave marker
+	Ribbons         []string `json:"ribbons"`         // п. 7: one text per wreath ribbon
+	Other           string   `json:"other"`           // п. 8: other obligations
+	Payment         string   `json:"payment"`         // "", "cash", "cashless"
+	ReceiptNo       string   `json:"receipt_no"`
+	ReceiptDate     string   `json:"receipt_date"` // YYYY-MM-DD
 }
 
 const maxRibbons = 10
@@ -45,9 +52,10 @@ func (d Details) clean(errs *fieldErrs) Details {
 		}
 	}
 	text("customer", &d.Customer, 200)
-	text("customer_phone", &d.CustomerPhone, 50)
 	text("certificate", &d.Certificate, 300)
-	text("settlement", &d.Settlement, 200)
+	if d.CemeteryID < 0 {
+		errs.add("Оберіть кладовище зі списку", "details", "cemetery_id")
+	}
 	text("street", &d.Street, 200)
 	text("row", &d.Row, 20)
 	text("sector", &d.Sector, 20)
@@ -95,9 +103,8 @@ var detailLabels = []struct {
 	get   func(Details) string
 }{
 	{"Замовник", func(d Details) string { return d.Customer }},
-	{"Телефон замовника", func(d Details) string { return d.CustomerPhone }},
 	{"Свідоцтво про смерть", func(d Details) string { return d.Certificate }},
-	{"Населений пункт кладовища", func(d Details) string { return d.Settlement }},
+	{"Кладовище", func(d Details) string { return d.Cemetery }},
 	{"Вулиця", func(d Details) string { return d.Street }},
 	{"Ряд", func(d Details) string { return d.Row }},
 	{"Сектор", func(d Details) string { return d.Sector }},
@@ -146,4 +153,34 @@ func detailDiff(a, b Details) []string {
 		}
 	}
 	return out
+}
+
+// checkCemetery checks the chosen cemetery against the registered places (through the transport contract) and keeps
+// its name and address on the order. An unchanged choice keeps its snapshot, so an order stays valid when the place is
+// later renamed or retired.
+func (a *api) checkCemetery(ctx context.Context, tx *sql.Tx, n *Order, old Order) error {
+	d := &n.Details
+	if d.CemeteryID == 0 {
+		d.Cemetery, d.CemeteryAddress = "", ""
+		return nil
+	}
+	if d.CemeteryID == old.Details.CemeteryID && old.Details.Cemetery != "" {
+		d.Cemetery, d.CemeteryAddress = old.Details.Cemetery, old.Details.CemeteryAddress
+		return nil
+	}
+	bad := core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "details", "cemetery_id"}, Msg: "Оберіть кладовище зі списку", Type: "value_error"}}}
+	if a.Bookings == nil {
+		return bad
+	}
+	av, err := a.Bookings.Availability(ctx, tx, n.ServiceDate, n.Ref(), n.OrgID, a.Now())
+	if err != nil {
+		return err
+	}
+	for _, p := range av.Places {
+		if p.ID == d.CemeteryID && p.Kind == "cemetery" {
+			d.Cemetery, d.CemeteryAddress = p.Name, p.Address
+			return nil
+		}
+	}
+	return bad
 }

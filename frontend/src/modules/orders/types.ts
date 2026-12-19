@@ -28,9 +28,11 @@ export interface Booking {
 /** The general fields of the contract form («Договір-замовлення»); empty times are taken from the booking on print. */
 export interface Details {
   customer: string;
-  customer_phone: string;
   certificate: string;
-  settlement: string;
+  /** A registered cemetery (transport places); name and address as they were when chosen (set by the server). */
+  cemetery_id: number;
+  cemetery: string;
+  cemetery_address: string;
   street: string;
   row: string;
   sector: string;
@@ -184,6 +186,7 @@ export interface PlaceSlots {
   id: number;
   kind: "mourning_house" | "morgue" | "cemetery" | string;
   name: string;
+  address: string;
   busy: BusySpan[];
   free_starts: string[];
 }

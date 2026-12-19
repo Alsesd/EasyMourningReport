@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { ChevronRight, Lock, Plus } from "lucide-react";
+import { ChevronRight, Lock } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
-import { buttonClass } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
 import { QueryError } from "@/ui/QueryError";
 import { SkeletonRows } from "@/ui/Skeleton";
@@ -63,12 +62,6 @@ export function OrdersPanel() {
 
   return (
     <div className="space-y-6">
-      {desk && (
-        <Link to="/admin/orders/new" className={buttonClass("primary", "lg")}>
-          <Plus className="h-5 w-5" aria-hidden="true" />
-          {t.newOrder}
-        </Link>
-      )}
       {desk && (
         <Section id="drafts" title={t.drafts} hint={t.draftsHint}>
           {drafts.isPending ? (

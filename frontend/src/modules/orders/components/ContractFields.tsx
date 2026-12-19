@@ -5,7 +5,7 @@
  */
 
 import type { ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
 import { Input } from "@/ui/Input";
@@ -13,7 +13,7 @@ import { TimeField } from "@/ui/TimeField";
 import { cn } from "@/ui/utils";
 import { problemFor, type OrderForm } from "../draft";
 import { uk } from "../i18n";
-import type { Details, Problem } from "../types";
+import type { Availability, Details, Problem } from "../types";
 import { Section } from "./Section";
 
 const t = uk.orders.contract;
@@ -24,7 +24,21 @@ type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => vo
 const areaClass =
   "w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
-function Field({ label, hint, error, required, className, children }: { label: string; hint?: string; error?: string; required?: boolean; className?: string; children: ReactNode }) {
+function Field({
+  label,
+  hint,
+  error,
+  required,
+  className,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  required?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <label className={cn("block", className)}>
       <span className="mb-1.5 block text-sm font-medium text-text-main">
@@ -42,8 +56,42 @@ function Field({ label, hint, error, required, className, children }: { label: s
   );
 }
 
-export function ContractFields({ form, update, problems, disabled }: { form: OrderForm; update: Update; problems: Problem[]; disabled?: boolean }) {
+export function ContractFields({
+  form,
+  update,
+  problems,
+  availability,
+  disabled,
+  part,
+}: {
+  form: OrderForm;
+  update: Update;
+  problems: Problem[];
+  availability?: Availability;
+  disabled?: boolean;
+  /** "people": the customer and the deceased (top of the form); "paper": the grave, arrivals, texts, payment. */
+  part: "people" | "paper";
+}) {
   const d = form.details;
+  const cemeteries = (availability?.places ?? []).filter((p) => p.kind === "cemetery");
+  // The grave's cemetery and the carrying-out's destination are one place: choosing it here fills the carrying-out
+  // too while that one is empty or was the same.
+  const chooseCemetery = (id: number) =>
+    update((f) => {
+      const c = f.booking.carriers;
+      const follow = c && c.final_kind === "cemetery" && (!c.place_id || c.place_id === f.details.cemetery_id);
+      const place = cemeteries.find((p) => p.id === id);
+      return {
+        ...f,
+        details: {
+          ...f.details,
+          cemetery_id: id,
+          cemetery: place?.name ?? "",
+          cemetery_address: place?.address ?? "",
+        },
+        booking: follow ? { ...f.booking, carriers: { ...c, place_id: id } } : f.booking,
+      };
+    }, "now");
   const set = (patch: Partial<Details>, mode: "text" | "now" = "text") => update((f) => ({ ...f, details: { ...f.details, ...patch } }), mode);
   const text = (key: keyof Details, max: number, extra: Record<string, unknown> = {}) => ({
     value: d[key] as string,
@@ -57,69 +105,97 @@ export function ContractFields({ form, update, problems, disabled }: { form: Ord
     <TimeField value={d[key]} disabled={disabled} aria-label={t[key]} onChange={(v) => set({ [key]: v } as Partial<Details>)} />
   );
 
+  const people = (
+    <Section id="general" title={t.parties}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
+          <Input {...text("customer", 200)} aria-required="true" />
+        </Field>
+        <Field label={o.deceased} required error={problemFor(problems, "deceased")} className="sm:col-span-2">
+          <Input
+            value={form.deceased}
+            maxLength={200}
+            disabled={disabled}
+            aria-invalid={Boolean(problemFor(problems, "deceased"))}
+            aria-required="true"
+            onChange={(e) => update((f) => ({ ...f, deceased: e.target.value }), "text")}
+          />
+        </Field>
+        <Field label={t.certificate} hint={t.certificateHint} className="sm:col-span-2">
+          <Input {...text("certificate", 300)} />
+        </Field>
+        <div>
+          <span className="mb-1.5 block text-sm font-medium text-text-main">{o.serviceDate}</span>
+          {disabled ? (
+            <p className="min-h-[44px] py-2.5 text-text-main">{form.service_date}</p>
+          ) : (
+            <DayPicker
+              compact
+              value={form.service_date}
+              onChange={(day) => update((f) => ({ ...f, service_date: day }))}
+              labels={{
+                previous: o.serviceDate,
+                next: o.serviceDate,
+                day: o.serviceDate,
+              }}
+            />
+          )}
+        </div>
+        <label className="flex min-h-[44px] items-center gap-2 self-end text-sm text-text-main">
+          <input
+            type="checkbox"
+            className="h-5 w-5 accent-[var(--primary)]"
+            checked={form.military}
+            disabled={disabled}
+            onChange={(e) => update((f) => ({ ...f, military: e.target.checked }))}
+          />
+          <span>
+            {o.military}
+            <span className="block text-xs text-text-muted">{o.militaryHint}</span>
+          </span>
+        </label>
+        <Field label={o.notes} hint={t.notesHint} className="sm:col-span-2">
+          <textarea
+            value={form.notes}
+            maxLength={1000}
+            rows={2}
+            disabled={disabled}
+            onChange={(e) => update((f) => ({ ...f, notes: e.target.value }), "text")}
+            className={areaClass}
+          />
+        </Field>
+      </div>
+    </Section>
+  );
+  if (part === "people") return people;
+
+  // Points 3–5 come from the booking when left empty: folded away unless something is filled in.
+  const arrivalsFilled = Boolean(d.goods_address || d.goods_time || d.body_address || d.body_time || d.service_address || d.service_time);
   return (
     <>
-      <Section id="general" title={t.parties}>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
-            <Input {...text("customer", 200)} aria-required="true" />
-          </Field>
-          <Field label={t.customerPhone} hint={t.customerPhoneHint}>
-            <Input {...text("customer_phone", 50)} inputMode="tel" />
-          </Field>
-          <Field label={o.deceased} required error={problemFor(problems, "deceased")} className="sm:col-span-2">
-            <Input
-              value={form.deceased}
-              maxLength={200}
-              disabled={disabled}
-              aria-invalid={Boolean(problemFor(problems, "deceased"))}
-              aria-required="true"
-              onChange={(e) => update((f) => ({ ...f, deceased: e.target.value }), "text")}
-            />
-          </Field>
-          <Field label={t.certificate} hint={t.certificateHint} className="sm:col-span-2">
-            <Input {...text("certificate", 300)} />
-          </Field>
-          <div>
-            <span className="mb-1.5 block text-sm font-medium text-text-main">{o.serviceDate}</span>
-            {disabled ? (
-              <p className="min-h-[44px] py-2.5 text-text-main">{form.service_date}</p>
-            ) : (
-              <DayPicker compact value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: o.serviceDate, next: o.serviceDate, day: o.serviceDate }} />
-            )}
-          </div>
-          <label className="flex min-h-[44px] items-center gap-2 self-end text-sm text-text-main">
-            <input
-              type="checkbox"
-              className="h-5 w-5 accent-[var(--primary)]"
-              checked={form.military}
-              disabled={disabled}
-              onChange={(e) => update((f) => ({ ...f, military: e.target.checked }))}
-            />
-            <span>
-              {o.military}
-              <span className="block text-xs text-text-muted">{o.militaryHint}</span>
-            </span>
-          </label>
-          <Field label={o.notes} hint={t.notesHint} className="sm:col-span-2">
-            <textarea
-              value={form.notes}
-              maxLength={1000}
-              rows={2}
-              disabled={disabled}
-              onChange={(e) => update((f) => ({ ...f, notes: e.target.value }), "text")}
-              className={areaClass}
-            />
-          </Field>
-        </div>
-      </Section>
-
       <Section id="grave" title={t.grave} hint={t.graveHint}>
-        <div className="grid gap-4 sm:grid-cols-4">
-          <Field label={t.settlement} className="sm:col-span-2">
-            <Input {...text("settlement", 200)} />
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
+          <Field label={t.cemetery} error={problemFor(problems, "details.cemetery_id")} className="col-span-3 sm:col-span-2">
+            {disabled ? (
+              <p className="min-h-[44px] py-2.5 text-text-main">{d.cemetery || "—"}</p>
+            ) : (
+              <select
+                value={d.cemetery_id || ""}
+                onChange={(e) => chooseCemetery(Number(e.target.value) || 0)}
+                aria-invalid={Boolean(problemFor(problems, "details.cemetery_id"))}
+                className="min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main"
+              >
+                <option value="">{t.cemeteryNone}</option>
+                {d.cemetery_id > 0 && !cemeteries.some((p) => p.id === d.cemetery_id) && <option value={d.cemetery_id}>{d.cemetery}</option>}
+                {cemeteries.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.address ? `${p.name} — ${p.address}` : p.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </Field>
-          <Field label={t.street} className="sm:col-span-2">
+          <Field label={t.street} hint={d.cemetery_address ? t.streetFromCemetery(d.cemetery_address) : undefined} className="col-span-3 sm:col-span-2">
             <Input {...text("street", 200)} />
           </Field>
           <Field label={t.row}>
@@ -131,28 +207,37 @@ export function ContractFields({ form, update, problems, disabled }: { form: Ord
           <Field label={t.plot}>
             <Input {...text("plot", 20)} />
           </Field>
-          <Field label={t.burial_time} hint={t.fromBooking} error={problemFor(problems, "details.burial_time")}>
+          <Field label={t.burial_time} hint={t.fromBooking} className="col-span-3 sm:col-span-1" error={problemFor(problems, "details.burial_time")}>
             {time("burial_time")}
           </Field>
         </div>
       </Section>
 
-      <Section id="arrivals" title={t.arrivals} hint={t.arrivalsHint}>
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-          <Field label={t.goods_address}>
-            <Input {...text("goods_address", 300)} />
-          </Field>
-          <Field label={t.goods_time}>{time("goods_time")}</Field>
-          <Field label={t.body_address} hint={t.fromDelivery}>
-            <Input {...text("body_address", 300)} />
-          </Field>
-          <Field label={t.body_time}>{time("body_time")}</Field>
-          <Field label={t.service_address} hint={t.fromRitual}>
-            <Input {...text("service_address", 300)} />
-          </Field>
-          <Field label={t.service_time}>{time("service_time")}</Field>
+      <details className="group rounded-card border border-border bg-surface" open={arrivalsFilled}>
+        <summary className="flex min-h-[48px] cursor-pointer list-none items-start justify-between gap-3 p-4 sm:p-5">
+          <span>
+            <span className="block font-serif text-lg font-semibold text-text-main">{t.arrivals}</span>
+            <span className="mt-1 block text-sm text-text-muted">{t.arrivalsHint}</span>
+          </span>
+          <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="border-t border-border p-4 sm:p-5">
+          <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+            <Field label={t.goods_address}>
+              <Input {...text("goods_address", 300)} />
+            </Field>
+            <Field label={t.goods_time}>{time("goods_time")}</Field>
+            <Field label={t.body_address} hint={t.fromDelivery}>
+              <Input {...text("body_address", 300)} />
+            </Field>
+            <Field label={t.body_time}>{time("body_time")}</Field>
+            <Field label={t.service_address} hint={t.fromRitual}>
+              <Input {...text("service_address", 300)} />
+            </Field>
+            <Field label={t.service_time}>{time("service_time")}</Field>
+          </div>
         </div>
-      </Section>
+      </details>
 
       <Section id="texts" title={t.texts}>
         <Field label={t.marker}>
@@ -170,11 +255,21 @@ export function ContractFields({ form, update, problems, disabled }: { form: Ord
                   maxLength={500}
                   disabled={disabled}
                   aria-label={t.ribbonN(i + 1)}
-                  onChange={(e) => set({ ribbons: d.ribbons.map((x, j) => (j === i ? e.target.value : x)) })}
+                  onChange={(e) =>
+                    set({
+                      ribbons: d.ribbons.map((x, j) => (j === i ? e.target.value : x)),
+                    })
+                  }
                   className={areaClass}
                 />
                 {!disabled && (
-                  <Button type="button" variant="ghost" size="icon" aria-label={t.removeRibbon(i + 1)} onClick={() => set({ ribbons: d.ribbons.filter((_, j) => j !== i) }, "now")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={t.removeRibbon(i + 1)}
+                    onClick={() => set({ ribbons: d.ribbons.filter((_, j) => j !== i) }, "now")}
+                  >
                     <X className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 )}
@@ -206,7 +301,14 @@ export function ContractFields({ form, update, problems, disabled }: { form: Ord
                     d.payment === p ? "border-primary bg-primary-soft text-text-main" : "border-border bg-surface text-text-main",
                   )}
                 >
-                  <input type="radio" name="payment" className="accent-[var(--primary)]" checked={d.payment === p} disabled={disabled} onChange={() => set({ payment: p }, "now")} />
+                  <input
+                    type="radio"
+                    name="payment"
+                    className="accent-[var(--primary)]"
+                    checked={d.payment === p}
+                    disabled={disabled}
+                    onChange={() => set({ payment: p }, "now")}
+                  />
                   {t.paymentKinds[p || "none"]}
                 </label>
               ))}
@@ -223,7 +325,11 @@ export function ContractFields({ form, update, problems, disabled }: { form: Ord
                   compact
                   value={d.receipt_date || form.service_date}
                   onChange={(day) => set({ receipt_date: day }, "now")}
-                  labels={{ previous: t.receiptDate, next: t.receiptDate, day: t.receiptDate }}
+                  labels={{
+                    previous: t.receiptDate,
+                    next: t.receiptDate,
+                    day: t.receiptDate,
+                  }}
                 />
               </div>
             </>

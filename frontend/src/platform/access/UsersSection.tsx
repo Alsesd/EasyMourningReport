@@ -14,6 +14,7 @@ import { useConfirm } from "@/ui/ConfirmDialog";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminSectionProps } from "@/platform/modules";
 import { MIN_PASSWORD_LENGTH, PASSWORD_RULE, isAcceptablePassword } from "@/platform/passwordPolicy";
+import { useTestMode } from "@/platform/dev/testMode";
 import { QueryError } from "@/ui/QueryError";
 
 const PLATFORM = "platform";
@@ -56,6 +57,7 @@ function UserForm({
   onCancel: () => void;
 }) {
   const [value, setValue] = useState<FormValue>(initial);
+  const testMode = useTestMode(); // dev test database: a user may have no password
   const offered = rolesFor(roles, value.organisation_id, platformManager);
   const idPrefix = `user-${initial.login || "new"}`;
 
@@ -105,13 +107,13 @@ function UserForm({
               type="password"
               value={value.password}
               onChange={(e) => setValue({ ...value, password: e.target.value })}
-              minLength={MIN_PASSWORD_LENGTH}
-              required
+              minLength={testMode ? undefined : MIN_PASSWORD_LENGTH}
+              required={!testMode}
               autoComplete="new-password"
               aria-describedby={`${idPrefix}-password-rule`}
               className="h-11"
             />
-            <p id={`${idPrefix}-password-rule`} className="text-xs text-text-muted">{PASSWORD_RULE}</p>
+            <p id={`${idPrefix}-password-rule`} className="text-xs text-text-muted">{testMode ? "Тестовий режим: пароль можна не вказувати — вхід без пароля." : PASSWORD_RULE}</p>
           </div>
         )}
         {platformManager && (

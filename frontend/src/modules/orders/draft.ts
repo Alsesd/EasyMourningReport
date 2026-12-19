@@ -38,15 +38,25 @@ export function emptyBooking(): Booking {
 }
 
 export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
-  return { place_id: 0, departure: "", destination: "", final_kind: "", time: "", car_id: 0, count: 0, ...patch };
+  return {
+    place_id: 0,
+    departure: "",
+    destination: "",
+    final_kind: "",
+    time: "",
+    car_id: 0,
+    count: 0,
+    ...patch,
+  };
 }
 
 export function emptyDetails(): Details {
   return {
     customer: "",
-    customer_phone: "",
     certificate: "",
-    settlement: "",
+    cemetery_id: 0,
+    cemetery: "",
+    cemetery_address: "",
     street: "",
     row: "",
     sector: "",
@@ -68,7 +78,15 @@ export function emptyDetails(): Details {
 }
 
 export function emptyForm(date: string): OrderForm {
-  return { service_date: date, deceased: "", notes: "", military: false, booking: emptyBooking(), details: emptyDetails(), lines: [] };
+  return {
+    service_date: date,
+    deceased: "",
+    notes: "",
+    military: false,
+    booking: emptyBooking(),
+    details: emptyDetails(),
+    lines: [],
+  };
 }
 
 export function formFromOrder(o: Order): OrderForm {
@@ -83,7 +101,11 @@ export function formFromOrder(o: Order): OrderForm {
       carriers: o.booking.carriers ? { ...o.booking.carriers } : null,
       same_car: o.booking.same_car,
     },
-    details: { ...emptyDetails(), ...o.details, ribbons: [...(o.details?.ribbons ?? [])] },
+    details: {
+      ...emptyDetails(),
+      ...o.details,
+      ribbons: [...(o.details?.ribbons ?? [])],
+    },
     lines: o.items.map((it) => ({
       key: `i${it.id}`,
       id: it.id,
@@ -151,7 +173,10 @@ export function mergeSaved(current: OrderForm, sentKeys: string[], saved: Order)
 export function addProduct(f: OrderForm, p: { id: number; name: string; price_cents: number | null }, kind: ProductKind): OrderForm {
   const at = f.lines.findIndex((l) => l.product_id === p.id);
   if (at >= 0) {
-    return { ...f, lines: f.lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1 } : l)) };
+    return {
+      ...f,
+      lines: f.lines.map((l, i) => (i === at ? { ...l, quantity: l.quantity + 1 } : l)),
+    };
   }
   const line: FormLine = {
     key: newKey(),

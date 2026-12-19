@@ -66,6 +66,7 @@ type BusySpan struct {
 type PlaceSlots struct {
 	ID         int64
 	Kind, Name string
+	Address    string
 	Busy       []BusySpan
 	FreeStarts []string
 }

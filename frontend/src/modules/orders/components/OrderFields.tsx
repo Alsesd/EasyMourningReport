@@ -38,7 +38,7 @@ export function OrderFields({
 }) {
   return (
     <div className="space-y-6">
-      <ContractFields form={form} update={update} problems={problems} disabled={disabled} />
+      <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
 
       <Section id="booking" title={t.ritualSection}>
         {catalog && !catalog.bookings ? (
@@ -56,6 +56,8 @@ export function OrderFields({
       <Section id="services" title={t.services}>
         <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
       </Section>
+
+      <ContractFields part="paper" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
     </div>
   );
 }

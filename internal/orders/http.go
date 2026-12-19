@@ -353,6 +353,9 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 		if err != nil {
 			return err
 		}
+		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+			return err
+		}
 		if err := saveOrder(r.Context(), tx, &n, c.DisplayName(), now); err != nil {
 			return err
 		}
@@ -395,6 +398,9 @@ func (a *api) saveDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) 
 		}
 		n, err := apply(o, in, cat)
 		if err != nil {
+			return err
+		}
+		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
 			return err
 		}
 		now := a.Now()
@@ -733,6 +739,9 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if err != nil {
 			return err
 		}
+		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+			return err
+		}
 		if ps := problems(n); len(ps) > 0 {
 			return problemsError(ps)
 		}
@@ -1021,6 +1030,7 @@ type placeSlotsDTO struct {
 	ID         int64     `json:"id"`
 	Kind       string    `json:"kind"`
 	Name       string    `json:"name"`
+	Address    string    `json:"address"`
 	Busy       []busyDTO `json:"busy"`
 	FreeStarts []string  `json:"free_starts"`
 }
@@ -1063,7 +1073,7 @@ func (a *api) availability(w http.ResponseWriter, r *http.Request, c *core.Calle
 	}
 	places := make([]placeSlotsDTO, 0, len(av.Places))
 	for _, p := range av.Places {
-		places = append(places, placeSlotsDTO{p.ID, p.Kind, p.Name, busyList(p.Busy), p.FreeStarts})
+		places = append(places, placeSlotsDTO{p.ID, p.Kind, p.Name, p.Address, busyList(p.Busy), p.FreeStarts})
 	}
 	cars := make([]carSlotsDTO, 0, len(av.Cars))
 	for _, cs := range av.Cars {

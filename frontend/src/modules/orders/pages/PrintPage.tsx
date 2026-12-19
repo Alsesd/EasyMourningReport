@@ -27,7 +27,11 @@ const MONTHS = ["січня", "лютого", "березня", "квітня", 
 /** A blank to fill in by hand when the value is empty; the value underlined otherwise. */
 function Blank({ value, width = "10rem" }: { value?: string | null; width?: string }) {
   if (value) return <span className="border-b border-black px-1 font-medium">{value}</span>;
-  return <span className="inline-block border-b border-black align-baseline" style={{ width }}>&nbsp;</span>;
+  return (
+    <span className="inline-block border-b border-black align-baseline" style={{ width }}>
+      &nbsp;
+    </span>
+  );
 }
 
 /** «20» грудня 2026 року, or blanks. */
@@ -36,7 +40,8 @@ function DateText({ iso, suffix = "року" }: { iso?: string; suffix?: string 
   if (!m) {
     return (
       <>
-        «<Blank width="2rem" />» <Blank width="7rem" /> 20<Blank width="2rem" /> {suffix}
+        «<Blank width="2rem" />» <Blank width="7rem" /> 20
+        <Blank width="2rem" /> {suffix}
       </>
     );
   }
@@ -60,7 +65,7 @@ export function Contract({ order }: { order: Order }) {
   const d = order.details;
   const tr = order.transport;
   const b = order.booking;
-  const cemetery = tr?.carriers?.to ?? "";
+  const cemetery = d.cemetery || tr?.carriers?.to || "";
   const bodyAddress = d.body_address || tr?.delivery?.from || b.delivery?.departure || "";
   const bodyTime = d.body_time || b.delivery?.time || "";
   const serviceAddress = d.service_address || tr?.ritual?.name || "";
@@ -83,13 +88,13 @@ export function Contract({ order }: { order: Order }) {
         <Blank value={d.customer} width="20rem" /> та <b>Виконавцем</b> {EXECUTOR}.
       </P>
       <P>
-        Предметом укладання договору-замовлення є: організація та проведення поховання померлого <Blank value={order.deceased} width="24rem" /> (прізвище,
-        ім’я та по батькові), свідоцтво про смерть: <Blank value={d.certificate} width="24rem" /> (номер та дата видачі, ким видано)
+        Предметом укладання договору-замовлення є: організація та проведення поховання померлого <Blank value={order.deceased} width="24rem" /> (прізвище, ім’я
+        та по батькові), свідоцтво про смерть: <Blank value={d.certificate} width="24rem" /> (номер та дата видачі, ким видано)
       </P>
       <P>
-        на кладовищі <Blank value={[cemetery, d.settlement].filter(Boolean).join(", ")} width="22rem" /> (назва населеного пункту) на вул.{" "}
-        <Blank value={d.street} width="8rem" />, ряд <Blank value={d.row} width="3rem" />, сектор <Blank value={d.sector} width="4rem" />, місце{" "}
-        <Blank value={d.plot} width="4rem" />, о <Blank value={d.burial_time} width="3rem" /> годині дня <DateText iso={order.service_date} />.
+        на кладовищі <Blank value={cemetery} width="22rem" /> (назва населеного пункту) на вул. <Blank value={d.street || d.cemetery_address} width="8rem" />,
+        ряд <Blank value={d.row} width="3rem" />, сектор <Blank value={d.sector} width="4rem" />, місце <Blank value={d.plot} width="4rem" />, о{" "}
+        <Blank value={d.burial_time} width="3rem" /> годині дня <DateText iso={order.service_date} />.
       </P>
       <P>Розмір могили: стандартний.</P>
       <P>Вид поховання: закопування в могилі труни з тілом померлого.</P>
@@ -134,12 +139,12 @@ export function Contract({ order }: { order: Order }) {
         </tbody>
       </table>
       <P>
-        2. Ознайомити <b>Замовника</b> з порядком організації поховання, надання пільг при організації поховання та отримання необхідних послуг, з
-        інформацією про захист прав споживачів.
+        2. Ознайомити <b>Замовника</b> з порядком організації поховання, надання пільг при організації поховання та отримання необхідних послуг, з інформацією
+        про захист прав споживачів.
       </P>
       <P>
-        3. Забезпечити доставку предметів похоронної належності (додому, до моргу, лікарні, залу прощання тощо) <Blank value={d.goods_address} width="20rem" /> о{" "}
-        <Blank value={d.goods_time} width="3rem" /> годині <DateText iso={d.goods_address || d.goods_time ? order.service_date : ""} />.
+        3. Забезпечити доставку предметів похоронної належності (додому, до моргу, лікарні, залу прощання тощо) <Blank value={d.goods_address} width="20rem" />{" "}
+        о <Blank value={d.goods_time} width="3rem" /> годині <DateText iso={d.goods_address || d.goods_time ? order.service_date : ""} />.
       </P>
       <P>
         4. Подати транспортні засоби для перевезення труни з тілом померлого за такою адресою: <Blank value={bodyAddress} width="20rem" /> о{" "}
@@ -177,22 +182,21 @@ export function Contract({ order }: { order: Order }) {
         Відповідальність <b>Виконавця:</b>
       </P>
       <P>
-        якщо <b>Виконавець</b> не виконує, прострочує надання послуги згідно з договором-замовленням, відповідно до Закону України «Про захист прав
-        споживачів» за кожний день (годину, якщо тривалість виконання визначена в годинах), він сплачує <b>Замовникові</b> пеню в розмірі{" "}
-        <Blank width="6rem" />.
+        якщо <b>Виконавець</b> не виконує, прострочує надання послуги згідно з договором-замовленням, відповідно до Закону України «Про захист прав споживачів»
+        за кожний день (годину, якщо тривалість виконання визначена в годинах), він сплачує <b>Замовникові</b> пеню в розмірі <Blank width="6rem" />.
       </P>
       <P>
-        За порушення термінів та неякісне надання послуг, установлених договором-замовленням, <b>Виконавець</b> несе відповідальність згідно з вимогами
-        Закону України «Про захист прав споживачів».
+        За порушення термінів та неякісне надання послуг, установлених договором-замовленням, <b>Виконавець</b> несе відповідальність згідно з вимогами Закону
+        України «Про захист прав споживачів».
       </P>
       <P>Порядок вирішення спорів:</P>
       <P>
-        спори і розбіжності, які виникають внаслідок виконання цього договору-замовлення, вирішуються шляхом переговорів між учасниками. У разі
-        неурегулювання спорів і розбіжностей шляхом переговорів їх розв’язання здійснюється в судовому порядку.
+        спори і розбіжності, які виникають внаслідок виконання цього договору-замовлення, вирішуються шляхом переговорів між учасниками. У разі неурегулювання
+        спорів і розбіжностей шляхом переговорів їх розв’язання здійснюється в судовому порядку.
       </P>
       <P>
-        З інформацією щодо надання пільг при оформленні поховання та отримання допомоги на поховання <b>Замовник</b> ознайомлений{" "}
-        <Blank width="8rem" /> (підпис замовника)
+        З інформацією щодо надання пільг при оформленні поховання та отримання допомоги на поховання <b>Замовник</b> ознайомлений <Blank width="8rem" /> (підпис
+        замовника)
       </P>
       <P>
         Вартість послуг становить <Blank value={`${formatCurrency(order.sum_cents)} (${amountInWords(order.sum_cents)})`} width="24rem" />.
@@ -229,7 +233,10 @@ export function Contract({ order }: { order: Order }) {
 
 export default function PrintPage() {
   const { id = "" } = useParams();
-  const order = useQuery({ queryKey: ["orders", "order", Number(id)], queryFn: () => ordersApi.order(Number(id)) });
+  const order = useQuery({
+    queryKey: ["orders", "order", Number(id)],
+    queryFn: () => ordersApi.order(Number(id)),
+  });
   return (
     <div className="min-h-screen bg-white px-4 py-6 print:p-0">
       <style>{"@page { size: A4; margin: 15mm 15mm 15mm 20mm; } @media print { body { background: #fff; } }"}</style>

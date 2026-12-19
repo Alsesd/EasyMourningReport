@@ -62,6 +62,9 @@ func (a *App) mountPlatform(rt *Router) {
 	}))
 	rt.Handle("POST", "/auth/login", a.handle(a.login))
 	rt.Handle("POST", "/auth/logout", a.handle(a.logout))
+	if a.TestMode {
+		a.testRoutes(rt)
+	}
 	rt.Handle("PUT", "/me/password", a.authed(nil, a.changeOwnPassword))
 }
 

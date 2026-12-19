@@ -43,10 +43,13 @@ use an account inside a division. The dev build creates the role «Стіл за
 
 The order page (`/admin/orders/:id`, `new` for an empty form):
 
-- **Draft**: the contract's general fields (customer, deceased and death certificate, grave: settlement, street, row,
-  sector, plot, burial time; пп. 3–5 addresses and times; marker text, wreath ribbons, other obligations; payment by
-  cash with the receipt number and date or cashless; kept in `orders.details` as JSON, a customer is required for
-  «Готово»), «Обряд і транспорт» (hall with its free
+- **Draft**, top to bottom: customer and deceased (with the death certificate, date, military, notes), «Обряд і
+  транспорт», «Товари», «Послуги», then the contract's paperwork: the grave (a registered cemetery chosen from
+  transport's places — the server checks it and keeps its name and address on the order; choosing it also fills the
+  carrying-out's cemetery while that is empty —, street, row, sector, plot, burial time), пп. 3–5 (folded away: the
+  booking fills them on print), marker text, wreath ribbons, other obligations, payment (cash with the receipt number
+  and date, or cashless). The contract fields live in `orders.details` (JSON); a customer is required for «Готово».
+  In more detail, «Обряд і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
   with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Готово до» per goods line).
@@ -66,3 +69,24 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
 
 Phases 1–7 done on `dev` (contract, transport provider, backend, screens, «Коригування», preparation, «Обряди»).
 Phase 8 done: the contract's general fields and the printed contract.
+
+## Dev test mode (`internal/devtest`, dev branch only)
+
+The dev instance never sees live data. It runs on its own test database: a dev build started with
+`LEGKYI_TEST_DATA=1` turns an **empty** database into a test one (it creates the `dev_test_data` marker table, which no
+other code creates). Test mode is on only when the build is a dev build, the variable is set **and** the database
+carries the marker, so a live database can never run in test mode.
+
+On the first start the database is filled with:
+
+- users (all sign in without a password): `test-admin` (administrator), `test-boss` (reports, dashboard, all orders),
+  `test-dispatcher` (transport), `test-sklad` (Тест Підрозділ 1: sees orders, ticks preparation), `test1`
+  (Тест Підрозділ 1) and `test2` (Тест Підрозділ 2): order desk, reports, transport orders;
+- the transport demo places (halls, morgues, cemeteries with addresses), cars and transport orders, funeral goods and
+  services;
+- orders through the program's own API: a full order today with part of its goods prepared, tomorrow a corrected one
+  and a military one, one without transport, a cancelled one, two drafts, and another division's ritual in the same
+  hall («Зайнято»).
+
+In test mode the sign-in page lists the users (one tap signs in, `POST /api/v1/auth/test-login`), and a user may be
+created without a password. Neither route exists outside test mode.

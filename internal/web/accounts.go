@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -537,7 +538,12 @@ func (a *App) createUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		return err
 	}
 	rawLogin := body.String("login", 2, 40)
-	password := body.String("password", platform.MinPasswordLength, 256)
+	var password string
+	if a.TestMode { // test users need no password
+		password = body.OptString("password", "", 256)
+	} else {
+		password = body.String("password", platform.MinPasswordLength, 256)
+	}
 	fullName := body.OptString("full_name", "", 100)
 	orgID := body.OptInt("organisation_id")
 	roleIDs := body.IntList("role_ids", 50)
@@ -545,7 +551,9 @@ func (a *App) createUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 	if err := body.Err(); err != nil {
 		return err
 	}
-	if problem := platform.PasswordProblem(password); problem != "" {
+	if a.TestMode && password == "" {
+		password = "Tt1-" + strconv.FormatInt(a.now().UnixNano(), 36) + "-nobody-knows"
+	} else if problem := platform.PasswordProblem(password); problem != "" {
 		return FormError{Message: problem}
 	}
 	hash, err := platform.HashPassword(password, nil)

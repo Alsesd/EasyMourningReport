@@ -544,7 +544,7 @@ func (p *provider) Availability(ctx context.Context, q core.Querier, date string
 			continue
 		}
 		key := (Booking{PlaceID: pl.ID}).Key()
-		ps := core.PlaceSlots{ID: pl.ID, Kind: pl.Kind, Name: pl.Name, Busy: byKey[key], FreeStarts: []string{}}
+		ps := core.PlaceSlots{ID: pl.ID, Kind: pl.Kind, Name: pl.Name, Address: pl.Address, Busy: byKey[key], FreeStarts: []string{}}
 		if ps.Busy == nil {
 			ps.Busy = []core.BusySpan{}
 		}

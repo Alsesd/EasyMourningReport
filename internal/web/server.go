@@ -18,8 +18,8 @@ type Server struct {
 	DB     Pinger
 	Assets fs.FS        // contains "static/..."
 	API    http.Handler // /api/v1 router (nil: every /api/v1 path is a JSON 404)
-	// DevCopyAt, when set, is sent by /healthz as dev_copy_at (the dev bar shows it).
-	DevCopyAt string
+	// TestMode is sent by /healthz as test_data (the dev bar shows it).
+	TestMode bool
 }
 
 type route func(w http.ResponseWriter, r *http.Request)
@@ -71,8 +71,8 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := map[string]string{"status": "ok"}
-	if s.DevCopyAt != "" {
-		body["dev_copy_at"] = s.DevCopyAt
+	if s.TestMode {
+		body["test_data"] = "1"
 	}
 	writeJSON(w, http.StatusOK, body)
 }

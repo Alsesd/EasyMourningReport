@@ -1,11 +1,13 @@
 /**
  * «Замовлення» (dev): three tabs (URL `?tab=`): «Обряди» (the rituals scheme, the default), «Замовлення» (drafts and
- * placed orders, «Нове замовлення») and «Підготовка» (goods to prepare). A tab is offered only to those allowed.
+ * placed orders) — «Нове замовлення» is in the page header, on every tab — and «Підготовка» (goods to prepare). A tab is offered only to those allowed.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
+import { buttonClass } from "@/ui/Button";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { PageHeader } from "@/ui/PageHeader";
 import { cn } from "@/ui/utils";
@@ -52,7 +54,17 @@ export default function OrdersPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] space-y-6">
-      <PageHeader title={t.title} />
+      <PageHeader
+        title={t.title}
+        actions={
+          can(OP.create) && (
+            <Link to="/admin/orders/new" className={buttonClass("primary")}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.newOrder}
+            </Link>
+          )
+        }
+      />
       <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
       <div role="tablist" aria-label={t.tabsLabel} className="-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
         {allowed.map((tab, i) => {

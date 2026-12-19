@@ -98,8 +98,9 @@ function ReasonDialog({
 export function PrepLine({ item, canTick, busy, onTick }: { item: OrderItem; canTick: boolean; busy: boolean; onTick: (prepared: boolean) => void }) {
   const done = item.prepared_at > 0;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-      <label className={cn("flex min-h-[44px] flex-1 items-center gap-3", canTick && "cursor-pointer")}>
+    // Two rows on every width: the line with its tick, then its meta, so a phone never squeezes the name.
+    <li className="py-2">
+      <label className={cn("flex min-h-[44px] items-center gap-3", canTick && "cursor-pointer")}>
         <input
           type="checkbox"
           className="h-5 w-5 shrink-0 accent-[var(--primary)]"
@@ -108,14 +109,59 @@ export function PrepLine({ item, canTick, busy, onTick }: { item: OrderItem; can
           onChange={(e) => onTick(e.target.checked)}
           aria-label={`${t.prepared}: ${item.name} ×${item.quantity}`}
         />
-        <span className={cn("text-text-main", done && "text-text-muted line-through")}>
-          {item.name} ×{item.quantity}
+        <span className={cn("min-w-0 flex-1 text-text-main", done && "text-text-muted line-through")}>
+          {item.name} <span className="figure whitespace-nowrap">×{item.quantity}</span>
         </span>
+        {item.overdue && !done && (
+          <span className="shrink-0 rounded-control bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t.overdue}</span>
+        )}
       </label>
-      {item.due && <span className="figure text-sm text-text-muted">{t.due(item.due)}</span>}
-      {item.overdue && <span className="rounded-control bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t.overdue}</span>}
-      {done && <span className="text-xs text-text-muted">{t.preparedBy(item.prepared_by, stamp(item.prepared_at))}</span>}
+      {(item.due || done) && (
+        <p className="ml-8 flex flex-wrap gap-x-2 text-xs text-text-muted">
+          {item.due && <span className="figure">{t.due(item.due)}</span>}
+          {done && <span>{t.preparedBy(item.prepared_by, stamp(item.prepared_at))}</span>}
+        </p>
+      )}
     </li>
+  );
+}
+
+/** The contract's fields at a glance on the card (the full text is on the printout). */
+function ContractSummary({ order }: { order: Order }) {
+  const d = order.details;
+  const c = uk.orders.contract;
+  const grave = [
+    d.cemetery,
+    d.row && `${c.row.toLowerCase()} ${d.row}`,
+    d.sector && `${c.sector.toLowerCase()} ${d.sector}`,
+    d.plot && `${c.plot.toLowerCase()} ${d.plot}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const paid = d.payment === "cash" ? [c.paymentKinds.cash, d.receipt_no && `№${d.receipt_no}`].filter(Boolean).join(" ") : c.paymentKinds[d.payment || "none"];
+  const rows: [string, string][] = [
+    [c.customer, d.customer],
+    [c.certificate, d.certificate],
+    [c.cemetery, grave],
+    [c.burial_time, d.burial_time],
+    [c.marker, d.marker],
+    [c.ribbons, d.ribbons.join(" · ")],
+    [c.other, d.other],
+    [c.payment, paid],
+  ];
+  return (
+    <Section id="contract" title={c.summary}>
+      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-text-muted">{k}</dt>
+              <dd className="whitespace-pre-line break-words text-text-main">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </Section>
   );
 }
 
@@ -151,12 +197,22 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
     setBusy(true);
     setProblems([]);
     try {
-      const o = await ordersApi.correct(order.id, { ...toInput(form, order.revision), reason });
+      const o = await ordersApi.correct(order.id, {
+        ...toInput(form, order.revision),
+        reason,
+      });
       setForm(null);
       changed(o, t.corrected);
     } catch (err) {
-      const data = (err as { data?: { errors?: { loc?: (string | number)[]; msg?: string }[] } }).data;
-      const ps = (data?.errors ?? []).map((e) => ({ field: (e.loc ?? []).slice(1).join("."), message: e.msg ?? "" }));
+      const data = (
+        err as {
+          data?: { errors?: { loc?: (string | number)[]; msg?: string }[] };
+        }
+      ).data;
+      const ps = (data?.errors ?? []).map((e) => ({
+        field: (e.loc ?? []).slice(1).join("."),
+        message: e.msg ?? "",
+      }));
       setProblems(ps);
       setNotice({ kind: "err", text: (err as Error).message });
       if (errorCode(err) === "revision_conflict") {
@@ -244,14 +300,14 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
         </Link>
         {editable && (
           <>
-          <Button type="button" onClick={() => setAsking("correction")}>
-            <PencilLine className="h-4 w-4" aria-hidden="true" />
-            {t.correction}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setAsking("cancel")}>
-            <Ban className="h-4 w-4" aria-hidden="true" />
-            {t.cancelOrder}
-          </Button>
+            <Button type="button" onClick={() => setAsking("correction")}>
+              <PencilLine className="h-4 w-4" aria-hidden="true" />
+              {t.correction}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setAsking("cancel")}>
+              <Ban className="h-4 w-4" aria-hidden="true" />
+              {t.cancelOrder}
+            </Button>
           </>
         )}
       </div>
@@ -287,6 +343,8 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           )}
         </dl>
       </Section>
+
+      <ContractSummary order={order} />
 
       {tr && (
         <Section id="transport" title={t.transport}>
