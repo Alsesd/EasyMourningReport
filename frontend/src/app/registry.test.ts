@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { appModules, navFor } from "./registry";
-import { landingPathFor } from "./routing/landing";
+import { homeFirst, landingPathFor } from "./routing/landing";
 import type { SessionDTO } from "@/platform/api/types";
 
 const session = (permissions: string[], organisation: SessionDTO["organisation"] = null): SessionDTO => ({
@@ -55,6 +55,12 @@ describe("module registry", () => {
     expect(landingPathFor(session(["org.users.manage"], { id: 1, name: "Shop" }))).toBe("/admin/manage");
     expect(landingPathFor(session(["transport.orders.create"], { id: 1, name: "Shop" }))).toBe("/admin/transport");
     expect(landingPathFor(session(["transport.orders.manage"]))).toBe("/admin/transport");
+    // Daily work decides: the desk opens orders, a store worker who only prepares opens the preparation list.
+    expect(landingPathFor(session(["orders.create", "orders.view", "orders.prepare", "reports.submit", "transport.orders.create"], { id: 1, name: "Shop" }))).toBe("/admin/orders");
+    expect(landingPathFor(session(["orders.view", "orders.prepare"], { id: 1, name: "Shop" }))).toBe("/admin/orders?tab=preparation");
+    expect(landingPathFor(session(["transport.orders.view_all", "transport.orders.manage", "transport.orders.override"]))).toBe("/admin/transport");
+    expect(landingPathFor(session(["reports.review", "management.dashboard.view", "orders.view_all", "transport.orders.view_all"]))).toBe("/admin/reports");
+    expect(landingPathFor(session(["orders.view_all"]))).toBe("/admin/orders");
     expect(landingPathFor(session([]))).toBe("/admin/home");
     expect(landingPathFor(null)).toBe("/login");
   });
@@ -102,5 +108,14 @@ describe("frontend architecture", () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+});
+
+describe("home first", () => {
+  it("puts the entry of the landing page first and keeps the order of the rest", () => {
+    const items = [{ to: "/report" }, { to: "/admin/orders" }, { to: "/admin/transport" }];
+    expect(homeFirst(items, "/admin/orders?tab=preparation").map((i) => i.to)).toEqual(["/admin/orders", "/report", "/admin/transport"]);
+    expect(homeFirst(items, "/report").map((i) => i.to)).toEqual(["/report", "/admin/orders", "/admin/transport"]);
+    expect(homeFirst(items, "/admin/home")).toEqual(items);
   });
 });

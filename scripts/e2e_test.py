@@ -17,25 +17,22 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 def dismiss_first_login_dialogs(pg):
-    """The first sign-in on a device opens, one after the other, the biometric offer ("Не зараз") and the device
-    setup (notifications / install, "Пізніше"). Decline each until none is left; at least one must have appeared."""
-    seen = 0
-    for _ in range(6):
-        try:
-            pg.wait_for_selector('[role="dialog"]', state="visible", timeout=1500 if seen else 5000)
-        except Exception:
-            break
-        dialog = pg.get_by_role("dialog")
-        for name in ("Не зараз", "Пізніше"):
-            btn = dialog.get_by_role("button", name=name)
-            if btn.count():
-                btn.first.click()
-                seen += 1
-                break
-        else:
-            raise AssertionError("an unexpected dialog is open after sign-in")
-        pg.wait_for_timeout(300)
-    assert seen, "no first-login dialog appeared"
+    """The first password sign-in on a device offers biometric sign-in ("Не зараз"). It is the only dialog over the
+    landing page: the device setup (notifications / install) must wait for the person's second page."""
+    pg.wait_for_selector('[role="dialog"]', state="visible", timeout=5000)
+    dialog = pg.get_by_role("dialog")
+    btn = dialog.get_by_role("button", name="Не зараз")
+    assert btn.count(), "an unexpected dialog is open over the landing page"
+    btn.first.click()
+    pg.wait_for_selector('[role="dialog"]', state="detached", timeout=5000)
+    pg.wait_for_timeout(1500)
+    assert pg.get_by_role("dialog").count() == 0, "the device setup must not open over the landing page"
+
+
+def dismiss_device_setup(pg):
+    """After the person's second page the device setup (notifications / install) is offered once: «Пізніше»."""
+    pg.wait_for_selector('[role="dialog"]', state="visible", timeout=5000)
+    pg.get_by_role("dialog").get_by_role("button", name="Пізніше").click()
     pg.wait_for_selector('[role="dialog"]', state="detached", timeout=5000)
 
 
@@ -208,6 +205,7 @@ def run_tests():
             # Transport desk: the same user places an order for today
             page.locator('nav[aria-label="Внутрішній портал"]:visible').get_by_role("link", name="Транспорт").click()
             page.wait_for_url("**/admin/transport", timeout=5000)
+            dismiss_device_setup(page)
             page.click('button:has-text("Нове замовлення")')
             page.fill('#order-deceased', "Тестовий Т. Т.")
             # The car is a required pick from the fleet. DEMO seeds four cars and books АА 1234 ВВ for the demo
@@ -418,6 +416,7 @@ def run_tests():
             report_card = admin_page.locator('a:has-text("Підрозділ 1")').first
             report_card.click()
             admin_page.wait_for_url("**/admin/reports/**", timeout=5000)
+            dismiss_device_setup(admin_page)  # the first in-app move to another page
             admin_page.wait_for_selector('text=Підрозділ 1', timeout=5000)
             print("Navigated to Report Detail:", admin_page.url)
             # The month is kept by days: open the day the store submitted

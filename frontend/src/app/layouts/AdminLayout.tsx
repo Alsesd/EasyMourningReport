@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/ui/ThemeToggle";
 import { MakerMark } from "@/ui/MakerMark";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { navFor } from "@/app/registry";
+import { homeFirst, useLandingPath } from "@/app/routing/landing";
 import { AccountMenu } from "@/platform/account/AccountMenu";
 import { NotificationBell } from "@/platform/notifications/NotificationBell";
 import { HubRailNav } from "@/platform/admin/HubNav";
@@ -38,6 +39,9 @@ export default function AdminLayout() {
     basePath: item.to,
     to: item.keepPeriod && period ? `${item.to}?period=${period}` : item.to,
   }));
+
+  // Phones: the bottom bar lists the same entries as the rail, the person's home first.
+  const bottomItems = homeFirst(navItems, useLandingPath());
 
   const isItemActive = (basePath: string) => location.pathname.startsWith(basePath);
   const activeItem = navItems.find((item) => isItemActive(item.basePath));
@@ -120,9 +124,9 @@ export default function AdminLayout() {
       <nav
         aria-label={uk.nav.portalLabel}
         className="fixed bottom-0 left-0 right-0 z-40 grid print:hidden border-t border-border bg-surface px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden"
-        style={{ gridTemplateColumns: `repeat(${Math.max(navItems.length, 1)}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${Math.max(bottomItems.length, 1)}, minmax(0, 1fr))` }}
       >
-        {navItems.map((item) => {
+        {bottomItems.map((item) => {
           const Icon = item.icon;
           const active = isItemActive(item.basePath);
           return (
