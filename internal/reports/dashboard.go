@@ -65,14 +65,8 @@ func Dashboard(ctx context.Context, q core.Querier, period string, now time.Time
 		series.Points = append(series.Points, core.DashPoint{Label: monthLabel(p), Value: float64(byMonth[p]["submitted"]), Partial: p == current})
 	}
 
-	var orgs, submitted, drafts int
-	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM organisations WHERE archived = 0").Scan(&orgs); err != nil {
-		return nil, err
-	}
-	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM reports WHERE period = ? AND status = 'submitted'", period).Scan(&submitted); err != nil {
-		return nil, err
-	}
-	if err := q.QueryRowContext(ctx, "SELECT COUNT(*) FROM reports WHERE period = ? AND status = 'draft'", period).Scan(&drafts); err != nil {
+	orgs, submitted, drafts, err := monthCounts(ctx, q, period)
+	if err != nil {
 		return nil, err
 	}
 	rate := 0.0

@@ -8,24 +8,22 @@ import (
 	"legkyi/internal/core"
 )
 
+// monthCounts reads the overview and dashboard figures from one snapshot.
+// The denominator counts active divisions. Historical reports remain in the totals after archival.
+func monthCounts(ctx context.Context, q core.Querier, period string) (stores, submitted, drafts int, err error) {
+	err = q.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM organisations WHERE archived = 0),
+		COUNT(*) FILTER (WHERE status = 'submitted'),
+		COUNT(*) FILTER (WHERE status = 'draft')
+		FROM reports WHERE period = ?`, period).Scan(&stores, &submitted, &drafts)
+	return
+}
+
 // Overview adds the report figures to the administration overview.
 func Overview(ctx context.Context, q core.Querier, can func(codes ...string) bool, period string, _ time.Time) ([]core.OverviewStat, error) {
 	var stats []core.OverviewStat
-	one := func(query string, args ...any) (int, error) {
-		var n int
-		err := q.QueryRowContext(ctx, query, args...).Scan(&n)
-		return n, err
-	}
 	if can(Review) {
-		stores, err := one("SELECT COUNT(*) FROM organisations WHERE archived = 0")
-		if err != nil {
-			return nil, err
-		}
-		submitted, err := one("SELECT COUNT(*) FROM reports WHERE period = ? AND status = 'submitted'", period)
-		if err != nil {
-			return nil, err
-		}
-		drafts, err := one("SELECT COUNT(*) FROM reports WHERE period = ? AND status = 'draft'", period)
+		stores, submitted, drafts, err := monthCounts(ctx, q, period)
 		if err != nil {
 			return nil, err
 		}
@@ -33,11 +31,11 @@ func Overview(ctx context.Context, q core.Querier, can func(codes ...string) boo
 			Hint: fmt.Sprintf("чернеток: %d", drafts)})
 	}
 	if can(CatalogManage) {
-		active, err := one("SELECT COUNT(*) FROM products WHERE active = 1 AND archived = 0")
-		if err != nil {
-			return nil, err
-		}
-		archived, err := one("SELECT COUNT(*) FROM products WHERE archived = 1")
+		var active, archived int
+		err := q.QueryRowContext(ctx, `SELECT
+			COUNT(*) FILTER (WHERE active = 1 AND archived = 0),
+			COUNT(*) FILTER (WHERE archived = 1)
+			FROM products`).Scan(&active, &archived)
 		if err != nil {
 			return nil, err
 		}
