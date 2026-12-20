@@ -17,6 +17,8 @@ type Role struct {
 	Scope  string
 	OrgID  *int64
 	Grants []string // permission codes stored for the role
+	// HomePage is the page its users start on: an internal app path, or "" for the automatic choice.
+	HomePage string
 }
 
 type Organisation struct {
@@ -119,7 +121,7 @@ func loadUser(ctx context.Context, q Querier, query string, arg any) (*User, err
 // LoadRoles loads roles (with their stored grants) ordered by id. where may be "" or a
 // clause over the alias r, e.g. "WHERE r.scope = ?".
 func LoadRoles(ctx context.Context, q Querier, where string, args ...any) ([]Role, error) {
-	rows, err := q.QueryContext(ctx, `SELECT r.id, COALESCE(r."key", ''), r.name, r.scope, r.organisation_id FROM roles r `+where+` ORDER BY r.id`, args...)
+	rows, err := q.QueryContext(ctx, `SELECT r.id, COALESCE(r."key", ''), r.name, r.scope, r.organisation_id, COALESCE(r.home_page, '') FROM roles r `+where+` ORDER BY r.id`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +130,7 @@ func LoadRoles(ctx context.Context, q Querier, where string, args ...any) ([]Rol
 	for rows.Next() {
 		var r Role
 		var oid sql.NullInt64
-		if err := rows.Scan(&r.ID, &r.Key, &r.Name, &r.Scope, &oid); err != nil {
+		if err := rows.Scan(&r.ID, &r.Key, &r.Name, &r.Scope, &oid, &r.HomePage); err != nil {
 			rows.Close()
 			return nil, err
 		}

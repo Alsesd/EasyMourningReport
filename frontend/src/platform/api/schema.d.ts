@@ -1593,6 +1593,8 @@ export interface components {
              * @default 0
              */
             user_count: number;
+            /** Start page of the role's users (an internal app path); absent = automatic */
+            home_page?: string;
         };
         /** RoleInputDTO */
         RoleInputDTO: {
@@ -1607,6 +1609,8 @@ export interface components {
             organisation_id?: number | null;
             /** Permissions */
             permissions?: string[];
+            /** Start page of the role's users: an internal app path; "" or absent = automatic */
+            home_page?: string;
         };
         /** SessionDTO */
         SessionDTO: {
@@ -1630,6 +1634,8 @@ export interface components {
             period: string;
             /** Configured business time zone (IANA). */
             time_zone?: string;
+            /** Start pages of the user's roles, earliest-created role first; absent when none is set */
+            home_pages?: string[];
         };
         /** SummaryDTO */
         SummaryDTO: {
