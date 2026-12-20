@@ -32,6 +32,9 @@ function problemsOf(err: unknown): Problem[] {
   return (data?.errors ?? []).map((e) => ({ field: (e.loc ?? []).slice(1).join("."), message: e.msg ?? "" }));
 }
 
+/** The phone wizard step per draft, so coming back from the contract preview or reopening a draft keeps the page. */
+const lastStep = new Map<number, number>();
+
 export function DraftEditor({
   initial,
   catalog,
@@ -45,7 +48,18 @@ export function DraftEditor({
 }) {
   const navigate = useNavigate();
   const { session } = useAuth();
-  const d = useOrderDraft(initial, useToday(), onCreated, `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`);
+  const stepRef = useRef(0);
+  const ownerKey = `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`;
+  const d = useOrderDraft(
+    initial,
+    useToday(),
+    (o) => {
+      // The new draft opens at the page of its own id: keep the step the user is on.
+      lastStep.set(o.id, stepRef.current);
+      onCreated(o);
+    },
+    ownerKey,
+  );
   const { form, server } = d;
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
@@ -55,9 +69,12 @@ export function DraftEditor({
   // Phones: one of four steps at a time, with its own bottom bar instead of the app's navigation.
   const phone = !useIsWide();
   useHideBottomNav(phone);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => (initial ? (lastStep.get(initial.id) ?? 0) : 0));
+  stepRef.current = step;
   const goStep = (i: number) => {
-    setStep(Math.max(0, Math.min(STEP_COUNT - 1, i)));
+    const next = Math.max(0, Math.min(STEP_COUNT - 1, i));
+    if (initial) lastStep.set(initial.id, next);
+    setStep(next);
     window.scrollTo?.({ top: 0 });
   };
   const alertRef = useRef<HTMLDivElement>(null);

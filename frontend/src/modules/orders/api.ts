@@ -18,6 +18,7 @@ export const ordersApi = {
   placed: (params: { from?: string; days?: number; status?: "all" }) => api.get<Ranged<Order>>(base, { params: { ...params } }),
   correct: (id: number, input: OrderInput) => api.post<Order>(`${base}/${id}/correction`, input),
   cancel: (id: number, reason: string) => api.post<Order>(`${base}/${id}/cancel`, { reason }),
+  pay: (id: number, p: { payment: string; receipt_no: string; receipt_date: string }) => api.post<Order>(`${base}/${id}/payment`, p),
   setPrepared: (id: number, itemId: number, prepared: boolean) => api.put<Order>(`${base}/${id}/items/${itemId}/prepared`, { prepared }),
   preparation: (params: { from?: string; days?: number; unready?: boolean }) =>
     api.get<Ranged<Order>>(`${base}/preparation`, { params: { from: params.from, days: params.days, unready: params.unready ? 1 : undefined } }),

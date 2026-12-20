@@ -180,7 +180,7 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 
 ## Orders module endpoints
 
-Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare` (organisation) and
+Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare`, `orders.payment` (organisation) and
 `orders.view_all` (platform); see docs/modules/orders.md for every route.
 
 | Method | Path | Access | Purpose |
@@ -188,6 +188,7 @@ Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare
 | GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
 | POST | `/orders/drafts` | `orders.create` (organisation member) | A new draft from the order body (`service_date` defaults to today). `client_key?` (8–64 of `A-Z a-z 0-9 _ -`, chosen by the device): when the same user already made a draft with that key it is returned (`200`, the body saved over it while its revision is 1) instead of a second one (`201`); a malformed key → `422` |
 | POST | `/orders/{id}/correction` | `orders.create` (organisation member) | A placed order changed in one step with `reason` (3–500). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409` |
+| POST | `/orders/{id}/payment` | `orders.payment` or `orders.create` (organisation member, own division) | Records the payment of a placed order: `payment` (`""`, `cash`, `cashless`), `receipt_no`, `receipt_date`. Touches no other field, works in any transport status, adds a `payment` history event; no change → `422` |
 
 ## Example requests
 

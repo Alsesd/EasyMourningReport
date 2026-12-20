@@ -28,7 +28,7 @@ const MONTHS = ["січня", "лютого", "березня", "квітня", 
 function Blank({ value, width = "10rem" }: { value?: string | null; width?: string }) {
   if (value) return <span className="border-b border-black px-1 font-medium">{value}</span>;
   return (
-    <span className="inline-block border-b border-black align-baseline" style={{ width }}>
+    <span className="inline-block max-w-full border-b border-black align-baseline" style={{ width }}>
       &nbsp;
     </span>
   );
@@ -100,6 +100,7 @@ export function Contract({ order }: { order: Order }) {
       <P>Вид поховання: закопування в могилі труни з тілом померлого.</P>
       <P>Комбінат зобов’язаний:</P>
       <P>1. Організовувати у визначені Замовником терміни надання у зазначених ним обсягах таких послуг з поховання:</P>
+      <div className="overflow-x-auto print:overflow-visible">
       <table className="w-full border-collapse text-[10.5pt]">
         <thead>
           <tr>
@@ -138,6 +139,7 @@ export function Contract({ order }: { order: Order }) {
           </tr>
         </tbody>
       </table>
+      </div>
       <P>
         2. Ознайомити <b>Замовника</b> з порядком організації поховання, надання пільг при організації поховання та отримання необхідних послуг, з інформацією
         про захист прав споживачів.

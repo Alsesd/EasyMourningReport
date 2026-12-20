@@ -825,6 +825,73 @@ func transportChanged(old, n Order) bool {
 		old.Notes != n.Notes || old.Military != n.Military
 }
 
+// payment records the payment of a placed order (the «Оплата» fields only: how it was paid, the cheque number and
+// date). It is for the cashier (orders.payment) and for the desk, in any status of the transport booking: it touches
+// neither the booking, nor the goods, nor the other contract fields, and it is written to the history and the audit log.
+func (a *api) payment(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
+	pm := core.Query(r)
+	id := pm.PathInt("oid")
+	if err := pm.Err(); err != nil {
+		return err
+	}
+	body, err := core.ReadBody(r)
+	if err != nil {
+		return err
+	}
+	pay := body.OptString("payment", "", 20)
+	no := strings.TrimSpace(body.OptString("receipt_no", "", 50))
+	date := strings.TrimSpace(body.OptString("receipt_date", "", 10))
+	if err := body.Err(); err != nil {
+		return err
+	}
+	var errs fieldErrs
+	if pay != "" && pay != "cash" && pay != "cashless" {
+		errs.add("Готівкою або безготівково", "payment")
+	}
+	if date != "" && !validDate(date) {
+		errs.add("Дата має мати вигляд 2026-10-31", "receipt_date")
+	}
+	if len(errs) > 0 {
+		return core.ValidationError{Errs: errs}
+	}
+	ip := a.ClientIP(r)
+	err = a.Write(r.Context(), func(tx *sql.Tx) error {
+		o, err := loadOrder(r.Context(), tx, id)
+		if errors.Is(err, errNotFound) || (err == nil && (c.Org == nil || c.Org.ID != o.OrgID)) {
+			return err404
+		}
+		if err != nil {
+			return err
+		}
+		if o.Status != Placed {
+			return core.HTTPError{Status: 409, Detail: "Оплату можна внести лише в оформлене замовлення."}
+		}
+		n := o
+		n.Details.Payment, n.Details.ReceiptNo, n.Details.ReceiptDate = pay, no, date
+		var lines []string
+		for _, l := range detailDiff(o.Details, n.Details) {
+			if strings.HasPrefix(l, "Оплата") {
+				lines = append(lines, l)
+			}
+		}
+		if len(lines) == 0 {
+			return core.FormError{Message: "Нічого не змінено"}
+		}
+		now := a.Now()
+		if err := saveOrder(r.Context(), tx, &n, c.DisplayName(), now); err != nil {
+			return err
+		}
+		if err := addEvent(r.Context(), tx, id, now, c, "payment", "", lines); err != nil {
+			return err
+		}
+		return a.Audit(tx, ip, c, "внесено оплату замовлення", core.JoinNames("№"+strconv.FormatInt(id, 10), o.Deceased, joinNonEmpty(payLabel(pay), no)))
+	})
+	if err != nil {
+		return err
+	}
+	return a.one(r.Context(), w, http.StatusOK, id, c, nil)
+}
+
 func (a *api) cancel(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
 	pm := core.Query(r)
 	id := pm.PathInt("oid")
