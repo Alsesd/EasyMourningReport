@@ -90,3 +90,11 @@ On the first start the database is filled with:
 
 In test mode the sign-in page lists the users (one tap signs in, `POST /api/v1/auth/test-login`), and a user may be
 created without a password. Neither route exists outside test mode.
+
+## DEV limitations to check before enabling the desk
+
+- The failed first save writes `orders.draft.new`. Opening a new form starts empty. Recovery needs to account for a request that reached the server but lost its reply, so an automatic retry cannot create a duplicate.
+- The local copy uses device time compared with the server's whole-second update time. A stale copy can be retried at the current server revision. Recovery must check account, organisation, order and base revision before offering to restore.
+- Editor cleanup calls `saveOnce` directly. A second edit followed by navigation can start another write while a save is still in flight. Use one save queue, including on unmount.
+- A correction can call transport's `Amend` with the original desk booking even if only quantities changed. Compare the requested booking fields before amendment. A goods change must leave a dispatcher's later assignment intact.
+- Keep the existing production-branch safeguards for conflicts during completion and for fresh hold countdowns when reconciling the branches. Recheck both in DEV with two staff accounts.

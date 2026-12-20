@@ -80,7 +80,8 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | GET | `/admin/reports/{id}/days/{day}` | `reports.review` | One day of the report |
 | PATCH | `/admin/reports/{id}/days/{day}` | `reports.review` | Lock/unlock one day (`{status}`); The month itself has no write endpoint: it is review-only |
 | GET | `/admin/daily-reports?day=YYYY-MM-DD` | `reports.review` | Every organisation's state and total for one day |
-| GET | `/admin/missed-days?period=YYYY-MM` | `reports.review` | Per store, the days of the month not submitted before midnight (`days`) and which of them were submitted later (`late`). Day responses carry `missed`, `auto_locked_at` (when closed at midnight) and, for a store's past day without a report, `closed` |
+| POST | `/admin/reports/{id}/days/{day}/clear-missed` | `reports.review` | No body. Returns the day. Clears only its missed flag, once, in the same transaction as the audit entry. Missing day returns 404. Repeat calls return the unchanged day. |
+| GET | `/admin/missed-days?period=YYYY-MM` | `reports.review` | Per store, the outstanding missed days of the month (`days`) and which of them were submitted later (`late`). Day responses carry `missed`, `auto_locked_at` (when closed at midnight) and, for a store's past day without a report, `closed` |
 | GET | `/admin/summary?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary DTO and totals; `?day=YYYY-MM-DD` instead of `period` gives one day (`day` in the response) |
 | GET | `/admin/summary.xlsx?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary as an Excel workbook; also takes `?day=` |
 | GET | `/admin/products?period=YYYY-MM` | `reports.catalog.manage` | Product DTOs, usage counts, the current-month price timeline, and full price history |

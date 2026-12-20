@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="8" fill="#76ead0"/>
-  <path fill="#10263a" d="M4 8l11 4v16L4 24zm24 0-11 4v16l11-4z"/>
-  <path d="M9 5l7 2.5L23 5" fill="none" stroke="#10263a" stroke-width="3" stroke-linecap="round"/>
-  <path d="M9 16l5 5 10-10" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <rect width="100" height="100" fill="#10342f"/>
+  <g>
+    <path transform="rotate(0 50 50)" fill="#f6edcd" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(72 50 50)" fill="#d4eee1" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(144 50 50)" fill="#85d4ba" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(216 50 50)" fill="#60bfa7" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(288 50 50)" fill="#b2e6c9" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path fill="#f4b85d" fill-rule="evenodd" d="M50 42L58 50L50 58L42 50ZM50 47L47 50L50 53L53 50Z"/>
+  </g>
 </svg>

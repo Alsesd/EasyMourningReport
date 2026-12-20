@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Android uses the alpha channel as a single-colour silhouette. -->
-  <path fill="white" fill-rule="evenodd" d="M2 6l14 5 14-5v19l-14 5-14-5zm5 10 7 7 12-12-3-1-9 9-5-5z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+    <path transform="rotate(0 50 50)" fill="white" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(72 50 50)" fill="white" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(144 50 50)" fill="white" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(216 50 50)" fill="white" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+    <path transform="rotate(288 50 50)" fill="white" d="M45 39Q28 21 44 14Q54 10 67 20Q56 20 55 36L50 41Z"/>
+  <path fill="white" d="M50 43L57 50L50 57L43 50Z"/>
 </svg>

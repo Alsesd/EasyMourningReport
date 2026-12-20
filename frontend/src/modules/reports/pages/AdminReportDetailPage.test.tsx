@@ -206,6 +206,25 @@ describe("AdminReportDetailPage", () => {
     expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ status: "submitted" });
   });
 
+  it("confirms a missed flag removal without sending a lock change", async () => {
+    daily = true;
+    vi.mocked(globalThis.fetch).mockImplementation(async (url, init) => {
+      const data = String(url).includes("/days/2026-10-05")
+        ? { ...mockDay, missed: init?.method !== "POST" }
+        : String(url).endsWith("/days") ? mockDays : mockDetail;
+      return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
+    });
+    renderPage("/admin/reports/101?day=2026-10-05");
+    const name = "Зняти позначку пропуску";
+    fireEvent.click(await screen.findByRole("button", { name }));
+    expect(await screen.findByText(/Повернути позначку не можна/)).toBeDefined();
+    const buttons = screen.getAllByRole("button", { name });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(await screen.findByText("Позначку пропуску знято.")).toBeDefined();
+    const writes = vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === "POST" || init?.method === "PATCH");
+    expect(writes.map(([url]) => String(url))).toEqual(["/api/v1/admin/reports/101/days/2026-10-05/clear-missed"]);
+  });
+
   it("marks a day the store did not submit before midnight", async () => {
     daily = true;
     renderPage("/admin/reports/101?day=2026-10-05");

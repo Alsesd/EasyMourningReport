@@ -37,6 +37,7 @@ A day is open until midnight in `APP_TIMEZONE` (default Europe/Kyiv; "today" nev
 - a draft day is locked as it is and marked **missed**; a store with no report for the day gets an empty locked day, also missed (a report row is created if needed); a submitted day is left alone; a month submitted as a whole is skipped;
 - reviewers (`reports.review`) get one notification «Звіти не надіслано вчасно» listing store and date, linking to the day;
 - `missed` stays after a reviewer unlocks the day and the store submits late; `/admin/missed-days` lists both («пізніше» for late ones), and the review page shows them in «Не надіслано вчасно»;
+- a reviewer can confirm «Зняти позначку пропуску» on one day, including after a late submission. This changes only `report_days.missed` and appends an audit entry. A repeat is harmless. Quantities, signatures, lock times, revision, prior notifications and submitted-only totals stay intact. There is no undo action.
 - a store cannot open a past day that has no report (`409`, `closed: true` on read); a day a reviewer unlocked is open until the next midnight, then closed again (without a new missed mark);
 - each date is processed once (`report_day_close`); the first run ever closes nothing (it only records yesterday, so nobody is accused for a day before the rule existed; the first real check is the night after installation); later runs catch up after a downtime (at most 31 days back). A restart during the day closes nothing and does not re-lock days a reviewer reopened.
 
