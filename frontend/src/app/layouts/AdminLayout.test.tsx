@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import AdminLayout from "./AdminLayout";
@@ -57,12 +57,23 @@ describe("AdminLayout", () => {
     expect([...new URL(link.href).searchParams]).toEqual([["period", "2026-10&tab=other"]]);
   });
 
-  it("keeps the maker mark Easter egg", () => {
-    renderLayout();
-    const trigger = screen.getByRole("button", { name: "Показати автора" });
-    fireEvent.click(trigger);
-    expect(screen.getAllByText("Alsesd").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Сховати автора/ })).toBeDefined();
+  it("links the app's name to the start page and hides the maker's credit behind the logo", () => {
+    vi.useFakeTimers();
+    try {
+      renderLayout();
+      const brand = screen.getByTestId("brand-home");
+      expect(brand.getAttribute("href")).toBe("/admin/reports");
+      expect(screen.queryByRole("button", { name: "Показати автора" })).toBeNull();
+      fireEvent.pointerDown(brand, { pointerId: 1, isPrimary: true, button: 0 });
+      act(() => void vi.advanceTimersByTime(600));
+      const tile = screen.getByRole("button", { name: "Показати автора" });
+      fireEvent.click(tile);
+      fireEvent.click(tile);
+      fireEvent.click(tile);
+      expect(screen.getByRole("button", { name: /Сховати автора/ })).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows who is signed in through the account menu", () => {
