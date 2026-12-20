@@ -13,7 +13,7 @@ and live in `.claude/`.
 | [modules/reports.md](modules/reports.md) | Monthly reports module |
 | [modules/transport.md](modules/transport.md) | Transport module |
 | [soup-release.md](soup-release.md) | Soup v7.0.0 integration and verification checklist |
-| [modules/orders.md](modules/orders.md) | Orders module (dev branch only) |
+| [modules/orders.md](modules/orders.md) | Orders module (the order desk) |
 | [ux-contract.md](ux-contract.md) | Interface rules and workflow invariants |
 | [design-system.md](design-system.md) | Visual language, tokens, components (the canonical design contract) |
 | [DESIGN.md](DESIGN.md) | Responsive behaviour of the store and admin screens, price editing rules |
