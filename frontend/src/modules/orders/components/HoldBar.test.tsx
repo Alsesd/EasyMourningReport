@@ -11,6 +11,15 @@ describe("HoldBar", () => {
     expect(screen.getByText("Спершу оберіть місце з часом або авто.")).toBeDefined();
   });
 
+  it("starts a new hold from the current clock after the editor has been idle", () => {
+    let now = at("12:00");
+    const props = { holdable: true, busy: false, onHold: vi.fn(), onRelease: vi.fn(), now: () => now };
+    const { rerender } = render(<HoldBar {...props} holdUntil={null} />);
+    now = at("12:10");
+    rerender(<HoldBar {...props} holdUntil={at("12:30")} />);
+    expect(screen.getByText("залишилось 20:00")).toBeDefined();
+  });
+
   it("shows the end time, the time left, extend and release while held", () => {
     const onHold = vi.fn();
     const onRelease = vi.fn();

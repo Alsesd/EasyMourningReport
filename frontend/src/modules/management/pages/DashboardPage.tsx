@@ -1,5 +1,7 @@
 /** Management dashboard: business figures from every module the caller may see, for one month. */
 
+import { P } from "@/platform/access/api";
+import { useAuth } from "@/platform/auth/AuthContext";
 import { useToday } from "@/platform/businessDay";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { useSearchParams } from "react-router-dom";
@@ -16,6 +18,8 @@ const t = uk.management;
 const REFRESH_MS = 60000;
 
 export default function DashboardPage() {
+  const { can } = useAuth();
+  const subtitle = can(P.systemManage) ? `${t.subtitle} ${t.systemHint}` : t.subtitle;
   const [params, setParams] = useSearchParams();
   const today = useToday();
   const requested = params.get("period");
@@ -33,7 +37,7 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1180px] space-y-5">
-      <PageHeader className="pb-0" title={t.title} meta={t.subtitle} actions={<PeriodPicker value={period} onChange={setPeriod} labels={{ previous: t.previousMonth, next: t.nextMonth, month: t.month }} />} />
+      <PageHeader className="pb-0" title={t.title} meta={subtitle} actions={<PeriodPicker value={period} onChange={setPeriod} labels={{ previous: t.previousMonth, next: t.nextMonth, month: t.month }} />} />
       {isLoading ? (
         <SkeletonRows rows={3} />
       ) : isError ? (
