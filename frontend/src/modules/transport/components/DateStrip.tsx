@@ -3,7 +3,7 @@
  * needs someone (new orders for the dispatcher, a taken car for the desk) and past days left open.
  */
 
-import { useEffect, useRef } from "react";
+import { useDayStrip } from "@/ui/useDayStrip";
 import { ChevronLeft, ChevronRight, Shield } from "lucide-react";
 import type { TransportDayDTO } from "@/platform/api/types";
 import { uk, shiftDay } from "@/modules/transport/i18n";
@@ -39,11 +39,7 @@ export function DateStrip({
   counts: Map<string, TransportDayDTO>;
 }) {
   // On a narrow screen the strip scrolls: keep the chosen day in sight.
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const el = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    el?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [value, start]);
+  const list = useDayStrip<HTMLOListElement>(value, start);
   return (
     <div className="flex items-stretch gap-1.5">
       <Button variant="outline" size="icon" className="h-auto min-h-[44px] w-11 shrink-0" onClick={() => onStart(shiftDay(start, -7))} aria-label={t.earlierDays}>

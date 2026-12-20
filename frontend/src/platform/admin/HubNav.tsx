@@ -27,7 +27,7 @@ export function HubRailNav({ sections }: { sections: AdminSection[] }) {
       }
     >
       <Icon className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
     </NavLink>
   );
 
@@ -54,7 +54,7 @@ export function HubSectionPicker({ sections, current }: { sections: AdminSection
     "flex min-h-[48px] cursor-pointer items-center gap-3 rounded-control px-3 text-[0.9375rem] text-text-main outline-none data-[highlighted]:bg-surface-raised";
 
   return (
-    <div className="sticky top-[60px] z-20 -mx-4 border-b border-border bg-page/95 px-4 py-2 sm:-mx-8 sm:px-8 lg:hidden">
+    <div className="hub-picker sticky top-[calc(var(--app-top)+60px)] z-20 -mx-4 border-b border-border bg-page/95 px-4 py-2 sm:-mx-8 sm:px-8 lg:hidden">
       <DropdownMenu.Root open={open} onOpenChange={setOpen}>
         <DropdownMenu.Trigger
           aria-label={`${uk.hub.menuLabel}: ${current?.label ?? uk.hub.overview}`}
@@ -68,7 +68,7 @@ export function HubSectionPicker({ sections, current }: { sections: AdminSection
           <DropdownMenu.Content
             align="start"
             sideOffset={6}
-            className="z-50 max-h-[70vh] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-control border border-border bg-surface p-1.5 shadow-lg"
+            className="z-50 max-h-[min(70dvh,var(--radix-dropdown-menu-content-available-height))] w-[var(--radix-dropdown-menu-trigger-width)] overflow-y-auto rounded-control border border-border bg-surface p-1.5 shadow-lg"
           >
             <DropdownMenu.Item className={item} onSelect={() => navigate(HUB_PATH)}>
               <LayoutDashboard className="h-4 w-4 text-text-muted" aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useDayStrip } from "@/ui/useDayStrip";
 import { AlertTriangle, Check } from "lucide-react";
 import type { MonthDaysDTO } from "@/platform/api/types";
 import { shiftDay } from "@/platform/i18n";
@@ -38,24 +38,21 @@ export function DayStrip({
   value,
   onChange,
   onlyFilled,
+  disabled,
   withMonth,
 }: {
   days: MonthDaysDTO;
   value: string;
   onChange: (view: string) => void;
   onlyFilled?: boolean;
+  disabled?: boolean;
   /** Offer «Місяць» (the read-only sum of the days; reviewers only). */
   withMonth?: boolean;
 }) {
   const t = uk.daily;
-  const listRef = useRef<HTMLDivElement>(null);
+  const listRef = useDayStrip<HTMLDivElement>(value, days.period);
   const byDay = new Map(days.days.map((d) => [d.day, d]));
   const dates = onlyFilled ? days.days.map((d) => d.day) : daysBetween(days.first_day, days.last_day);
-
-  useEffect(() => {
-    const el = listRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    el?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [value, days.period]);
 
   const chip = "flex min-h-[52px] shrink-0 flex-col items-center justify-center rounded-control border px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   const tone = (active: boolean) =>
@@ -65,7 +62,7 @@ export function DayStrip({
     <div role="group" aria-label={t.stripLabel} className="flex items-start gap-1.5">
       {/* «Місяць» stays in view; only the dates scroll. */}
       {withMonth && (
-        <button type="button" aria-pressed={value === MONTH_VIEW} onClick={() => onChange(MONTH_VIEW)} className={cn(chip, "min-w-[5.5rem]", tone(value === MONTH_VIEW))}>
+        <button type="button" disabled={disabled} aria-pressed={value === MONTH_VIEW} onClick={() => onChange(MONTH_VIEW)} className={cn(chip, "min-w-[5.5rem]", tone(value === MONTH_VIEW))}>
           <span className="font-medium">{t.month}</span>
           <span className="figure text-xs opacity-80">{formatCurrency(days.total_cents)}</span>
         </button>
@@ -82,12 +79,13 @@ export function DayStrip({
           <button
             key={day}
             type="button"
+            disabled={disabled}
             aria-pressed={active}
             onClick={() => onChange(day)}
             aria-label={`${formatDayReadable(day)}${day === days.today ? `, ${t.today}` : ""}: ${state}`}
             className={cn(
               chip,
-              "w-[3.25rem]",
+              "w-[3.25rem] min-w-[44px]",
               tone(active),
               day === days.today && !active && "border-primary",
               entry?.missed && !active && "border-destructive/60",

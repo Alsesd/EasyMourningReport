@@ -23,14 +23,14 @@ describe("AdminLayout", () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(session) });
   });
 
-  function renderLayout() {
+  function renderLayout(path = "/admin/reports") {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["session"], session);
     return render(
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <AuthProvider>
-            <MemoryRouter initialEntries={["/admin/reports"]}>
+            <MemoryRouter initialEntries={[path]}>
               <Routes>
                 <Route path="/admin" element={<AdminLayout />}>
                   <Route path="reports" element={<p>content</p>} />
@@ -45,14 +45,21 @@ describe("AdminLayout", () => {
 
   it("builds navigation from the registry and the user's permissions", () => {
     renderLayout();
-    const sidebar = screen.getAllByRole("navigation", { name: "Внутрішній портал" })[0];
-    expect([...sidebar.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Звіти", "Адміністрування"]);
+    const nav = screen.getByRole("navigation", { name: "Внутрішній портал" });
+    expect([...nav.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Звіти", "Адмін"]);
+    expect(screen.getByRole("link", { name: "Звіти" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Перейти до вмісту" }).getAttribute("href")).toBe("#workspace");
+  });
+
+  it("keeps the selected month as a single parameter in the navigation", () => {
+    renderLayout("/admin/reports?period=2026-10%26tab%3Dother");
+    const link = screen.getByRole("link", { name: "Звіти" }) as HTMLAnchorElement;
+    expect([...new URL(link.href).searchParams]).toEqual([["period", "2026-10&tab=other"]]);
   });
 
   it("keeps the maker mark Easter egg", () => {
     renderLayout();
-    // The rail (desktop) and the top bar (mobile) each carry the mark; CSS shows one of them.
-    const trigger = screen.getAllByRole("button", { name: "Показати автора" })[0];
+    const trigger = screen.getByRole("button", { name: "Показати автора" });
     fireEvent.click(trigger);
     expect(screen.getAllByText("Alsesd").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Сховати автора" })).toBeDefined();

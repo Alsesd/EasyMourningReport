@@ -1,3 +1,4 @@
+import { DevBar } from "@/platform/dev/DevBar";
 import { BiometricOffer } from "@/platform/account/BiometricOffer";
 import { DeviceSetup } from "@/platform/device/DeviceSetup";
 import { Suspense, lazy } from "react";
@@ -55,6 +56,7 @@ const shellLayout = (
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <DevBar />
       <ThemeProvider>
         <AuthProvider>
           <ModuleRegistryContext.Provider value={appModules}>

@@ -3,9 +3,10 @@
  * the Excel export mirrors. Replaces the former separate summary and reports-list pages.
  */
 
+import { useToday } from "@/platform/businessDay";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { Fragment } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Download } from "lucide-react";
 import { reportsApi } from "@/modules/reports/api";
@@ -13,9 +14,8 @@ import { uk, formatCurrency, formatPeriodReadable, formatDayReadable, formatDayS
 import { StatusPill } from "@/modules/reports/components/StatusPill";
 import { signatureLines } from "@/modules/reports/components/Signature";
 import { MissedBadge } from "@/modules/reports/components/MissedBadge";
-import type { AdminReportListItemDTO, DailyReportListItemDTO, MissedStoreDTO, SummaryDTO } from "@/platform/api/types";
+import type { AdminReportListItemDTO, DailyReportListItemDTO, MissedStoreDTO, SummaryDTO, SummaryRowDTO } from "@/platform/api/types";
 import { daysBetween } from "@/modules/reports/components/DayStrip";
-import { todayIso } from "@/platform/i18n";
 import { buttonClass, Button } from "@/ui/Button";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { PageHeader } from "@/ui/PageHeader";
@@ -25,20 +25,15 @@ import { cn } from "@/ui/utils";
 
 const m = uk.month;
 
-function currentPeriod() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-}
-
 export default function ReportsMonthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const today = useToday();
   const requested = searchParams.get("period");
-  const period = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : currentPeriod();
+  const period = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : today.slice(0, 7);
   const submittedOnly = ["1", "true"].includes(searchParams.get("submitted_only") ?? "");
   // Two tabs: «За день» (the default; ?day=YYYY-MM-DD, today or the month's last day) and «За місяць» (?tab=month,
   // the read-only sum of the days).
   const tab: "day" | "month" = searchParams.get("tab") === "month" ? "month" : "day";
-  const today = todayIso();
   const monthDays = daysBetween(`${period}-01`, lastDayOf(period) < today ? lastDayOf(period) : today);
   const requestedDay = searchParams.get("day") ?? "";
   const pickedDay = monthDays.includes(requestedDay) ? requestedDay : monthDays[monthDays.length - 1] ?? "";
@@ -64,8 +59,9 @@ export default function ReportsMonthPage() {
   const missing = reports.filter((r) => (day ? r.status === "none" : !r.report_id)).length;
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-8 lg:space-y-10">
+    <div className="mx-auto max-w-[1180px] space-y-4 lg:space-y-6">
       <PageHeader
+        className="pb-0 md:flex-wrap"
         crumb={m.crumb}
         title={day ? formatDayReadable(day) : formatPeriodReadable(period)}
         meta={registerQuery.data ? (reports.length === 0 ? m.noDivisions : `${m.submittedOf(sent, reports.length)}, ${m.notReported(missing)}`) : undefined}
@@ -86,7 +82,7 @@ export default function ReportsMonthPage() {
                 value={day}
                 onChange={(e) => update((n) => n.set("day", e.target.value))}
                 aria-label={uk.daily.pickDay}
-                className="h-11 min-w-[11rem] rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50"
+                className="min-h-[44px] min-w-0 flex-auto rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50 sm:min-w-[11rem] sm:flex-initial"
               >
                 {[...monthDays].reverse().map((d) => (
                   <option key={d} value={d}>
@@ -96,7 +92,7 @@ export default function ReportsMonthPage() {
                 ))}
               </select>
             )}
-            <a href={reportsApi.summaryExcelUrl(period, submittedOnly, day || undefined)} download className={buttonClass("primary")}>
+            <a href={reportsApi.summaryExcelUrl(period, submittedOnly, day || undefined)} download className={cn(buttonClass("primary"), "max-sm:flex-auto")}>
               <Download className="h-4 w-4" aria-hidden="true" />
               {uk.summary.downloadXlsx}
             </a>
@@ -117,7 +113,11 @@ export default function ReportsMonthPage() {
       <div role="tabpanel" aria-labelledby={`reports-tab-${tab}`} className="space-y-8 lg:space-y-10">
       {tab === "month" && <p className="text-sm text-text-muted">{uk.daily.monthTabNote}</p>}
 
-      {(missedQuery.data ?? []).length > 0 && (
+      {missedQuery.error ? (
+        <LedgerSection id="missed" title={uk.daily.missedTitle}>
+          <QueryState query={missedQuery} />
+        </LedgerSection>
+      ) : (missedQuery.data ?? []).length > 0 && (
         <LedgerSection id="missed" title={uk.daily.missedTitle} description={uk.daily.missedDescription}>
           <MissedList stores={missedQuery.data ?? []} />
         </LedgerSection>
@@ -150,6 +150,7 @@ export default function ReportsMonthPage() {
 
 /** Who did not submit which days of the month before midnight; each date opens that day of the store's report. */
 function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
+  const { search } = useLocation();
   return (
     <ul className="divide-y divide-border">
       {stores.map((s) => (
@@ -164,6 +165,7 @@ function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
               return (
                 <Link
                   key={d}
+                  state={{ reviewSearch: search }}
                   to={`/admin/reports/${s.report_id}?day=${d}`}
                   aria-label={`${s.store_name}, ${formatDayReadable(d)}: ${late ? uk.daily.missedLate : uk.daily.missed}`}
                   className="inline-flex min-h-[44px] items-center gap-1 rounded-control border border-destructive/40 px-2.5 text-sm text-text-main transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -220,13 +222,16 @@ function ReviewTabs({ tab, onChange }: { tab: "day" | "month"; onChange: (tab: "
   );
 }
 
-function QueryState({ isLoading, error, onRetry }: { isLoading: boolean; error: unknown; onRetry: () => void; loading: string }) {
+type ReportQuery = { isLoading: boolean; error: unknown; refetch: () => unknown };
+
+function QueryState({ query }: { query: ReportQuery }) {
+  const { isLoading, error } = query;
   if (isLoading) return <SkeletonRows rows={4} className="mt-1" />;
   if (!error) return null;
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm text-destructive">
       <span>{error instanceof Error ? error.message : m.loadError}</span>
-      <Button variant="outline" size="sm" onClick={onRetry}>
+      <Button variant="outline" size="sm" onClick={() => query.refetch()}>
         {m.retry}
       </Button>
     </div>
@@ -247,12 +252,13 @@ function StoreRegister({
   reports,
   day,
 }: {
-  query: { isLoading: boolean; error: unknown; refetch: () => unknown };
+  query: ReportQuery;
   reports: RegisterItem[];
   day: string;
 }) {
+  const { search } = useLocation();
   if (query.isLoading || query.error) {
-    return <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => query.refetch()} loading={m.loading} />;
+    return <QueryState query={query} />;
   }
   if (reports.length === 0) return <p className="py-8 text-sm text-text-muted">{uk.reports.noReports}</p>;
   const total = reports.reduce((acc, r) => acc + (r.total_cents || 0), 0);
@@ -266,7 +272,7 @@ function StoreRegister({
         {reports.map((item) => {
           const row = (
             <>
-              <span className="min-w-0 flex-1">
+              <span className="col-span-2 min-w-0 [overflow-wrap:anywhere] sm:col-span-1">
                 <span className="block font-medium text-text-main">{item.store_name}</span>
                 <span className="block text-xs text-text-muted">
                   {reported(item) ? m.positions(item.item_count) : day ? uk.daily.noDayReport : m.noReportYet}
@@ -280,47 +286,42 @@ function StoreRegister({
                 ))}
               </span>
               {"missed" in item && item.missed ? (
-                <MissedBadge late={Boolean(item.submission)} className="w-32 shrink-0 whitespace-normal max-sm:hidden" />
+                <MissedBadge late={Boolean(item.submission)} className="whitespace-normal" />
               ) : (
-                <StatusPill status={item.status} className="w-32 shrink-0 max-sm:hidden" />
+                <StatusPill status={item.status} className="whitespace-normal" />
               )}
-              <span className="figure w-32 shrink-0 text-right text-[1.0625rem] text-text-main">{formatCurrency(item.total_cents)}</span>
-              <span className="w-5 shrink-0 text-text-muted" aria-hidden="true">
+              <span className="figure text-right text-[1.0625rem] text-text-main">{formatCurrency(item.total_cents)}</span>
+              <span className="text-text-muted max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1" aria-hidden="true">
                 {item.report_id && <ChevronRight className="h-4 w-4" />}
               </span>
             </>
           );
-          const base = "flex min-h-[60px] items-center gap-4 px-3 py-2.5";
+          const base = "grid min-h-[60px] grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-2 gap-y-1 px-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_8rem_minmax(8rem,max-content)_1rem] sm:gap-x-4 sm:px-3";
           return (
             <li key={item.store_id} className={cn(!reported(item) && "bg-attention-soft/60")}>
               {item.report_id ? (
-                <Link to={linkOf(item)} className={cn(base, "transition-colors hover:bg-surface-raised")}>
+                <Link to={linkOf(item)} state={{ reviewSearch: search }} className={cn(base, "transition-colors hover:bg-surface-raised")}>
                   {row}
                 </Link>
               ) : (
                 <div className={base}>{row}</div>
               )}
-              {"missed" in item && item.missed ? (
-                <MissedBadge late={Boolean(item.submission)} className="-mt-2 px-3 pb-2.5 sm:hidden" />
-              ) : (
-                <StatusPill status={item.status} className="-mt-2 px-3 pb-2.5 sm:hidden" />
-              )}
             </li>
           );
         })}
       </ul>
-      <div className="double-rule flex items-center gap-4 border-t border-ink px-3 py-3">
+      <div className="double-rule flex items-center gap-2 border-t border-ink px-2 py-3 sm:gap-4 sm:px-3">
         <span className="flex-1 font-medium text-text-main">{day ? uk.daily.dayTotal : m.monthTotal}</span>
         <span className="figure text-right text-xl font-semibold text-text-main">{formatCurrency(total)}</span>
-        <span className="w-5 shrink-0" />
+        <span className="w-4 shrink-0" />
       </div>
     </div>
   );
 }
 
-function ProductsMatrix({ query }: { query: { data?: SummaryDTO; isLoading: boolean; error: unknown; refetch: () => unknown } }) {
+function ProductsMatrix({ query }: { query: ReportQuery & { data?: SummaryDTO } }) {
   if (query.isLoading || query.error || !query.data) {
-    return <QueryState isLoading={query.isLoading} error={query.error} onRetry={() => query.refetch()} loading={m.loadingSummary} />;
+    return <QueryState query={query} />;
   }
   const stores = query.data.stores ?? [];
   const rows = query.data.rows ?? [];
@@ -335,6 +336,49 @@ function ProductsMatrix({ query }: { query: { data?: SummaryDTO; isLoading: bool
   const dash = <span className="text-text-muted/50">—</span>;
   const th = "px-3 py-2.5 text-right align-bottom text-xs font-medium leading-snug text-text-muted";
   const td = "px-3 py-2.5 text-right figure text-text-main";
+
+  // The phone view keeps the matrix's store columns, including the totals after filtering.
+  const mobileRow = (row?: SummaryRowDTO) => (
+    <details className={cn("group", !row && "double-rule border-t border-ink md:hidden")}>
+      <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-1 py-2.5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <span className="block font-medium text-text-main">{row ? row.name : uk.summary.grandTotal}</span>
+          {row?.note && <span className="block text-xs text-text-muted">{row.note}</span>}
+          <span className="block text-xs text-text-muted">
+            {row ? (
+              <span className="figure">{formatCurrency(row.price_cents)} × {row.quantity}</span>
+            ) : (
+              <>{uk.store.quantity}: <span className="figure">{totalQuantity}</span></>
+            )}
+          </span>
+          {withCalc && (
+            <span className="block text-xs text-text-muted">
+              {uk.store.calculationShort}: <span className="figure">{row ? row.calculation_quantity ?? 0 : totalCalc}</span>
+            </span>
+          )}
+        </span>
+        <span className={cn("figure text-right text-text-main", !row && "text-xl font-semibold")}>
+          {formatCurrency(row ? row.sum_cents : grandTotal)}
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-open:rotate-90" aria-hidden="true" />
+      </summary>
+      <dl className="mb-3 ml-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-l-2 border-border pl-3 text-sm">
+        {stores.map((store, i) => (
+          <Fragment key={store.id}>
+            <dt className="text-text-muted [overflow-wrap:anywhere]">{store.name}{store.archived && `, ${m.archived}`}</dt>
+            <dd className="text-right">
+              <span className="figure">{row ? row.cells?.[i] ?? 0 : formatCurrency(storeTotals[i] ?? 0)}</span>
+              {store.calculation_enabled && (
+                <span className="block text-xs text-text-muted">
+                  {uk.store.calculationShort}: <span className="figure">{row ? row.calculation_cells?.[i] ?? 0 : storeCalcTotals[i]}</span>
+                </span>
+              )}
+            </dd>
+          </Fragment>
+        ))}
+      </dl>
+    </details>
+  );
 
   return (
     <>
@@ -400,37 +444,10 @@ function ProductsMatrix({ query }: { query: { data?: SummaryDTO; isLoading: bool
       {/* Narrow screens: one ruled row per product; the store breakdown opens on demand. */}
       <ul className="divide-y divide-border md:hidden">
         {rows.map((row, idx) => (
-          <li key={`${row.name}-${row.price_cents}-${idx}`}>
-            <details className="group">
-              <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-1 py-2.5 [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium text-text-main">{row.name}</span>
-                  <span className="figure block text-xs text-text-muted">
-                    {formatCurrency(row.price_cents)} × {row.quantity}
-                  </span>
-                </span>
-                <span className="figure text-right text-text-main">{formatCurrency(row.sum_cents)}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-text-muted transition-transform group-open:rotate-90" aria-hidden="true" />
-              </summary>
-              <dl className="mb-3 ml-1 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-l-2 border-border pl-3 text-sm">
-                {stores.map((store, i) => (
-                  <Fragment key={store.id}>
-                    <dt className="truncate text-text-muted">{store.name}</dt>
-                    <dd className="figure text-right text-text-main">
-                      {row.cells?.[i] || 0}
-                      {store.calculation_enabled && <span className="text-text-muted"> / {row.calculation_cells?.[i] || 0}</span>}
-                    </dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </details>
-          </li>
+          <li key={`${row.name}-${row.price_cents}-${idx}`}>{mobileRow(row)}</li>
         ))}
       </ul>
-      <div className="double-rule flex items-baseline justify-between gap-3 border-t border-ink px-1 py-3 md:hidden">
-        <span className="font-medium text-text-main">{uk.summary.grandTotal}</span>
-        <span className="figure text-xl font-semibold text-text-main">{formatCurrency(grandTotal)}</span>
-      </div>
+      {mobileRow()}
     </>
   );
 }

@@ -1,5 +1,6 @@
 /** «Замовлення»: the desk's drafts (shared by the division's desk) and the placed orders of the next days. */
 
+import { useToday } from "@/platform/businessDay";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -11,7 +12,7 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { Switch } from "@/ui/Switch";
 import { cn } from "@/ui/utils";
 import { ordersApi } from "../api";
-import { formatCurrency, formatDayShort, todayIso, uk } from "../i18n";
+import { formatCurrency, formatDayShort, uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Order } from "../types";
 import { clock } from "./HoldBar";
@@ -55,7 +56,7 @@ function Row({ o, draft }: { o: Order; draft?: boolean }) {
 export function OrdersPanel() {
   const { can } = useAuth();
   const desk = can(OP.create);
-  const [from, setFrom] = useState(todayIso());
+  const [from, setFrom] = useState(useToday());
   const [all, setAll] = useState(false);
   const drafts = useQuery({ queryKey: ["orders", "drafts"], queryFn: ordersApi.drafts, enabled: desk });
   const placed = useQuery({ queryKey: ["orders", "placed", from, all], queryFn: () => ordersApi.placed({ from, days: 7, status: all ? "all" : undefined }) });

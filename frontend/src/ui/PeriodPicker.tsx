@@ -28,7 +28,7 @@ export function PeriodPicker({
   className?: string;
 }) {
   return (
-    <div className={cn("flex items-center gap-2", className)}>
+    <div className={cn("flex min-w-0 items-center gap-2 max-sm:w-full", className)}>
       <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => onChange(shiftPeriod(value, -1))} aria-label={labels.previous}>
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
       </Button>
@@ -36,7 +36,7 @@ export function PeriodPicker({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={labels.month}
-        className="h-11 min-w-[11rem] rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50"
+        className="h-11 min-w-0 flex-1 sm:min-w-[11rem] rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50"
       >
         {periodOptions(value).map((period) => (
           <option key={period} value={period}>

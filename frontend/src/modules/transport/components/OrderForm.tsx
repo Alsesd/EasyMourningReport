@@ -8,12 +8,13 @@
  * a required reason; only shape is checked (the server skips busy and order-of-time checks and logs everything).
  */
 
+import { useToday } from "@/platform/businessDay";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { transportApi } from "@/modules/transport/api";
 import { transportError } from "@/modules/transport/errors";
-import { uk, shiftDay, todayIso } from "@/modules/transport/i18n";
+import { uk, shiftDay } from "@/modules/transport/i18n";
 import { normalizePlate } from "@/modules/transport/plate";
 import {
   DAY,
@@ -391,7 +392,7 @@ function OrderFormBody({
     bearers: initialBearers.join(", "),
     reason: "",
   }));
-  const today = todayIso();
+  const today = useToday();
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const [tried, setTried] = useState(false);
   const validDay = /^\d{4}-\d{2}-\d{2}$/.test(draft.service_date);

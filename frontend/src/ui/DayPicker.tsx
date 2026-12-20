@@ -1,3 +1,4 @@
+import { useToday } from "@/platform/businessDay";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDayReadable, formatDayShort, shiftDay, todayIso } from "@/platform/i18n";
 import { useMediaQuery } from "@/ui/useMediaQuery";
@@ -30,7 +31,7 @@ export function DayPicker({
   /** Only the list, without the arrows and the "today" button (inside forms). */
   compact?: boolean;
 }) {
-  const today = todayIso();
+  const today = useToday();
   // Phones get the short form, so the label with «сьогодні» fits between the arrows.
   const wide = useMediaQuery("(min-width: 480px)");
   const format = wide ? formatDayReadable : formatDayShort;

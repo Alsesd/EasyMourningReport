@@ -1,12 +1,13 @@
 /** A desk's request for products: need date, optional car preference, rows of (product search, quantity). */
 
+import { useToday } from "@/platform/businessDay";
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
 import { transportApi } from "@/modules/transport/api";
 import { transportError } from "@/modules/transport/errors";
 import { createProductSearch } from "@/platform/search/productSearch";
-import { formatCurrency, shiftDay, todayIso, uk } from "@/modules/transport/i18n";
+import { formatCurrency, shiftDay, uk } from "@/modules/transport/i18n";
 import type { Car, CatalogItem, ProductRequest, ProductRequestInput } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
 import { stickyActions } from "./stickyActions";
@@ -57,7 +58,7 @@ function RequestFormBody({
   cars: Car[];
   onSaved: (message: string, saved: ProductRequest) => void;
 }) {
-  const today = todayIso();
+  const today = useToday();
   // A product that left the catalogue since the request was made stays selectable in that request.
   const products = useMemo(() => {
     const extra = (request?.items ?? []).filter((i) => !catalog.some((c) => c.id === i.product_id)).map((i) => ({ id: i.product_id, name: i.product_name, price_cents: i.unit_price_cents }));

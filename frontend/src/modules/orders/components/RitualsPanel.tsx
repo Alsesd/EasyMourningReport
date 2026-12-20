@@ -4,6 +4,7 @@
  * rituals in the same halls are «Зайнято» blocks without names. A ritual opens its event card.
  */
 
+import { useToday } from "@/platform/businessDay";
 import { useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -16,7 +17,7 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { useIsWide } from "@/ui/useMediaQuery";
 import { ordersApi } from "../api";
 import { toMinutes } from "../draft";
-import { formatCurrency, formatDayReadable, formatDayShort, shiftDay, todayIso, uk } from "../i18n";
+import { formatCurrency, formatDayReadable, formatDayShort, shiftDay, uk } from "../i18n";
 import type { Ritual } from "../types";
 
 const t = uk.orders;
@@ -115,7 +116,7 @@ function Block({ r, onOpen, style }: { r: Ritual; onOpen: (r: Ritual) => void; s
 }
 
 export function RitualsPanel() {
-  const today = todayIso();
+  const today = useToday();
   const [from, setFrom] = useState(today);
   const [day, setDay] = useState(today);
   const [picking, setPicking] = useState(false);

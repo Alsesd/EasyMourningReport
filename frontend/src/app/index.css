@@ -17,6 +17,9 @@
 @layer base {
   :root {
     color-scheme: light;
+    --app-top: env(safe-area-inset-top, 0px);
+    --app-height: calc(100dvh - var(--app-top));
+    --bottom-nav-height: calc(61px + env(safe-area-inset-bottom, 0px));
     --page: #fcfcfa;           /* paper */
     --surface: #ffffff;        /* inputs, menus, raised sheets */
     --surface-raised: #f1f4f2; /* rail, table heads, quiet fills */
@@ -64,10 +67,32 @@
     border-color: var(--border);
   }
 
+  /* The development warning occupies its own row above sticky controls. */
+  :root:has(.dev-bar) {
+    --app-top: calc(26px + env(safe-area-inset-top, 0px));
+  }
+
+  .dev-bar {
+    height: var(--app-top);
+    padding-top: env(safe-area-inset-top);
+    font-size: clamp(11px, 3.6vw, 13px);
+  }
+
   html {
+    scroll-padding-top: calc(var(--app-top) + 12px);
     min-height: 100%;
     background: var(--page);
     scrollbar-gutter: stable;
+  }
+
+  @media (max-width: 1023.98px) {
+    html {
+      scrollbar-gutter: auto;
+      scroll-padding-block: calc(var(--app-top) + 72px) calc(var(--bottom-nav-height) + 12px);
+    }
+    html:has(.hub-picker) {
+      scroll-padding-top: calc(var(--app-top) + 136px);
+    }
   }
 
   body {
@@ -178,6 +203,7 @@
     margin: auto;
     z-index: 50;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     align-content: start;
     width: calc(100% - 2rem);
@@ -229,7 +255,8 @@
       margin: 0;
       width: 100%;
       max-width: none;
-      max-height: 90dvh;
+      max-height: min(92dvh, var(--app-height));
+      scroll-padding-block: 1rem calc(6rem + env(safe-area-inset-bottom));
       padding: 1.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
       border-width: 1px 0 0;
       border-radius: 1rem 1rem 0 0;
@@ -275,5 +302,19 @@
   .dialog-panel,
   .popover-panel {
     animation: none !important;
+  }
+}
+
+/* On short displays leave room for the active field above the virtual keyboard. */
+@media (max-height: 520px) {
+  main:has(input:focus) .report-actions {
+    position: static;
+  }
+}
+
+/* Keep phone keyboards from zooming in on small text while respecting larger interface settings. */
+@media (max-width: 1023.98px) {
+  input:not([type="checkbox"], [type="radio"]), select, textarea {
+    font-size: max(16px, 1rem);
   }
 }

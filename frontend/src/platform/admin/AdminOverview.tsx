@@ -1,5 +1,6 @@
 /** The hub's landing view: key figures, system health and recent activity. The submenu beside it lists every section. */
 
+import { QueryError } from "@/ui/QueryError";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -12,13 +13,12 @@ import { Figures, StateRow, Stat, type StateTone } from "@/ui/Figures";
 import { sectionPath } from "./sections";
 
 export function AdminOverview({ sections }: { sections: AdminSection[] }) {
-  const { data, isLoading } = useQuery({ queryKey: ["adminOverview"], queryFn: () => systemApi.overview() });
+  const { data, error, refetch } = useQuery({ queryKey: ["adminOverview"], queryFn: () => systemApi.overview() });
   const can = (id: string) => sections.some((s) => s.id === id);
   const link = (id: string) => (can(id) ? sectionPath(id) : undefined);
 
-  if (isLoading || !data) {
-    return <SkeletonRows rows={4} />;
-  }
+  if (!data && error) return <QueryError error={error} onRetry={() => void refetch()} />;
+  if (!data) return <SkeletonRows rows={4} />;
   const { accounts, health, tunnel, recent_activity: recent, modules = [] } = data;
 
   const tunnelTone: StateTone = tunnel?.state === "running" ? "ok" : tunnel?.state === "starting" ? "busy" : tunnel?.state === "error" ? "error" : "idle";

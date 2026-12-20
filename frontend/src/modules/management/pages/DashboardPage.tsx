@@ -1,11 +1,13 @@
 /** Management dashboard: business figures from every module the caller may see, for one month. */
 
+import { useToday } from "@/platform/businessDay";
 import { SkeletonRows } from "@/ui/Skeleton";
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { QueryError } from "@/ui/QueryError";
 import { useQuery } from "@tanstack/react-query";
 import { dashboardApi } from "@/modules/management/api";
 import { BarSeries, RankedRows, Tiles } from "@/modules/management/components/blocks";
-import { todayIso, uk } from "@/modules/management/i18n";
+import { uk } from "@/modules/management/i18n";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { PageHeader } from "@/ui/PageHeader";
 import { PeriodPicker } from "@/ui/PeriodPicker";
@@ -14,8 +16,16 @@ const t = uk.management;
 const REFRESH_MS = 60000;
 
 export default function DashboardPage() {
-  const [period, setPeriod] = useState(() => todayIso().slice(0, 7));
-  const { data, isLoading, isError, error } = useQuery({
+  const [params, setParams] = useSearchParams();
+  const today = useToday();
+  const requested = params.get("period");
+  const period = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) ? requested : today.slice(0, 7);
+  const setPeriod = (value: string) => {
+    const next = new URLSearchParams(params);
+    next.set("period", value);
+    setParams(next);
+  };
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["dashboard", period],
     queryFn: () => dashboardApi.get(period),
     refetchInterval: REFRESH_MS,
@@ -27,7 +37,7 @@ export default function DashboardPage() {
       {isLoading ? (
         <SkeletonRows rows={3} />
       ) : isError ? (
-        <p className="text-sm text-destructive">{(error as Error).message}</p>
+        <QueryError error={error} onRetry={() => void refetch()} />
       ) : !data || data.blocks.length === 0 ? (
         <p className="text-sm text-text-muted">{t.empty}</p>
       ) : (

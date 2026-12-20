@@ -34,7 +34,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
           title={uk.account.menuLabel}
           className={cn(
             "flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-control text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-            variant === "sidebar" ? "w-full px-2 py-1.5 hover:bg-surface/70" : "px-1 hover:bg-surface-raised",
+            variant === "sidebar" ? "w-full px-2 py-1.5 hover:bg-surface/70" : "min-w-[44px] justify-center px-1 hover:bg-surface-raised",
           )}
         >
           <span
@@ -70,7 +70,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
             align={variant === "sidebar" ? "start" : "end"}
             side={variant === "sidebar" ? "top" : "bottom"}
             sideOffset={6}
-            className="z-50 min-w-[220px] rounded-card border border-border bg-surface p-1.5 shadow-overlay data-[state=open]:animate-fade-in"
+            className="z-50 min-w-[220px] max-w-[calc(100vw-1rem)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-card border border-border bg-surface p-1.5 shadow-overlay data-[state=open]:animate-fade-in"
           >
             <div className="px-3 py-2">
               <p className="truncate text-sm font-semibold text-text-main">{name}</p>

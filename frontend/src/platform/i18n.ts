@@ -5,8 +5,11 @@ import { DEV } from "@/platform/dev/dev";
  * Modules extend this dictionary with their own strings (see modules/reports/i18n.ts).
  */
 
+const productName = "Легкий звіт";
+
 export const ukPlatform = {
-  appTitle: DEV ? "[DEV] Легкий звіт" : "Легкий звіт",
+  productName,
+  appTitle: DEV ? `[DEV] ${productName}` : productName,
   appSubtitle: "внутрішня платформа ритуальних служб",
 
   auth: {
@@ -14,7 +17,7 @@ export const ukPlatform = {
     loginDescription: "Увійдіть службовим обліковим записом.",
     loginPlaceholder: "Ваш логін",
     portalDescription: "Робочий простір підрозділів: щомісячні звіти, замовлення транспорту, довідники, облікові записи та журнал дій.",
-    dataPrivacyNote: "Використовуйте службовий обліковий запис. Не передавайте пароль іншим особам.",
+    dataPrivacyNote: "Не передавайте свій пароль іншим.",
     credentialsRequired: "Введіть логін і пароль для входу.",
     loginLabel: "Логін",
     passwordLabel: "Пароль",
@@ -37,6 +40,7 @@ export const ukPlatform = {
   },
 
   nav: {
+    skipToContent: "Перейти до вмісту",
     portalLabel: "Внутрішній портал",
     report: "Звіт",
     reports: "Звіти",

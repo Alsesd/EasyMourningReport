@@ -53,9 +53,9 @@ export default function TransportPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t.title} />
+      <PageHeader title={t.title} className="pb-0" />
       {allowed.length > 1 && (
-        <div role="tablist" aria-label={t.tabsLabel} className="-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
+        <div role="tablist" aria-label={t.tabsLabel} className="flex flex-wrap gap-x-1 border-b border-border">
           {allowed.map((tab, i) => {
             const selected = tab.id === current?.id;
             return (
@@ -73,8 +73,8 @@ export default function TransportPage() {
                 onClick={() => open(tab.id)}
                 onKeyDown={(e) => onKey(e, i)}
                 className={cn(
-                  "-mb-px min-h-[44px] shrink-0 border-b-2 px-3 text-sm sm:px-4 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                  selected ? "border-primary text-text-main" : "border-transparent text-text-muted hover:text-text-main",
+                  "-mb-px min-h-[44px] grow border-b-2 px-2 text-sm sm:grow-0 sm:px-4 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  selected ? "border-primary bg-primary-soft text-primary" : "border-transparent text-text-muted hover:text-text-main",
                 )}
               >
                 {t.tabs[tab.id]}

@@ -167,6 +167,13 @@ def run_tests():
             page.wait_for_selector('text=Яблука, кг', timeout=5000)
             today_chip = page.locator('[role="group"][aria-label="Дні місяця"] button[aria-pressed="true"]')
             assert "сьогодні" in (today_chip.get_attribute("aria-label") or ""), "the report must open on today"
+            page.set_viewport_size({"width": 320, "height": 700})
+            page.wait_for_function("""() => {
+                const day = document.querySelector('[aria-label="Дні місяця"] button[aria-pressed="true"]');
+                const box = day.getBoundingClientRect(), strip = day.parentElement.getBoundingClientRect();
+                return box.left >= strip.left - 1 && box.right <= strip.right + 1;
+            }""")
+            page.set_viewport_size({"width": 390, "height": 844})
             print("Store report loaded on today's day with products!")
 
             # Verify store name
@@ -461,7 +468,7 @@ def run_tests():
             print("Day and month tabs work; the month report is read-only!")
 
             # Administration hub -> products (a section contributed by the reports module)
-            admin_page.click('aside a:has-text("Адміністрування")')
+            admin_page.get_by_role("link", name="Адміністрування", exact=True).click()
             admin_page.wait_for_url("**/admin/manage", timeout=5000)
             admin_page.wait_for_selector('text=Облікові записи', timeout=5000)
             admin_page.locator('a:visible:has-text("Товари й ціни")').first.click()
@@ -510,6 +517,28 @@ def run_tests():
             print("Navigated to Logs. Total logs rows:", admin_page.locator("#audit-entries li").count())
             assert admin_page.locator("text=Тестовий Чай").count() > 0, "Audit log should mention the created product"
             print("Audit log entry verified!")
+
+            # The same administrator changes screen size with a page open and uses the phone menu.
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            admin_page.emulate_media(reduced_motion="reduce")
+            picker = admin_page.get_by_role("button", name="Розділи адміністрування: Журнал дій")
+            picker.click()
+            admin_page.get_by_role("menuitem", name="Користувачі").click()
+            admin_page.wait_for_url("**/admin/manage/users")
+            admin_page.get_by_role("button", name="Додати користувача").wait_for()
+            admin_page.get_by_role("button", name="Вигляд: тема й розмір").click()
+            admin_page.get_by_role("menuitemradio", name="Темна тема").click()
+            admin_page.locator('html[data-theme="dark"]').wait_for()
+            portal = admin_page.get_by_role("navigation", name="Внутрішній портал")
+            assert portal.get_by_role("link", name="Адмін").get_attribute("aria-current") == "page"
+            assert portal.locator("a span").evaluate_all(
+                "(labels) => labels.length > 0 && labels.every(el => el.scrollWidth <= el.clientWidth)"
+            ), "the phone navigation clips a destination"
+            assert admin_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "unexpected horizontal scrolling"
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            admin_page.get_by_role("navigation", name="Розділи адміністрування").wait_for()
+            assert admin_page.get_by_role("link", name="Користувачі", exact=True).get_attribute("aria-current") == "page"
+            print("Phone section picker, dark theme and desktop navigation verified!")
 
             admin_context.close()
             browser.close()

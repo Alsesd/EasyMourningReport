@@ -24,6 +24,7 @@ import { Button, buttonClass } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { DayPicker } from "@/ui/DayPicker";
 import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialog";
+import { QueryError } from "@/ui/QueryError";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { OrderStatus } from "@/modules/transport/components/StatusPill";
@@ -271,15 +272,15 @@ export function OrdersPanel() {
         id="orders"
         title={mode === "day" ? `${formatDayReadable(day)} · ${dayTimingLabel(day, today)}` : `${formatDayReadable(from)} — ${formatDayReadable(to)}`}
         description={
-          orders.isError
-            ? (orders.error as Error).message
-            : mode === "day" && list.length > 0
+          !orders.isError && mode === "day" && list.length > 0
               ? [t.dayOpen(dayOpen), t.dayClosed(list.length - dayOpen)].join(" · ") +
                 (attention > 0 ? ` · ${manage ? t.attentionDispatcher(attention) : t.attentionDesk(attention)}` : "")
               : undefined
         }
       >
-        {orders.isLoading ? (
+        {orders.isError ? (
+          <QueryError error={orders.error} onRetry={() => void orders.refetch()} />
+        ) : orders.isPending ? (
           <div className="space-y-3 px-1 py-4" aria-busy="true">
             <p className="text-sm text-text-muted">{uk.common.loading}</p>
             {[0, 1].map((n) => (

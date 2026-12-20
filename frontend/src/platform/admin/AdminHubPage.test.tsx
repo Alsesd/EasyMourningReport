@@ -105,6 +105,21 @@ describe("AdminHubPage", () => {
     expect(screen.getByRole("button", { name: "Розділи адміністрування: Користувачі" })).toBeDefined();
   });
 
+  it("lets an administrator recover from a failed overview request", async () => {
+    const request = globalThis.fetch;
+    let offline = true;
+    globalThis.fetch = (url, init) => {
+      if (offline && String(url).endsWith("/admin/overview")) {
+        offline = false;
+        return Promise.reject(new Error("offline"));
+      }
+      return request(url, init);
+    };
+    renderAt(admin, "/admin/manage");
+    fireEvent.click(await screen.findByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByText("Облікові записи")).toBeDefined();
+  });
+
   it("shows the overview with figures that link to their sections", async () => {
     renderAt(admin, "/admin/manage");
     expect(await screen.findByText("Облікові записи")).toBeDefined();
