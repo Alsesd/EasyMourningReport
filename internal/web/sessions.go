@@ -113,6 +113,21 @@ func (a *App) sessionUser(ctx context.Context, token string) (int64, bool) {
 	return uid, err == nil && uid > 0
 }
 
+// requireCurrentSession makes credential changes conditional on the session still being active
+// in the write transaction, even if a reset or sign-out happened during verification.
+func (a *App) requireCurrentSession(tx *sql.Tx, r *http.Request) error {
+	s := SessionFrom(r)
+	var active bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM user_sessions WHERE user_id = ? AND token_hash = ? AND expires_at > ?)",
+		s.UID, hashToken(s.Token), a.now().Unix()).Scan(&active); err != nil {
+		return err
+	}
+	if !active {
+		return HTTPError{Status: 401, Detail: "Увійдіть у систему."}
+	}
+	return nil
+}
+
 // checkDevice compares the device token the browser presented with the session's. fresh is a new token the
 // browser must store (rotation); ok=false means the request must be ignored and the session is gone.
 func (a *App) checkDevice(ctx context.Context, token, presented string) (ok bool, fresh string) {

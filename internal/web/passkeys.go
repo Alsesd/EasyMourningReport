@@ -413,6 +413,9 @@ func (a *App) passkeyRegister(w http.ResponseWriter, r *http.Request, p *platfor
 	}
 	ip := a.Trusted.ClientIP(r)
 	err = a.write(r.Context(), func(tx *sql.Tx) error {
+		if err := a.requireCurrentSession(tx, r); err != nil {
+			return err
+		}
 		var n int
 		if err := tx.QueryRow("SELECT COUNT(*) FROM passkeys WHERE user_id = ?", p.User.ID).Scan(&n); err != nil {
 			return err
@@ -556,22 +559,25 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 	if !user.CanSignIn() {
 		return a.refuseSignIn(r, ip, user)
 	}
-	a.Limiter.Clear(ip, passkeyLimiterKey(ip))
-	var token, device string
-	if err := a.write(r.Context(), func(tx *sql.Tx) error {
-		if _, err := tx.Exec("UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?", ad.signCount, a.now().Unix(), pkID); err != nil {
+	err = a.finishLogin(w, r, user, "ключ доступу", func(tx *sql.Tx) error {
+		// The key must still exist and its counter must not have changed during verification.
+		res, err := tx.Exec(`UPDATE passkeys SET sign_count = ?, last_used_at = ?
+			WHERE id = ? AND user_id = ? AND credential_id = ? AND public_key = ? AND sign_count = ?`,
+			ad.signCount, a.now().Unix(), pkID, uid, credID, der, stored)
+		if err != nil {
 			return err
 		}
-		if err := platform.Audit(tx, a.now(), ip, user.Login, user.RoleLabel(), "вхід", "ключ доступу"); err != nil {
+		n, err := res.RowsAffected()
+		if err != nil {
 			return err
 		}
-		var err error
-		token, device, err = startSession(tx, user.ID, a.now(), a.metaOf(r))
-		return err
-	}); err != nil {
-		return err
+		if n != 1 {
+			return HTTPError{Status: 401, Detail: "Не вдалося увійти за ключем доступу."}
+		}
+		return nil
+	})
+	if err == nil {
+		a.Limiter.Clear(ip, passkeyLimiterKey(ip))
 	}
-	SessionFrom(r).Start(user.ID, token, device)
-	writeJSON(w, http.StatusOK, a.sessionDTO(platform.PrincipalFor(user, a.Registry.Codes)))
-	return nil
+	return err
 }

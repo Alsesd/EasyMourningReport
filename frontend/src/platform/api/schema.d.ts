@@ -1628,6 +1628,8 @@ export interface components {
             modules?: string[];
             /** Period */
             period: string;
+            /** Configured business time zone (IANA). */
+            time_zone?: string;
         };
         /** SummaryDTO */
         SummaryDTO: {

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"legkyi/internal/config"
 	"net/http"
@@ -93,7 +94,7 @@ func rememberDevice(session string, w *httptest.ResponseRecorder) {
 
 // doFrom is do with another client address (the limiter and challenge caps are per address).
 func (e *env) doFrom(addr, method, path, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req := httptest.NewRequest(method, "https://testserver"+path, strings.NewReader(body))
 	req.Host, req.RemoteAddr = "testserver", addr
 	if method != "GET" {
 		req.Header.Set("Origin", "https://testserver")
@@ -254,8 +255,12 @@ func TestRateLimitPerIPAcrossLogins(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		e.login("user"+string(rune('a'+i)), "bad")
 	}
+	before := len(e.lim.fails)
 	if w := e.login("someone-else", "bad"); w.Code != 429 {
 		t.Fatalf("ip limit: %d", w.Code)
+	}
+	if len(e.lim.fails) != before {
+		t.Fatal("a throttled request must not add a login bucket")
 	}
 }
 
@@ -505,5 +510,77 @@ func TestOwnPasswordChangeNeedsTheCurrentOneAndRemovesPasskeys(t *testing.T) {
 	}
 	if n := count(e, "SELECT COUNT(*) FROM passkeys"); n != 0 {
 		t.Fatalf("passkeys left: %d", n)
+	}
+}
+
+func TestCSRFOriginAndScheme(t *testing.T) {
+	h := sameOriginGuard(ParseTrustedHosts("127.0.0.1"), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	const httpSite, httpsSite = "http://example.test", "https://example.test"
+	for _, tc := range []struct {
+		name, site, peer, proto, origin, referer string
+		want                                     int
+	}{
+		{"direct TLS", httpsSite, "testclient", "", httpsSite, "", 204},
+		{"mixed scheme", httpsSite, "testclient", "", httpSite, "", 403},
+		{"trusted tunnel", httpSite, "127.0.0.1", "https", httpsSite, "", 204},
+		{"mixed referer", httpSite, "127.0.0.1", "https", "", httpSite + "/form", 403},
+		{"untrusted forwarding header", httpSite, "testclient", "https", httpsSite, "", 403},
+		{"path in origin", httpSite, "testclient", "", httpSite + "/form", httpSite, 403},
+		{"credentials in origin", httpSite, "testclient", "", "http://user@example.test", "", 403},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", tc.site+"/api/v1/auth/login", nil)
+			r.RemoteAddr = tc.peer + ":1234"
+			r.Header.Set("X-Forwarded-Proto", tc.proto)
+			if tc.origin != "" {
+				r.Header.Set("Origin", tc.origin)
+			}
+			if tc.referer != "" {
+				r.Header.Set("Referer", tc.referer)
+			}
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			if w.Code != tc.want {
+				t.Fatalf("got %d, want %d", w.Code, tc.want)
+			}
+		})
+	}
+}
+
+// Complete two in-flight requests after a password reset has already committed.
+func TestPasswordResetWinsAgainstPendingSignInAndPasswordChange(t *testing.T) {
+	e := newEnv(t, nil)
+	a := &App{Deps: e.deps}
+	c := e.as("boss", "Boss-pass1").c
+	token, ok := (Signer{Secret: a.Secret}).Verify(c.Value)
+	if !ok {
+		t.Fatal("invalid session")
+	}
+	s := &Session{UID: e.userID("boss"), Token: token}
+	body := `{"current_password":"Boss-pass1","password":"Pending-pass1"}`
+	req := httptest.NewRequest("PUT", "/api/v1/me/password", strings.NewReader(body))
+	req = req.WithContext(context.WithValue(req.Context(), sessionKey{}, s))
+	p, err := a.principal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := e.do("PUT", "/api/v1/me/password", `{"current_password":"Boss-pass1","password":"New-pass1"}`, nil, c); w.Code != 200 {
+		t.Fatalf("password change: %d %s", w.Code, w.Body)
+	}
+	err = a.finishLogin(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/v1/auth/login", nil), &p.User, "", nil)
+	if denied, ok := err.(HTTPError); !ok || denied.Status != 401 {
+		t.Fatalf("pending sign-in: %v", err)
+	}
+	err = a.changeOwnPassword(httptest.NewRecorder(), req, p)
+	if denied, ok := err.(HTTPError); !ok || denied.Status != 401 {
+		t.Fatalf("pending password change: %v", err)
+	}
+	if count(e, "SELECT COUNT(*) FROM user_sessions") != 1 || count(e, "SELECT COUNT(*) FROM audit_log WHERE action = 'вхід'") != 1 {
+		t.Fatal("the rejected requests must not create sessions or successful sign-in records")
+	}
+	if w := e.login("boss", "New-pass1"); w.Code != 200 {
+		t.Fatalf("new password must still work: %d", w.Code)
 	}
 }
