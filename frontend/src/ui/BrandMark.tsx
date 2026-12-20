@@ -1,12 +1,13 @@
 import { DEV } from "@/platform/dev/dev";
 
-/** Periwinkle with a woven diamond centre. The nearby wordmark names the app. */
+/** The nearby wordmark names the app. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <img
-      src={DEV ? "/static/icon-dev.svg?v=7" : "/static/favicon.svg?v=7"}
+      src={DEV ? "/static/icon-dev.svg?v=7" : "/static/icon.svg?v=7.1"}
       className={className}
-      style={{ borderRadius: "28%" }}
+      width={40}
+      height={40}
       alt=""
     />
   );
