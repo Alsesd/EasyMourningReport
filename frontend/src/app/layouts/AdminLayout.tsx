@@ -3,7 +3,7 @@ import { Outlet, NavLink, useLocation, useSearchParams } from "react-router-dom"
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ThemeToggle } from "@/ui/ThemeToggle";
 import { BrandMark } from "@/ui/BrandMark";
-import { MakerMark } from "@/ui/MakerMark";
+import { BrandLogo } from "@/ui/BrandLogo";
 import { useMediaQuery } from "@/ui/useMediaQuery";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { navFor } from "@/app/registry";
@@ -41,12 +41,18 @@ export default function AdminLayout() {
         {uk.nav.skipToContent}
       </a>
       <header className={cn(desktop && "brand-surface", "sticky top-[var(--app-top)] z-40 flex h-[60px] items-center justify-between gap-2 border-b border-border max-lg:bg-surface px-3 print:hidden lg:h-[var(--app-height)] lg:w-[clamp(240px,17rem,30vw)] lg:shrink-0 lg:flex-col lg:items-stretch lg:border-b-0 lg:border-r lg:px-0")}>
-        <div className="flex min-w-0 items-center gap-2 lg:gap-3 lg:px-6 lg:py-7">
-          <BrandMark className="h-8 w-8 shrink-0 lg:h-10 lg:w-10" />
-          <div className="min-w-0 max-[359px]:sr-only">
-            <p className="truncate text-[0.9375rem] font-extrabold leading-tight tracking-tight sm:text-lg lg:text-xl">{uk.productName}</p>
-            <p className="mt-1 hidden text-xs leading-snug text-text-muted lg:block">{uk.appSubtitle}</p>
-          </div>
+        <div className="min-w-0 lg:px-6 lg:py-7">
+          <BrandLogo
+            to={landing}
+            logo={<BrandMark className="h-8 w-8 shrink-0 lg:h-10 lg:w-10" />}
+            slotClassName="h-11 w-11"
+            className="flex min-h-[44px] min-w-0 items-center gap-1 rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:gap-2"
+          >
+            <span className="block min-w-0 max-[359px]:sr-only">
+              <span className="block truncate text-[0.9375rem] font-extrabold leading-tight tracking-tight sm:text-lg lg:text-xl">{uk.productName}</span>
+              <span className="mt-1 hidden text-xs leading-snug text-text-muted lg:block">{uk.appSubtitle}</span>
+            </span>
+          </BrandLogo>
         </div>
 
         {(desktop || !navHidden) && items.length > 0 && (
@@ -82,7 +88,6 @@ export default function AdminLayout() {
         <div className="flex min-w-0 shrink-0 items-center gap-1 lg:mt-auto lg:flex-wrap lg:border-t lg:border-border lg:px-3 lg:py-3">
           <ThemeToggle placement={desktop ? "up" : "down"} showLabel={false} />
           <NotificationBell className="h-[44px] w-[44px]" />
-          <MakerMark className="lg:ml-auto" />
           <div className="min-w-0 sm:max-w-[28vw] lg:order-first lg:w-full lg:max-w-none">
             <AccountMenu variant={desktop ? "sidebar" : "header"} />
           </div>

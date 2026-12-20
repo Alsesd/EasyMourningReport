@@ -85,7 +85,7 @@ Use 16px corners for work areas and 10px corners for controls. Keep related rows
 - **Combobox** (`ui/Combobox`): an ARIA combobox with 44px rows, highlighted matches, a clear button and a «nothing found» line; the caller supplies the matching (transport's product search: any word, prefix of any word, numbers exact, a Latin layout falls back to Ukrainian).
 - **Tabs** inside a page (transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
 - **Plates:** transport's `PlateInput` formats as you type to `АА 1234 ВВ` and converts Latin lookalikes live; car pickers are selects over the fleet.
-- **Maker mark.** Activate the A. tile on login or in the workspace to reveal «made by Alsesd» in place. Escape, focus loss, an outside tap or another activation folds it back. Respect reduced motion.
+- **Maker mark.** No tile is shown. The app's logo and name (`ui/BrandLogo`) link to the start page. A long press on them (550 ms, held still) turns the logo over into the A. tile and goes nowhere. Three quick taps on the tile unfold «made by Alsesd»; three seconds later the credit folds away and the logo returns. An untouched tile turns back after six seconds; Escape or a press elsewhere turns it back at once. Scrolling, a cancelled gesture, a second finger, a right click and ordinary clicks reveal nothing. On the sign-in page the logo leads nowhere but hides the same credit. Respect reduced motion (no turning, the same timing).
 
 ## Motion
 
