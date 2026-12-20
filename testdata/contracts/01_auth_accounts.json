@@ -124,6 +124,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
             "platform.roles.manage",
@@ -140,7 +141,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -163,6 +165,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
             "platform.roles.manage",
@@ -179,7 +182,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -312,6 +316,38 @@
             "module": "management",
             "module_title": "Керівництво",
             "scope": "platform"
+          },
+          {
+            "code": "orders.create",
+            "description": "Приймати замовлення клієнтів свого підрозділу: чернетки, бронювання місця й авто на 20 хвилин, оформлення та коригування.",
+            "label": "Оформлення замовлень",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "organisation"
+          },
+          {
+            "code": "orders.view",
+            "description": "Бачити замовлення свого підрозділу, список підготовки та графік обрядів.",
+            "label": "Перегляд замовлень підрозділу",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "organisation"
+          },
+          {
+            "code": "orders.view_all",
+            "description": "Бачити замовлення, підготовку та обряди всіх підрозділів.",
+            "label": "Перегляд усіх замовлень",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "platform"
+          },
+          {
+            "code": "orders.prepare",
+            "description": "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення.",
+            "label": "Підготовка товарів до замовлень",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "organisation"
           }
         ]
       }
@@ -333,6 +369,7 @@
             "organisation_name": null,
             "permissions": [
               "management.dashboard.view",
+              "orders.view_all",
               "platform.audit.view",
               "platform.organisations.manage",
               "platform.roles.manage",
@@ -559,7 +596,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -590,7 +628,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -761,7 +800,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -976,7 +1016,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -1555,7 +1596,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -1845,7 +1887,12 @@
           "відхилено заявку на продукцію",
           "створено рейс доставки продукції",
           "змінено рейс доставки продукції",
-          "змінено статус рейсу доставки продукції"
+          "змінено статус рейсу доставки продукції",
+          "створено чернетку замовлення",
+          "видалено чернетку замовлення",
+          "оформлено замовлення",
+          "скориговано замовлення",
+          "скасовано замовлення"
         ]
       }
     },

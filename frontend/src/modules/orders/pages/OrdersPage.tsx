@@ -1,5 +1,5 @@
 /**
- * «Замовлення» (dev): three tabs (URL `?tab=`): «Обряди» (the rituals scheme, the default), «Замовлення» (drafts and
+ * «Замовлення»: three tabs (URL `?tab=`): «Обряди» (the rituals scheme, the default), «Замовлення» (drafts and
  * placed orders) — «Нове замовлення» is in the page header, on every tab — and «Підготовка» (goods to prepare). A tab is offered only to those allowed.
  */
 
