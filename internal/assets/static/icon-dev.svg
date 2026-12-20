@@ -1,13 +1,28 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512">
-  <!-- Keep the book and DEV label inside the central 80% maskable circle. -->
-  <path fill="#76ead0" d="M0 0h40v40H0z"/>
-  <path fill="#087667" d="M7 11l12 4v14L7 24z"/>
-  <path fill="#10263a" d="M33 11l-12 4v14l12-5z"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke="#10263a" stroke-width="2.6" d="M12 7.5l8 3 8-3"/>
-    <path stroke="white" stroke-width="2.6" d="M13 18l5 5 10-10"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="tile" x2=".9" y2="1"><stop stop-color="#356460"/><stop offset=".57" stop-color="#224A47"/><stop offset="1" stop-color="#152F36"/></linearGradient>
+    <linearGradient id="paper" x2="0" y2="1"><stop stop-color="#FFF8E9"/><stop offset="1" stop-color="#EBE5D4"/></linearGradient>
+    <linearGradient id="sage" x2="0" y2="1"><stop stop-color="#D4E4D0"/><stop offset="1" stop-color="#B5CEB9"/></linearGradient>
+    <linearGradient id="panel" x2="0" y2="1"><stop stop-color="#133738"/><stop offset="1" stop-color="#1D4242"/></linearGradient>
+  </defs>
+  <path d="M136 1H376C447.55 1 447.55 1 479.27 32.73C511 64.45 511 64.45 511 136V376C511 447.55 511 447.55 479.27 479.27C447.55 511 447.55 511 376 511H136C64.45 511 64.45 511 32.73 479.27C1 447.55 1 447.55 1 376V136C1 64.45 1 64.45 32.73 32.73C64.45 1 64.45 1 136 1Z" fill="url(#tile)"/>
+  <path d="M136 3H376C446.49 3 446.49 3 477.75 34.25C509 65.50999999999999 509 65.50999999999999 509 136V376C509 446.49 509 446.49 477.75 477.75C446.49 509 446.49 509 376 509H136C65.50999999999999 509 65.50999999999999 509 34.25 477.75C3 446.49 3 446.49 3 376V136C3 65.50999999999999 3 65.50999999999999 34.25 34.25C65.50999999999999 3 65.50999999999999 3 136 3Z" fill="none" stroke="#D9EAD6" stroke-opacity=".20" stroke-width="3"/>
+  <g transform="translate(0 0)">
+    <path d="M153 86H359C384.44 86 384.44 86 395.72 97.28C407 108.56 407 108.56 407 134V219C407 244.44 407 244.44 395.72 255.72C384.44 267 384.44 267 359 267H153C127.56 267 127.56 267 116.28 255.72C105 244.44 105 244.44 105 219V134C105 108.56 105 108.56 116.28 97.28C127.56 86 127.56 86 153 86Z" fill="url(#panel)" stroke="#E0EDDA" stroke-opacity=".16" stroke-width="3"/>
+    <path d="M149 229h214" stroke="#A4C1AB" stroke-opacity=".31" stroke-width="4" stroke-linecap="round"/>
+    <g fill="url(#paper)">
+      <rect x="157" y="176" width="47" height="53" rx="12"/>
+      <rect x="232.5" y="151" width="47" height="78" rx="12"/>
+      <rect x="308" y="126" width="47" height="103" rx="12"/>
+    </g>
+    <path d="M141 283H212C231.07999999999998 283 231.07999999999998 283 239.54 291.46C248 299.92 248 299.92 248 319V359C248 378.08 248 378.08 239.54 386.54C231.07999999999998 395 231.07999999999998 395 212 395H141C121.92 395 121.92 395 113.46 386.54C105 378.08 105 378.08 105 359V319C105 299.92 105 299.92 113.46 291.46C121.92 283 121.92 283 141 283Z" fill="url(#paper)"/>
+    <path d="M300 283H371C390.08 283 390.08 283 398.54 291.46C407 299.92 407 299.92 407 319V359C407 378.08 407 378.08 398.54 386.54C390.08 395 390.08 395 371 395H300C280.92 395 280.92 395 272.46 386.54C264 378.08 264 378.08 264 359V319C264 299.92 264 299.92 272.46 291.46C280.92 283 280.92 283 300 283Z" fill="url(#sage)"/>
+    <path d="M137 327h65m-65 23h43" fill="none" stroke="#254B48" stroke-width="12" stroke-linecap="round"/>
+    <path d="M297 353h12c25 0 25-28 50-28h13" fill="none" stroke="#254B48" stroke-width="10" stroke-linecap="round"/>
+    <g fill="#254B48"><circle cx="297" cy="353" r="10"/><circle cx="372" cy="325" r="10"/></g>
   </g>
-  <rect x="10" y="26" width="20" height="8.5" rx="3" fill="#bd0a61"/>
-  <path fill="none" stroke="white" stroke-width="1.1" stroke-linejoin="round"
-        d="M13.4 28.2v4.1h1.3a2.05 2.05 0 0 0 0-4.1zM21.6 28.2h-3v4.1h3m-3-2.1h2.6M23 27.9l1.8 4.4 1.8-4.4"/>
+  <g aria-label="DEV">
+    <rect x="196" y="410" width="120" height="39" rx="19.5" fill="#682941" stroke="#E0A6BD" stroke-opacity=".7" stroke-width="2"/>
+    <path d="M223 421v17h6c11 0 11-17 0-17zm36 0h-10v17h10m-10-8.5h9m12-8.5 7 17 7-17" fill="none" stroke="#FFF1F3" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>
