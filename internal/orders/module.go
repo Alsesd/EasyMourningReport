@@ -20,6 +20,8 @@ const (
 	ViewAll = "orders.view_all"
 	// Prepare lets someone tick goods lines as prepared.
 	Prepare = "orders.prepare"
+	// Payment lets the cashier record how an order was paid (and the cheque) without being able to change the order.
+	Payment = "orders.payment"
 )
 
 // No DefaultGrants: installing the module changes no existing role. An administrator gives the codes in «Ролі» to
@@ -36,6 +38,8 @@ var Module = core.Module{
 			Description: "Бачити замовлення, підготовку та обряди всіх підрозділів."},
 		{Code: Prepare, Label: "Підготовка товарів до замовлень", Scope: "organisation",
 			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
+		{Code: Payment, Label: "Внесення оплати", Scope: "organisation",
+			Description: "Вносити оплату оформлених замовлень свого підрозділу (готівка чи безготівково, номер і дата чека) у будь-якому статусі транспорту. Замовлення, товари й транспорт не змінюються; кожне внесення записується в історію."},
 	},
 	AccessAreas: []core.AccessArea{
 		{Key: "orders.own", Label: "Замовлення свого підрозділу", Description: "Замовлення клієнтів, підготовка товарів та обряди.",
@@ -44,9 +48,11 @@ var Module = core.Module{
 					Description: "Бачити замовлення свого підрозділу, список підготовки та графік обрядів."},
 				{Key: "prepare", Label: "Підготовка", Codes: []string{View, Prepare},
 					Description: "Бачити замовлення й позначати товари як підготовлені."},
-				{Key: "create", Label: "Оформлення", Codes: []string{Create}, Covers: []string{View},
+				{Key: "payment", Label: "Каса", Codes: []string{View, Payment},
+					Description: "Бачити замовлення й вносити оплату (готівка чи безготівково, номер і дата чека). Змінювати замовлення не можна."},
+				{Key: "create", Label: "Оформлення", Codes: []string{Create}, Covers: []string{View, Payment},
 					Description: "Бачити, приймати, оформлювати й коригувати замовлення, бронювати місце й авто."},
-				{Key: "full", Label: "Оформлення й підготовка", Codes: []string{Create, Prepare}, Covers: []string{View},
+				{Key: "full", Label: "Оформлення й підготовка", Codes: []string{Create, Prepare}, Covers: []string{View, Payment},
 					Description: "Оформлювати замовлення й позначати товари як підготовлені."},
 			}},
 		{Key: "orders.all", Label: "Замовлення всіх підрозділів", Description: "Замовлення, підготовка та обряди всіх підрозділів.",
@@ -55,14 +61,14 @@ var Module = core.Module{
 	},
 	AuditActions: []string{
 		"створено чернетку замовлення", "видалено чернетку замовлення", "оформлено замовлення",
-		"скориговано замовлення", "скасовано замовлення",
+		"скориговано замовлення", "скасовано замовлення", "внесено оплату замовлення",
 	},
 	Routes:            routes,
 	ProductUse:        productUse,
 	OrganisationUsage: usage,
 }
 
-var anyCode = []string{Create, View, ViewAll, Prepare}
+var anyCode = []string{Create, View, ViewAll, Prepare, Payment}
 
 type catalogItemDTO struct {
 	ID         int64  `json:"id"`
@@ -116,6 +122,7 @@ func routes(s core.Services) []core.Route {
 		{Method: "POST", Path: "/orders/{oid}/correction", Codes: create, Member: true, Handler: a.correct},
 		{Method: "POST", Path: "/orders/{oid}/cancel", Codes: create, Member: true, Handler: a.cancel},
 		{Method: "PUT", Path: "/orders/{oid}/items/{iid}/prepared", Codes: prepare, Member: true, Handler: a.setPrepared},
+		{Method: "POST", Path: "/orders/{oid}/payment", Codes: []string{Payment, Create}, Member: true, Handler: a.payment},
 	}
 }
 

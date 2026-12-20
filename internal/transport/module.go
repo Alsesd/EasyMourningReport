@@ -16,6 +16,8 @@ const (
 	Create  = "transport.orders.create"
 	ViewAll = "transport.orders.view_all"
 	Manage  = "transport.orders.manage"
+	// ScheduleView is a read-only view of the «Графік» (cars, halls, busy stretches) for a division, without the right to order.
+	ScheduleView = "transport.schedule.view"
 	// Override lets someone change any order in any status without the occupancy, time-order and status checks;
 	// every change is written to the order's history and the audit log. In no default role.
 	Override = "transport.orders.override"
@@ -27,6 +29,8 @@ var Module = core.Module{
 	Permissions: []core.Permission{
 		{Code: Create, Label: "Замовлення транспорту й продукції", Scope: "organisation",
 			Description: "Створювати замовлення транспорту й заявки на продукцію від імені свого підрозділу, бачити їхній статус, рейси з їхньою продукцією та список автомобілів."},
+		{Code: ScheduleView, Label: "Перегляд графіка транспорту", Scope: "organisation",
+			Description: "Лише перегляд «Графіка»: зайнятість авто та залів по днях. Замовлень транспорту це не дозволяє."},
 		{Code: ViewAll, Label: "Перегляд усіх замовлень транспорту й продукції", Scope: "platform",
 			Description: "Лише перегляд: замовлення транспорту й заявки на продукцію всіх підрозділів, рейси, вантаж, автопарк та історія."},
 		{Code: Manage, Label: "Обробка замовлень транспорту й продукції", Scope: "platform",
@@ -37,8 +41,12 @@ var Module = core.Module{
 	// transport.orders.override is in no area on purpose: the role editor offers it as an exception.
 	AccessAreas: []core.AccessArea{
 		{Key: "transport.own", Label: "Транспорт свого підрозділу", Description: "Замовлення транспорту й заявки на продукцію.",
-			Levels: []core.AccessLevel{{Key: "create", Label: "Замовлення", Codes: []string{Create},
-				Description: "Замовляти транспорт і продукцію для свого підрозділу та бачити їхній статус."}}},
+			Levels: []core.AccessLevel{
+				{Key: "schedule", Label: "Перегляд графіка", Codes: []string{ScheduleView},
+					Description: "Лише перегляд «Графіка»: зайнятість авто та залів по днях. Замовляти не можна."},
+				{Key: "create", Label: "Замовлення", Codes: []string{Create}, Covers: []string{ScheduleView},
+					Description: "Замовляти транспорт і продукцію для свого підрозділу та бачити їхній статус."},
+			}},
 		{Key: "transport.all", Label: "Транспорт усіх підрозділів", Description: "Замовлення, рейси, вантаж та автопарк.",
 			Levels: []core.AccessLevel{
 				{Key: "view", Label: "Перегляд", Codes: []string{ViewAll},

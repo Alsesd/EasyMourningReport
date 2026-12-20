@@ -23,6 +23,7 @@ import { OP } from "../permissions";
 import type { Catalog, Order, OrderItem, Problem } from "../types";
 import { History, stamp } from "./History";
 import { CorrectionEditor } from "./CorrectionEditor";
+import { PaymentPanel } from "./PaymentPanel";
 
 const t = uk.orders;
 
@@ -192,6 +193,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
 
   const editable = order.status === "placed" && order.mine && can(OP.create);
   const canTick = order.status === "placed" && order.mine && can(OP.prepare);
+  const canPay = order.status === "placed" && order.mine && can(OP.payment, OP.create);
   const correcting = form !== null;
 
   const availability = useQuery({
@@ -357,6 +359,10 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       </div>
 
       <ContractSummary order={order} />
+
+      {canPay && !correcting && (
+        <PaymentPanel key={order.revision} order={order} onSaved={(o) => changed(o, t.paid)} onError={(text) => setNotice({ kind: "err", text })} />
+      )}
 
       {tr && (tr.delivery || tr.carriers || tr.changes.length > 0) && (
         <CompactSection id="transport" title={t.transport}>
