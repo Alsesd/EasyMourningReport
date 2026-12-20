@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
 import { applyUiScale, readUiScale, storeUiScale } from "./uiScale";
 
 export type Theme = "light" | "dark" | "system";
@@ -17,7 +17,7 @@ const STORAGE_KEY = "easyMourningReport.theme";
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
-export function ThemeProvider({ children }: { children: React.ReactNode }) {
+export function ThemeProvider({ children, userId }: { children: React.ReactNode; userId?: number }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -45,11 +45,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => media.removeEventListener("change", handler);
   }, []);
 
-  const [scale, setScaleState] = useState<number>(readUiScale);
-  useEffect(() => applyUiScale(scale), [scale]);
+  const [choice, setScaleState] = useState(() => ({ userId, value: readUiScale(userId) }));
+  const scale = choice.userId === userId ? choice.value : readUiScale(userId);
+  if (choice.userId !== userId) setScaleState({ userId, value: scale });
+  useLayoutEffect(() => applyUiScale(scale), [scale]);
   const setScale = (next: number) => {
-    setScaleState(next);
-    storeUiScale(next);
+    setScaleState({ userId, value: next });
+    storeUiScale(next, userId);
   };
 
   const effectiveTheme = theme === "system" ? (systemIsDark ? "dark" : "light") : theme;

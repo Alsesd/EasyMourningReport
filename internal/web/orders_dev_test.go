@@ -4,7 +4,25 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"legkyi/internal/orders"
+	"legkyi/internal/registry"
 )
+
+// Exercise the DEV routes in tests even when building main, without changing the installed modules.
+func newDevDesk(t *testing.T) *v2 {
+	return newV2With(t, func(d *Deps) {
+		d.Registry = registry.Main()
+		d.Registry.Modules = append(d.Registry.Modules, orders.Module)
+	})
+}
+
+func TestMainDoesNotInstallOrderDesk(t *testing.T) {
+	e := newEnv(t, func(d *Deps) { d.Registry = registry.Main() })
+	if w := e.do("GET", "/api/v1/orders/catalog", "", nil); w.Code != 404 {
+		t.Fatalf("unexpected order desk route in main: %d", w.Code)
+	}
+}
 
 // Goods vs services: a product has a kind (goods by default); it is chosen when a product is created, changed
 // with the product and named in the audit line.
@@ -44,7 +62,7 @@ func TestProductKindDefaultsToGoodsAndCanBeChanged(t *testing.T) {
 // The orders module (installed in the dev build): its catalogue splits the
 // products into goods and services and says that bookings are available (transport provides them).
 func TestOrdersCatalogueSplitsGoodsAndServices(t *testing.T) {
-	v := newV2(t)
+	v := newDevDesk(t)
 	if w := v.e.do("GET", "/api/v1/orders/catalog", "", nil); w.Code != 401 {
 		t.Fatalf("anonymous: %d", w.Code)
 	}

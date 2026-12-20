@@ -3,6 +3,7 @@
  * the Excel export mirrors. Replaces the former separate summary and reports-list pages.
  */
 
+import { TabHighlight } from "@/ui/TabHighlight";
 import { useToday } from "@/platform/businessDay";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { Fragment } from "react";
@@ -216,6 +217,7 @@ function ReviewTabs({ tab, onChange }: { tab: "day" | "month"; onChange: (tab: "
   };
   return (
     <div role="tablist" aria-label={uk.daily.tabsLabel} className="view-tabs">
+      <TabHighlight active={tab} />
       {tabs.map((t) => {
         const selected = t.id === tab;
         return (

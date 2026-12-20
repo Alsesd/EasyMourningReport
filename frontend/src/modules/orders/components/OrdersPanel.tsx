@@ -82,7 +82,7 @@ export function OrdersPanel() {
       )}
       <Section id="placed" title={t.placed}>
         <div className="flex flex-wrap items-center gap-3">
-          <DayPicker value={from} onChange={setFrom} labels={t.dayLabels} />
+          <DayPicker className="min-w-0 max-w-full" value={from} onChange={setFrom} labels={t.dayLabels} />
           <Switch checked={all} onChange={setAll} label={t.showCancelled} onText={t.showCancelled} offText={t.showCancelled} />
         </div>
         {placed.isPending ? (

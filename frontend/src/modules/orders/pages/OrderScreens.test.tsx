@@ -117,6 +117,21 @@ describe("order desk", () => {
     expect(within(list).getAllByRole("option")).toHaveLength(3);
   });
 
+  it("stops completion when saving the last edit discovers a colleague's revision", async () => {
+    const calls = renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": order({ deceased: "Іваненко", revision: 2 }),
+      "PUT /api/v1/orders/5/draft": [409, { code: "revision_conflict", detail: "Показано іншу версію." }],
+    });
+    const field = await screen.findByRole("textbox", { name: /ПІБ померлого/ });
+    fireEvent.change(field, { target: { value: "Інше ім’я" } });
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    await waitFor(() => expect((field as HTMLInputElement).value).toBe("Іваненко"));
+    expect(calls.some((c) => c.url.endsWith("/complete"))).toBe(false);
+    expect(await screen.findByText("Показано іншу версію.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/complete"))).toBe(true));
+  });
+
   it("lists what is missing instead of placing an incomplete draft", async () => {
     const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [{ field: "deceased", message: "Вкажіть ПІБ померлого" }] }) });
     fireEvent.click(await screen.findByRole("button", { name: "Готово" }));

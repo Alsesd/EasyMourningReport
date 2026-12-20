@@ -52,7 +52,7 @@ Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platfo
 | `attention` | `#925009` | `#FFCA78` | Missing reports, unsaved changes and warnings |
 | `destructive` | `#B32F43` | `#FFA3AE` | Errors and destructive actions |
 
-The sign-in panel and desktop rail use the fixed navy and mint palette in `.brand-surface`. The folded register in `ui/BrandMark` accompanies the product name. Keep the red development warning visible in development builds.
+The sign-in panel and desktop rail use the fixed navy and mint palette in `.brand-surface`. The mark pairs a periwinkle with a diamond from woven ornament. The production artwork is evergreen and ivory. DEV uses burgundy and a permanent DEV label. Keep the application, browser, Apple touch, manifest and notification assets consistent. Keep the red development warning visible in development builds.
 
 Use 16px corners for work areas and 10px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
 
@@ -85,7 +85,7 @@ Use 16px corners for work areas and 10px corners for controls. Keep related rows
 - **Combobox** (`ui/Combobox`): an ARIA combobox with 44px rows, highlighted matches, a clear button and a «nothing found» line; the caller supplies the matching (transport's product search: any word, prefix of any word, numbers exact, a Latin layout falls back to Ukrainian).
 - **Tabs** inside a page (transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
 - **Plates:** transport's `PlateInput` formats as you type to `АА 1234 ВВ` and converts Latin lookalikes live; car pickers are selects over the fleet.
-- **Maker mark:** the italic serif «A.» that reveals «made by Alsesd». It stays on every screen (rail or top bar, store report, login).
+- **Maker mark.** Activate the A. tile on login or in the workspace to reveal «made by Alsesd» in place. Escape, focus loss, an outside tap or another activation folds it back. Respect reduced motion.
 
 ## Motion
 
