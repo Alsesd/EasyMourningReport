@@ -29,6 +29,8 @@ export const reportsApi = {
   reportDays: (reportId: string) => api.get<MonthDaysDTO>(`/api/v1/admin/reports/${encodeURIComponent(reportId)}/days`),
   reportDay: (reportId: string, day: string) =>
     api.get<DayReportDTO>(`/api/v1/admin/reports/${encodeURIComponent(reportId)}/days/${encodeURIComponent(day)}`),
+  clearMissed: (reportId: string, day: string) =>
+    api.post<DayReportDTO>(`/api/v1/admin/reports/${encodeURIComponent(reportId)}/days/${encodeURIComponent(day)}/clear-missed`),
   setReportDayStatus: (reportId: string, day: string, status: "draft" | "submitted") =>
     api.patch<DayReportDTO>(`/api/v1/admin/reports/${encodeURIComponent(reportId)}/days/${encodeURIComponent(day)}`, { status }),
 

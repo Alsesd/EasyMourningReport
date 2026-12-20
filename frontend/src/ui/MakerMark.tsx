@@ -1,48 +1,49 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ukPlatform as uk } from "@/platform/i18n";
-import { BrandMark } from "./BrandMark";
+import { cn } from "@/ui/utils";
+import "./MakerMark.css";
 
-export function MakerMark({ className }: { className?: string }) {
+interface MakerMarkProps {
+  className?: string;
+}
+
+export function MakerMark({ className }: MakerMarkProps) {
   const [revealed, setRevealed] = useState(false);
-  const taps = useRef({ count: 0, start: 0 });
+  const button = useRef<HTMLButtonElement>(null);
 
-  function reset() {
-    taps.current.count = 0;
-    setRevealed(false);
-  }
-
-  function activate() {
-    if (revealed) return reset();
-    const now = performance.now();
-    const sequence = taps.current;
-    if (!sequence.count || now - sequence.start > 1500) {
-      sequence.start = now;
-      sequence.count = 0;
+  useEffect(() => {
+    if (!revealed) return;
+    function outside(event: PointerEvent) {
+      if (!button.current?.contains(event.target as Node)) setRevealed(false);
     }
-    if (++sequence.count === 3) setRevealed(true);
-  }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setRevealed(false);
+    }
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [revealed]);
 
   return (
-    <div className="relative inline-flex shrink-0">
+    <div className={cn("relative h-[44px] w-[44px] shrink-0", className)}>
       <button
+        ref={button}
         type="button"
-        className="inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        aria-label={revealed ? uk.common.makerHideCredit : uk.common.makerRevealCredit}
+        className="maker-tile select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        aria-label={revealed ? `${uk.common.makerHideCredit} · made by Alsesd` : uk.common.makerRevealCredit}
         aria-expanded={revealed}
-        onClick={activate}
-        onBlur={reset}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") reset();
-          if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
-        }}
+        onClick={() => setRevealed((prev) => !prev)}
+        onBlur={() => setRevealed(false)}
       >
-        <BrandMark className={className} />
-      </button>
-      {revealed && (
-        <span role="status" lang="en" className="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded-control border border-border bg-surface px-3 py-2 text-xs text-text-muted shadow-overlay">
-          made by <span className="font-serif text-sm font-semibold italic text-primary">Alsesd</span>
+        <span aria-hidden="true" className="maker-initial font-serif">A.</span>
+        <span lang="en" aria-hidden={!revealed} className="maker-signature">
+          <span>made by</span>{" "}
+          <span className="font-serif">Alsesd</span>
         </span>
-      )}
+      </button>
     </div>
   );
 }

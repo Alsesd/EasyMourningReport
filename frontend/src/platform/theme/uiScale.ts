@@ -1,5 +1,5 @@
 /**
- * Interface scale (text and everything sized in rem), chosen per device: one desk finds the default too big,
+ * Interface scale (text and everything sized in rem), chosen per account on this device: one desk finds the default too big,
  * another needs it larger. Stored in localStorage like the theme and applied to the root font size, so every
  * rem-based size follows; the 44px touch-target floors stay in px on purpose.
  */
@@ -9,9 +9,12 @@ export const DEFAULT_UI_SCALE = 1;
 
 const STORAGE_KEY = "easyMourningReport.uiScale";
 
-export function readUiScale(): number {
+const keyFor = (userId?: number) => userId == null ? STORAGE_KEY : `${STORAGE_KEY}.user.${userId}`;
+
+export function readUiScale(userId?: number): number {
   try {
-    const n = Number(localStorage.getItem(STORAGE_KEY));
+    // Keep the existing device preference until a user makes a personal choice.
+    const n = Number(localStorage.getItem(keyFor(userId)) ?? localStorage.getItem(STORAGE_KEY));
     if ((UI_SCALES as readonly number[]).includes(n)) return n;
   } catch {
     // Storage blocked: the default scale.
@@ -24,10 +27,10 @@ export function applyUiScale(scale: number): void {
   document.documentElement.style.fontSize = scale === DEFAULT_UI_SCALE ? "" : `${Math.round(scale * 100)}%`;
 }
 
-export function storeUiScale(scale: number): void {
+export function storeUiScale(scale: number, userId?: number): void {
   try {
-    if (scale === DEFAULT_UI_SCALE) localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, String(scale));
+    if (userId == null && scale === DEFAULT_UI_SCALE) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(keyFor(userId), String(scale));
   } catch {
     // Storage blocked: the choice lasts until the page is reloaded.
   }

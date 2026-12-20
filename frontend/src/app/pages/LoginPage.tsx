@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { landingPathFor } from "@/app/routing/landing";
+import { BrandMark } from "@/ui/BrandMark";
 import { Input } from "@/ui/Input";
 import { Button } from "@/ui/Button";
 import { ThemeToggle } from "@/ui/ThemeToggle";
@@ -155,10 +156,11 @@ export function LoginPage() {
       <aside className="brand-surface relative flex flex-col lg:overflow-hidden px-5 py-3 sm:px-10 sm:py-6 lg:px-[clamp(40px,6vw,96px)] lg:py-12">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start lg:gap-8">
-            <MakerMark className="h-9 w-9 shrink-0 lg:h-14 lg:w-14" />
+            <BrandMark className="h-9 w-9 shrink-0 lg:h-14 lg:w-14" />
             <h1 className="text-lg leading-tight lg:text-[clamp(3rem,4.5vw,5rem)]">{uk.productName}</h1>
           </div>
           <div className="flex items-center gap-1 lg:hidden">
+            <MakerMark />
             <ThemeToggle />
           </div>
         </div>
@@ -181,6 +183,7 @@ export function LoginPage() {
 
       <section className="flex flex-col px-5 py-9 sm:px-10 sm:py-12 lg:px-[clamp(40px,7vw,112px)] lg:py-6">
         <div className="hidden items-center justify-end gap-2 lg:flex">
+          <MakerMark />
           <ThemeToggle />
         </div>
 

@@ -83,7 +83,7 @@ export const ukPlatform = {
     connectionLostText: "Сеанс не перевірено: сервер не відповідає або немає мережі. Ваші дані на місці — спробуйте ще раз за мить.",
     serverUnavailable: "Сервер тимчасово недоступний. Спробуйте пізніше.",
     serverError: (status: number) => `Помилка сервера (код ${status}).`,
-    makerRevealCredit: "Логотип Легкий звіт",
+    makerRevealCredit: "Показати автора",
     makerHideCredit: "Сховати автора",
   },
 

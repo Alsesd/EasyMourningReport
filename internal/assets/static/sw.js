@@ -1,12 +1,12 @@
 // Versioned app-shell service worker: caches app shell & static assets, falls back to /offline when disconnected.
-const CACHE = "legkyi-zvit-v24";
+const CACHE = "legkyi-zvit-v25";
 const PRECACHE = [
-  "/static/favicon.svg",
-  "/static/badge-96.png",
+  "/static/favicon.svg?v=7",
+  "/static/badge-96.png?v=7",
   "/offline",
-  "/static/icon-192.png",
-  "/static/icon-512.png",
-  "/static/apple-touch-icon.png",
+  "/static/icon-192.png?v=7",
+  "/static/icon-512.png?v=7",
+  "/static/apple-touch-icon.png?v=7",
   "/manifest.webmanifest",
   "/static/manifest.webmanifest"
 ];
@@ -69,8 +69,8 @@ self.addEventListener("push", event => {
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
     tag: "legkyi-" + (data.id || "msg"),
-    icon: "/static/icon-192.png",
-    badge: "/static/badge-96.png",
+    icon: "/static/icon-192.png?v=7",
+    badge: "/static/badge-96.png?v=7",
     data: { link: data.link || "/", id: data.id || 0 }
   }));
 });

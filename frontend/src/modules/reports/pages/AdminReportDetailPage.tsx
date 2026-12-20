@@ -25,7 +25,8 @@ export default function AdminReportDetailPage() {
   const { reportId } = useParams<{ reportId: string }>();
   const queryClient = useQueryClient();
 
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialog, setDialog] = useState<"draft" | "submitted" | "clear" | null>(null);
+  const clearing = dialog === "clear";
   const [feedbackMessage, setFeedbackMessage] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
 
   // ?day=YYYY-MM-DD opens one day of the month; without it the month (the sum of its days).
@@ -57,9 +58,10 @@ export default function AdminReportDetailPage() {
     enabled: Boolean(reportId) && isDayView,
   });
 
-  const toggleLockMutation = useMutation({
+  const reviewMutation = useMutation({
     // Only days are locked and unlocked; the month is a read-only view.
-    mutationFn: async (targetStatus: "draft" | "submitted") => reportsApi.setReportDayStatus(reportId ?? "", view, targetStatus),
+    mutationFn: async (targetStatus: "draft" | "submitted" | "clear") =>
+      targetStatus === "clear" ? reportsApi.clearMissed(reportId ?? "", view) : reportsApi.setReportDayStatus(reportId ?? "", view, targetStatus),
     onSuccess: (_, targetStatus) => {
       queryClient.invalidateQueries({ queryKey: ["adminReportDetail", reportId] });
       queryClient.invalidateQueries({ queryKey: ["adminReportDays", reportId] });
@@ -68,15 +70,17 @@ export default function AdminReportDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["adminDailyReports"] });
       queryClient.invalidateQueries({ queryKey: ["adminMissedDays"] });
       queryClient.invalidateQueries({ queryKey: ["adminSummary"] });
-      setFeedbackMessage({ text: targetStatus === "submitted" ? uk.daily.dayLocked : uk.daily.dayUnlocked, kind: "ok" });
-      setDialogOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["storeDays"] });
+      queryClient.invalidateQueries({ queryKey: ["storeDay"] });
+      setFeedbackMessage({ text: targetStatus === "clear" ? uk.daily.cleared : targetStatus === "submitted" ? uk.daily.dayLocked : uk.daily.dayUnlocked, kind: "ok" });
+      setDialog(null);
     },
     onError: (err: Error) => {
       setFeedbackMessage({
         text: err.message || uk.detail.statusError,
         kind: "err",
       });
-      setDialogOpen(false);
+      setDialog(null);
     },
   });
 
@@ -165,7 +169,7 @@ export default function AdminReportDetailPage() {
         }
         actions={
           canToggle && (
-            <Button variant={isSubmitted ? "outline" : "primary"} onClick={() => setDialogOpen(true)} disabled={toggleLockMutation.isPending}>
+            <Button variant={isSubmitted ? "outline" : "primary"} onClick={() => setDialog(targetStatus)} disabled={reviewMutation.isPending}>
               {isSubmitted ? <Unlock className="h-4 w-4" aria-hidden="true" /> : <Lock className="h-4 w-4" aria-hidden="true" />}
               {lockLabel}
             </Button>
@@ -183,7 +187,14 @@ export default function AdminReportDetailPage() {
           {day && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
               <StatusPill status={day.status === "new" ? "none" : day.status} customLabel={day.status === "new" ? uk.daily.noDayReport : undefined} />
-              {day.missed && <MissedBadge late={Boolean(day.submission)} />}
+              {day.missed && (
+                <>
+                  <MissedBadge late={Boolean(day.submission)} />
+                  <Button variant="outline" disabled={reviewMutation.isPending} onClick={() => setDialog("clear")}>
+                    {uk.daily.clearMissed}
+                  </Button>
+                </>
+              )}
               <Signature status={day.status} signed={day} />
               {day.auto_locked_at && <span>{uk.daily.autoLocked(formatDateTime(day.auto_locked_at))}</span>}
             </div>
@@ -193,18 +204,18 @@ export default function AdminReportDetailPage() {
 
       <Notice message={feedbackMessage} onDismiss={() => setFeedbackMessage(null)} dismissLabel={uk.common.close} />
 
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{isSubmitted ? uk.daily.unlockDayTitle : uk.daily.lockDayTitle}</DialogTitle>
-            <DialogDescription>{isSubmitted ? uk.daily.unlockDayMessage : uk.daily.lockDayMessage}</DialogDescription>
+            <DialogTitle>{clearing ? uk.daily.clearTitle : dialog === "draft" ? uk.daily.unlockDayTitle : uk.daily.lockDayTitle}</DialogTitle>
+            <DialogDescription>{clearing ? `${report.store_name} · ${dayTitle}. ${uk.daily.clearMessage}` : dialog === "draft" ? uk.daily.unlockDayMessage : uk.daily.lockDayMessage}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDialogOpen(false)}>
+            <Button variant="ghost" onClick={() => setDialog(null)}>
               {uk.store.cancelButton}
             </Button>
-            <Button onClick={() => toggleLockMutation.mutate(targetStatus)} isLoading={toggleLockMutation.isPending}>
-              {lockLabel}
+            <Button onClick={() => dialog && reviewMutation.mutate(dialog)} isLoading={reviewMutation.isPending}>
+              {clearing ? uk.daily.clearMissed : dialog === "draft" ? uk.daily.unlockDay : uk.daily.lockDay}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -314,6 +315,26 @@ func TestMidnightCloseLocksAndRecordsMissedDays(t *testing.T) {
 	json.Unmarshal(e.do("GET", "/api/v1/admin/missed-days?period=2026-11", "", nil, boss).Body.Bytes(), &missed)
 	if len(missed) != 2 || missed[0].StoreName != "Філія А" || len(missed[0].Days) != 1 || len(missed[0].Late) != 1 || len(missed[1].Late) != 0 {
 		t.Fatalf("missed list: %+v", missed)
+	}
+
+	clearPath := adminDay + "/clear-missed"
+	if w := e.do("POST", clearPath, "{}", nil, clerk); w.Code != 403 {
+		t.Fatalf("store clearing a mark: %d", w.Code)
+	}
+	before := e.dayJSON(boss, "GET", adminDay, "", 200)
+	before.Missed = false
+	for range 2 {
+		got := e.dayJSON(boss, "POST", clearPath, "{}", 200)
+		if !reflect.DeepEqual(before, got) {
+			t.Fatalf("clear changed other day data: %+v", got)
+		}
+	}
+	if count(e, "SELECT COUNT(*) FROM audit_log WHERE action = 'знято позначку пропуску'") != 1 {
+		t.Fatal("expected one audit record")
+	}
+	json.Unmarshal(e.do("GET", "/api/v1/admin/missed-days?period=2026-11", "", nil, boss).Body.Bytes(), &missed)
+	if len(missed) != 1 || missed[0].StoreName != "Філія Б" {
+		t.Fatalf("remaining missed days: %+v", missed)
 	}
 
 	// Store B's day is unlocked and left alone: the next midnight closes it again without a new notice about it.

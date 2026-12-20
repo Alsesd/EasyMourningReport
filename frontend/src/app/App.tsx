@@ -53,12 +53,17 @@ const shellLayout = (
   </ProtectedRoute>
 );
 
+function PersonalTheme({ children }: { children: React.ReactNode }) {
+  const { session } = useAuth();
+  return <ThemeProvider userId={session?.user_id}>{children}</ThemeProvider>;
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <DevBar />
-      <ThemeProvider>
-        <AuthProvider>
+      <AuthProvider>
+        <PersonalTheme>
           <ModuleRegistryContext.Provider value={appModules}>
             <BrowserRouter>
               <BiometricOffer />
@@ -79,8 +84,8 @@ export function App() {
               </Suspense>
             </BrowserRouter>
           </ModuleRegistryContext.Provider>
-        </AuthProvider>
-      </ThemeProvider>
+        </PersonalTheme>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }
