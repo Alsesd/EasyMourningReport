@@ -1,5 +1,5 @@
 /**
- * The order desk (dev build only, see platform/dev): client orders with goods and services, 20-minute holds of halls
+ * The order desk: client orders with goods and services, 20-minute holds of halls
  * and cars, «Готово», «Коригування», the preparation list and the rituals scheme. Talks only to /api/v1/orders.
  */
 
@@ -11,7 +11,7 @@ import { ANY_ORDERS, OP } from "./permissions";
 
 export const ordersModule: AppModule = {
   id: "orders",
-  title: "Замовлення (dev)",
+  title: "Замовлення",
   routes: [
     { path: "orders", component: lazy(() => import("./pages/OrdersPage")), permissions: ANY_ORDERS },
     { path: "orders/:id", component: lazy(() => import("./pages/OrderPage")), permissions: ANY_ORDERS },

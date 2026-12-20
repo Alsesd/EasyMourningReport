@@ -4,23 +4,19 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	"legkyi/internal/orders"
-	"legkyi/internal/registry"
 )
 
-// Exercise the DEV routes in tests even when building main, without changing the installed modules.
-func newDevDesk(t *testing.T) *v2 {
-	return newV2With(t, func(d *Deps) {
-		d.Registry = registry.Main()
-		d.Registry.Modules = append(d.Registry.Modules, orders.Module)
-	})
-}
-
-func TestMainDoesNotInstallOrderDesk(t *testing.T) {
-	e := newEnv(t, func(d *Deps) { d.Registry = registry.Main() })
-	if w := e.do("GET", "/api/v1/orders/catalog", "", nil); w.Code != 404 {
-		t.Fatalf("unexpected order desk route in main: %d", w.Code)
+// The production build installs the order desk: its routes exist (signed out: 401, not 404) and its codes are
+// offered to the role editor without the old «(dev)» marks.
+func TestProductionInstallsOrderDesk(t *testing.T) {
+	e := newEnv(t, nil)
+	if w := e.do("GET", "/api/v1/orders/catalog", "", nil); w.Code != 401 {
+		t.Fatalf("order desk route in production: %d", w.Code)
+	}
+	boss := sessionCookie(e.login("boss", "Boss-pass1"))
+	w := e.do("GET", "/api/v1/permissions", "", nil, boss)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "orders.create") || strings.Contains(w.Body.String(), "(dev)") {
+		t.Fatalf("permissions offered: %d %s", w.Code, w.Body)
 	}
 }
 
@@ -59,10 +55,10 @@ func TestProductKindDefaultsToGoodsAndCanBeChanged(t *testing.T) {
 	}
 }
 
-// The orders module (installed in the dev build): its catalogue splits the
+// The orders module: its catalogue splits the
 // products into goods and services and says that bookings are available (transport provides them).
 func TestOrdersCatalogueSplitsGoodsAndServices(t *testing.T) {
-	v := newDevDesk(t)
+	v := newV2(t)
 	if w := v.e.do("GET", "/api/v1/orders/catalog", "", nil); w.Code != 401 {
 		t.Fatalf("anonymous: %d", w.Code)
 	}
