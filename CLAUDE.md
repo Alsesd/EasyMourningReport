@@ -1,6 +1,6 @@
 # EasyMourningReport (Легкий звіт)
 
-Other AI agents (Pip, Astra) work in this repo too. Read `AGENTS.md` and follow it: at the start of every session and before every pull request, read `.claude/agents/BOARD.md` and `.claude/agents/CHANNEL.md` on `origin/dev`.
+Other AI agents (Pip, Astra) work in this repo too. Read `AGENTS.md` and follow it: the plan and task owners are on the owner's Google Doc "EasyMourningReport — Agent handoff board", read it at the start of every session.
 
 Internal platform for a burial-service business: organisations (stores) with multiple users, roles and permissions, and feature modules (daily reports summed into months; transport orders, product requests and goods runs). One Go binary (stdlib `net/http`, SQLite via `modernc.org/sqlite`) serves the REST API and an embedded React 18 + Vite + Tailwind SPA. UI language is Ukrainian (`uk-UA`). The backend was ported from Python in 2026 (see `docs/adr/0004-port-backend-to-go.md`); all Python compatibility was removed before the first production launch.
 
