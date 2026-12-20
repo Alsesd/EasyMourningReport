@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,7 +16,7 @@ type ordersFixture struct {
 }
 
 func newOrdersFixture(t *testing.T) *ordersFixture {
-	v := newDevDesk(t)
+	v := newV2(t)
 	if _, err := v.e.st.W.Exec("UPDATE products SET kind = 'service' WHERE id = ?", v.cross); err != nil {
 		t.Fatal(err)
 	}
@@ -185,4 +186,104 @@ func toStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// A retried create (the first one reached the server, its reply was lost) returns the same draft instead of a
+// second one, with the retry's content; another device's key makes its own draft.
+func TestOrderDraftCreateIsIdempotentByClientKey(t *testing.T) {
+	f := newOrdersFixture(t)
+	first := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0001"}, 201)
+	again := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "deceased": "Петренко Петро", "client_key": "device-key-0001"}, 200)
+	if num(again["id"]) != num(first["id"]) || again["deceased"] != "Петренко Петро" {
+		t.Fatalf("retried create: %v vs %v", first["id"], again)
+	}
+	drafts := f.call(f.desk, "GET", "/api/v1/orders/drafts", nil, 200)["items"].([]any)
+	if len(drafts) != 1 {
+		t.Fatalf("one draft expected, got %d", len(drafts))
+	}
+	// Once a colleague has saved it, a late retry changes nothing.
+	id := strconv.Itoa(int(num(again["id"])))
+	f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", map[string]any{"revision": again["revision"], "service_date": day, "deceased": "Інше"}, 200)
+	late := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "deceased": "Петренко Петро", "client_key": "device-key-0001"}, 200)
+	if late["deceased"] != "Інше" {
+		t.Fatalf("late retry overwrote a later save: %v", late["deceased"])
+	}
+	other := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0002"}, 201)
+	if num(other["id"]) == num(first["id"]) {
+		t.Fatal("another key must make another draft")
+	}
+	// Another user's same key is theirs, not this draft.
+	mine := f.call(f.other, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0001"}, 201)
+	if num(mine["id"]) == num(first["id"]) {
+		t.Fatal("a key is per user")
+	}
+	if w := f.post(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "bad key!"}); w.Code != 422 {
+		t.Fatalf("malformed key: %d %s", w.Code, w.Body)
+	}
+}
+
+// «Коригування» of goods only does not touch transport: it works when the car is already on the road, and a
+// dispatcher's later change stays. A transport change on the road is still refused.
+func TestGoodsOnlyCorrectionLeavesTransportAlone(t *testing.T) {
+	f := newOrdersFixture(t)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	// The dispatcher moved the ritual and sent the car on its way.
+	if _, err := f.e.st.W.Exec("UPDATE transport_orders SET ritual_time = '10:30', status = 'in_progress' WHERE source_ref = ?", "orders:"+id); err != nil {
+		t.Fatal(err)
+	}
+	var events int
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_order_events e JOIN transport_orders o ON o.id = e.order_id WHERE o.source_ref = ?", "orders:"+id).Scan(&events)
+	items := d["items"].([]any)
+	body := f.draftBody(d["revision"], "10:00")
+	body["items"] = []map[string]any{{"id": num(items[0].(map[string]any)["id"]), "product_id": f.coffin, "quantity": 2},
+		{"id": num(items[1].(map[string]any)["id"]), "product_id": f.cross, "quantity": 1}}
+	body["reason"] = "ще одна труна"
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+	hist := d["history"].([]any)
+	lines := strings.Join(toStrings(hist[len(hist)-1].(map[string]any)["lines"]), "|")
+	if !strings.Contains(lines, "×1 → ×2") || strings.Contains(lines, "Транспорт") || strings.Contains(lines, "10:00") {
+		t.Fatalf("goods-only correction lines: %s", lines)
+	}
+	var ritual, status string
+	var after int
+	f.e.st.R.QueryRow("SELECT ritual_time, status FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&ritual, &status)
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_order_events e JOIN transport_orders o ON o.id = e.order_id WHERE o.source_ref = ?", "orders:"+id).Scan(&after)
+	if ritual != "10:30" || status != "in_progress" || after != events {
+		t.Fatalf("transport touched: ritual %s status %s events %d→%d", ritual, status, events, after)
+	}
+	moved := f.draftBody(d["revision"], "12:00")
+	moved["items"] = body["items"]
+	moved["reason"] = "інший час"
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", moved); w.Code != 409 || !strings.Contains(w.Body.String(), "в дорозі") {
+		t.Fatalf("transport change on the road: %d %s", w.Code, w.Body)
+	}
+}
+
+// Two staff of one division on one draft: after a colleague's save, «Готово» or a save from the older revision is
+// refused with the colleague's name, and nothing is booked.
+func TestOrderDeskTwoStaffOneDraft(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("od_a2", "Марія", "Order-desk-a2", &f.orgA, "organisation", "orders.create", "orders.view")
+	colleague := sessionCookie(f.e.login("od_a2", "Order-desk-a2"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	mine := d["revision"]
+	f.call(colleague, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(mine, "11:00"), 200)
+	for _, w := range []*httptest.ResponseRecorder{
+		f.post(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": mine}),
+		f.post(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(mine, "10:00")),
+	} {
+		if w.Code != 409 || !strings.Contains(w.Body.String(), "revision_conflict") || !strings.Contains(w.Body.String(), "Марія") {
+			t.Fatalf("stale write: %d %s", w.Code, w.Body)
+		}
+	}
+	var booked int
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&booked)
+	if got := f.call(f.desk, "GET", "/api/v1/orders/"+id, nil, 200); got["status"] != "draft" || booked != 0 {
+		t.Fatalf("placed from a stale revision: %v, %d bookings", got["status"], booked)
+	}
 }

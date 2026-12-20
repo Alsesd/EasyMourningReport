@@ -28,6 +28,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
             "platform.roles.manage",
@@ -44,7 +45,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -70,6 +72,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
             "platform.roles.manage",
@@ -86,7 +89,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }
@@ -684,7 +688,8 @@
             "platform",
             "reports",
             "transport",
-            "management"
+            "management",
+            "orders"
           ],
           "period": "<current-period>"
         }

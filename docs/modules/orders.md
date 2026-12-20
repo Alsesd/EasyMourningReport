@@ -1,9 +1,9 @@
-# Orders module (dev)
+# Orders module
 
 The order desk: the client's order with its general fields, goods and services, drafts with autosave, the order's
-history, the preparation list of goods and the rituals scheme. **Dev**: it exists only on the `dev` branch, kept next to main.
-There is no switch: a build from that branch (`config.Dev = true`) installs it, listens on 127.0.0.1 only and never
-starts the public tunnel. Main has no orders routes, permissions or menu entry. Set `config.Dev` to false when merging.
+history, the preparation list of goods and the rituals scheme. It is installed in every build (backend
+`internal/registry`, frontend `src/modules/index.ts`); `config.Dev` no longer decides it. Its tables and columns are
+created on start on any existing database (`goOwned`/`goOwnedColumns`; nothing is rebuilt or dropped).
 
 ## How it relates to the other modules
 
@@ -13,7 +13,7 @@ starts the public tunnel. Main has no orders routes, permissions or menu entry. 
 - Products have a **kind**: `goods` (prepared for an order) or `service` (only listed). It is set in
   «Налаштування → Товари» per product; every existing product is goods.
 
-## Permissions (no default role holds them during the dev)
+## Permissions (no built-in role holds them)
 
 | Code | Scope | Meaning |
 |---|---|---|
@@ -25,10 +25,11 @@ starts the public tunnel. Main has no orders routes, permissions or menu entry. 
 `orders.create` also lets its holder reserve and book halls and cars through the order (transport checks every booking
 exactly as for its own desk form). Give it only to desk roles that may book transport.
 
-The order routes need a division (`Member`): a platform account without a division cannot take orders. To try the desk,
-use an account inside a division. The dev build creates the role «Стіл замовлень (dev)» at start (`orders.create`, `orders.view`, `orders.prepare`; no division, so it can be given to a user of any division).
+Installing the module grants nothing: an administrator gives the codes to roles in «Ролі». The platform administrator
+holds `orders.view_all` through the platform rule that it has every platform-scope code. The order routes need a
+division (`Member`): a platform account without a division cannot take orders.
 
-## Screens (`frontend/src/modules/orders`, dev build only: `DEV` in `platform/dev/dev.ts`)
+## Screens (`frontend/src/modules/orders`)
 
 «Замовлення» in the menu, three tabs:
 
@@ -53,8 +54,11 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
   with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Готово до» per goods line).
-  Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; the first change creates
-  the draft; a revision conflict shows the colleague's version; a failed save keeps a copy on the device and retries.
+  Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; one save at a time, leaving
+  the page included; the first change creates the draft under a key the device chooses (`client_key`), so a retried
+  create returns the same draft; a revision conflict shows the colleague's version; a failed save of a draft keeps a
+  copy on the device (account, division, order, base revision) and retries; the copy is offered again only to the same
+  account and division while the server still holds its base revision.
   The sticky bar shows the sums, the save state, «Видалити чернетку» (asks first) and «Готово» (lists what is missing).
 - **Placed**: read-only card (summary, transport as the dispatcher holds it, «Диспетчер змінив», «Підготовка N/M»
   with ticks, services, history). «Коригування» asks for a reason, opens the form without autosave and saves every
@@ -67,10 +71,12 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
 
 ## Status
 
-Phases 1–7 done on `dev` (contract, transport provider, backend, screens, «Коригування», preparation, «Обряди»).
+Phases 1–7 done (contract, transport provider, backend, screens, «Коригування», preparation, «Обряди»).
 Phase 8 done: the contract's general fields and the printed contract.
 
 ## Dev test mode (`internal/devtest`, dev branch only)
+
+This is dev tooling and stays on the dev branch: a production build (`config.Dev = false`) never enters test mode.
 
 The dev instance never sees live data. It runs on its own test database: a dev build started with
 `LEGKYI_TEST_DATA=1` turns an **empty** database into a test one (it creates the `dev_test_data` marker table, which no
@@ -91,10 +97,21 @@ On the first start the database is filled with:
 In test mode the sign-in page lists the users (one tap signs in, `POST /api/v1/auth/test-login`), and a user may be
 created without a password. Neither route exists outside test mode.
 
-## DEV limitations to check before enabling the desk
+## Checks done before enabling the desk
 
-- The failed first save writes `orders.draft.new`. Opening a new form starts empty. Recovery needs to account for a request that reached the server but lost its reply, so an automatic retry cannot create a duplicate.
-- The local copy uses device time compared with the server's whole-second update time. A stale copy can be retried at the current server revision. Recovery must check account, organisation, order and base revision before offering to restore.
-- Editor cleanup calls `saveOnce` directly. A second edit followed by navigation can start another write while a save is still in flight. Use one save queue, including on unmount.
-- A correction can call transport's `Amend` with the original desk booking even if only quantities changed. Compare the requested booking fields before amendment. A goods change must leave a dispatcher's later assignment intact.
-- Keep the existing production-branch safeguards for conflicts during completion and for fresh hold countdowns when reconciling the branches. Recheck both in DEV with two staff accounts.
+- A retried first save cannot create a second draft: `POST /orders/drafts` takes `client_key`; the same user's same key
+  returns the draft already made (with the retry's content while nobody has saved it since). The never-read local
+  copy of a new form is no longer written.
+- A local copy of a draft is restored only for the same account and division, the same order and the revision it was
+  based on; it then saves at that revision. A copy made stale by a colleague's save is dropped with a notice. The
+  device clock is not compared with the server's.
+- Leaving the editor sends the last change through the same save queue, after any save still running; no retry runs
+  after the page is gone and a new draft created after leaving does not navigate back to it.
+- «Коригування» asks transport to amend only when the booking, the date, the deceased, the notes or the military mark
+  change. A goods, services or contract correction leaves a dispatcher's later changes alone and works while the car
+  is «В дорозі»/«Виконано». A transport change then is still refused («Авто вже в дорозі або замовлення виконано»).
+- Kept: a revision conflict during «Готово» stops the completion (two staff of one division: the stale side is
+  refused with the colleague's name and nothing is booked), and a new hold counts down from the current clock.
+
+Known, not changed: when the transport part of a correction does change, transport receives the desk's whole
+booking, so a car or time the dispatcher changed earlier is replaced by the desk's choice for that order.

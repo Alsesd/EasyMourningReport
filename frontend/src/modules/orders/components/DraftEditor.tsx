@@ -4,6 +4,7 @@
  */
 
 import { useToday } from "@/platform/businessDay";
+import { useAuth } from "@/platform/auth/AuthContext";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -43,7 +44,8 @@ export function DraftEditor({
   onPlaced: (o: Order) => void;
 }) {
   const navigate = useNavigate();
-  const d = useOrderDraft(initial, useToday(), onCreated);
+  const { session } = useAuth();
+  const d = useOrderDraft(initial, useToday(), onCreated, `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`);
   const { form, server } = d;
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
