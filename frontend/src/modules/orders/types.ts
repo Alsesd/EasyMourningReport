@@ -1,4 +1,4 @@
-/** Order-desk API shapes (internal/orders/http.go). The module is a dev build only, so they live here, not in schema.d.ts. */
+/** Order-desk API shapes (internal/orders/http.go), owned by this module. */
 
 export type OrderStatus = "draft" | "placed" | "cancelled";
 export type ProductKind = "goods" | "service";

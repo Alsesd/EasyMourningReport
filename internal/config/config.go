@@ -16,7 +16,7 @@ const AppName = "LegkyiZvit"
 
 // Config holds everything Slice 1 needs from the environment.
 type Config struct {
-	// Dev is a dev build (see Dev): dev modules are installed, the app listens on 127.0.0.1 only and the
+	// Dev is a dev build (see Dev): the app listens on 127.0.0.1 only and the
 	// public tunnel never starts.
 	Dev          bool
 	Host         string

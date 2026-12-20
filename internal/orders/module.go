@@ -1,4 +1,4 @@
-// Package orders is the order desk (DEV, registered only in the dev build, see config.Dev): the client's order with its general
+// Package orders is the order desk: the client's order with its general
 // fields, goods and services, drafts with autosave, the order's history, the preparation list and the rituals scheme.
 // It owns no cars or places: it reserves them through core.Services.Bookings, which the transport module provides,
 // and reads products through core.Services.Catalog, which the reports module provides. It imports core only.
@@ -23,19 +23,19 @@ const (
 	Prepare = "orders.prepare"
 )
 
-// No DefaultGrants while the module is a dev: an administrator grants the codes by hand, so turning the dev off
-// leaves no built-in role changed.
+// No DefaultGrants: installing the module changes no existing role. An administrator gives the codes in «Ролі» to
+// the roles that take client orders (orders.create also books halls and cars through transport).
 var Module = core.Module{
 	Name:  "orders",
-	Title: "Замовлення (dev)",
+	Title: "Замовлення",
 	Permissions: []core.Permission{
-		{Code: Create, Label: "Оформлення замовлень (dev)", Scope: "organisation",
+		{Code: Create, Label: "Оформлення замовлень", Scope: "organisation",
 			Description: "Приймати замовлення клієнтів свого підрозділу: чернетки, бронювання місця й авто на 20 хвилин, оформлення та коригування."},
-		{Code: View, Label: "Перегляд замовлень підрозділу (dev)", Scope: "organisation",
+		{Code: View, Label: "Перегляд замовлень підрозділу", Scope: "organisation",
 			Description: "Бачити замовлення свого підрозділу, список підготовки та графік обрядів."},
-		{Code: ViewAll, Label: "Перегляд усіх замовлень (dev)", Scope: "platform",
+		{Code: ViewAll, Label: "Перегляд усіх замовлень", Scope: "platform",
 			Description: "Бачити замовлення, підготовку та обряди всіх підрозділів."},
-		{Code: Prepare, Label: "Підготовка товарів до замовлень (dev)", Scope: "organisation",
+		{Code: Prepare, Label: "Підготовка товарів до замовлень", Scope: "organisation",
 			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
 	},
 	AuditActions: []string{
@@ -44,7 +44,6 @@ var Module = core.Module{
 	},
 	Routes:            routes,
 	OrganisationUsage: usage,
-	Startup:           ensureDevRole,
 }
 
 var anyCode = []string{Create, View, ViewAll, Prepare}

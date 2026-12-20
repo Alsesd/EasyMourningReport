@@ -156,7 +156,7 @@ func seedBoss(t *testing.T, s *store.Store, login, password string) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	roles, err := platform.EnsureBuiltInRoles(tx, registry.Main().DefaultGrants())
+	roles, err := platform.EnsureBuiltInRoles(tx, registry.Installed().DefaultGrants())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func runScenario(t *testing.T, file string) map[string]stepResult {
 	boss := sc.Seed["platform_admin"]
 	seedBoss(t, st, boss["login"], boss["password"])
 	secret := []byte("contract-test-secret")
-	h := New(Deps{Store: st, Assets: testAssets(), Registry: registry.Main(), Secret: secret})
+	h := New(Deps{Store: st, Assets: testAssets(), Registry: registry.Installed(), Secret: secret})
 
 	clients := map[string]*client{}
 	saved := map[string]any{}

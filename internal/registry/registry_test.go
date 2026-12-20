@@ -3,8 +3,8 @@ package registry
 import (
 	"context"
 	"io"
-	"legkyi/internal/config"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,11 +27,7 @@ func TestRegistryDescribesInstalledModules(t *testing.T) {
 	if !r.Codes("platform")["platform.users.manage"] || r.Codes("organisation")["platform.users.manage"] || len(r.Codes("")) < len(r.Codes("platform")) {
 		t.Fatal("codes by scope")
 	}
-	want := 4
-	if config.Dev {
-		want = 5
-	}
-	if len(r.Names()) != want || len(r.AuditActions()) == 0 || r.DefaultGrants() == nil {
+	if len(r.Names()) != 5 || len(r.AuditActions()) == 0 || r.DefaultGrants() == nil {
 		t.Fatalf("%v", r.Names())
 	}
 	_ = context.Background
@@ -75,35 +71,29 @@ func TestDemoSeedGivesTheFleetAndPricedCatalogue(t *testing.T) {
 	if cars < 4 || nonstandard != 1 || unlinked != 0 || priced == 0 {
 		t.Fatalf("cars %d nonstandard %d unlinked orders %d priced products %d", cars, nonstandard, unlinked, priced)
 	}
-	// The dev build adds one ready-made desk role (no division, so any division's user can get it), once.
-	var roles, codes int
-	st.R.QueryRow("SELECT COUNT(*) FROM roles WHERE name = 'Стіл замовлень (dev)' AND organisation_id IS NULL").Scan(&roles)
-	st.R.QueryRow("SELECT COUNT(*) FROM role_permissions p JOIN roles r ON r.id = p.role_id WHERE r.name = 'Стіл замовлень (dev)'").Scan(&codes)
-	if want := map[bool]int{true: 1, false: 0}[config.Dev]; roles != want || codes != 3*want {
-		t.Fatalf("dev desk role: %d roles, %d codes", roles, codes)
+	// The order desk creates no role and grants nothing at start: an administrator gives its codes in «Ролі».
+	var granted int
+	st.R.QueryRow("SELECT COUNT(*) FROM role_permissions WHERE permission LIKE 'orders.%'").Scan(&granted)
+	if granted != 0 {
+		t.Fatalf("orders codes granted at start: %d", granted)
 	}
 }
 
-func TestOrdersDevIsInstalledOnlyWhenSwitchedOn(t *testing.T) {
-	has := func(r *Registry) bool {
-		for _, m := range r.Modules {
-			if m.Name == "orders" {
-				return true
+// The order desk is installed in every build, with its codes offered to the roles editor.
+func TestOrdersIsInstalled(t *testing.T) {
+	r := Installed()
+	m, p, ok := r.Permission("orders.create")
+	if !ok || m.Name != "orders" || p.Scope != "organisation" {
+		t.Fatalf("orders.create: %v %v %v", m.Name, p, ok)
+	}
+	if _, p, ok := r.Permission("orders.view_all"); !ok || p.Scope != "platform" {
+		t.Fatalf("orders.view_all: %v %v", p, ok)
+	}
+	for role, codes := range r.DefaultGrants() {
+		for _, c := range codes {
+			if strings.HasPrefix(c, "orders.") {
+				t.Fatalf("built-in role %s is granted %s: give the order desk's codes in «Ролі» instead", role, c)
 			}
 		}
-		return false
-	}
-	if has(installed(false)) {
-		t.Fatal("orders installed in a main build")
-	}
-	on := installed(true)
-	if !has(on) {
-		t.Fatal("orders missing in a dev build")
-	}
-	if _, _, ok := on.Permission("orders.create"); !ok {
-		t.Fatal("orders.create not offered with the dev on")
-	}
-	if _, _, ok := installed(false).Permission("orders.create"); ok {
-		t.Fatal("orders.create offered with the dev off")
 	}
 }

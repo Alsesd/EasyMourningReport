@@ -247,7 +247,7 @@ var goOwned = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_push_subscriptions_user ON push_subscriptions (user_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_dedupe ON notifications (user_id, dedupe_key) WHERE dedupe_key != ''`,
-	// Order desk dev: a draft order's 20-minute reservation of a place or a car («Забронювати на 20 хв»). One row per
+	// Order desk: a draft order's 20-minute reservation of a place or a car («Забронювати на 20 хв»). One row per
 	// resource; ref names the client order ("orders:<id>"). A row counts as busy only while until (unix) is in the
 	// future; expired rows are deleted at day close. start_at/end_at are wall-clock "YYYY-MM-DD HH:MM" like the orders.
 	`CREATE TABLE IF NOT EXISTS transport_holds (
@@ -269,7 +269,7 @@ var goOwned = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_transport_holds_date ON transport_holds (service_date)`,
 	`CREATE INDEX IF NOT EXISTS ix_transport_holds_ref ON transport_holds (ref)`,
-	// Order desk dev (internal/orders): the client's order. status draft | placed | cancelled. booking is the desk's
+	// Order desk (internal/orders): the client's order. status draft | placed | cancelled. booking is the desk's
 	// choice of ritual place and cars as JSON (after «Готово» the transport booking is the truth). revision grows with every
 	// save (a save based on an older one is refused). hold_until mirrors the last 20-minute hold (0 = none).
 	`CREATE TABLE IF NOT EXISTS orders (
@@ -325,9 +325,9 @@ var goOwned = []string{
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
 // not touch an existing table, so each one is added once with ALTER TABLE (a constant default keeps old rows valid).
 var goOwnedColumns = []struct{ table, column, def string }{
-	// Order desk dev: goods are prepared for an order, services are only listed. Every older product is goods.
+	// Order desk: goods are prepared for an order, services are only listed. Every older product is goods.
 	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
-	// A transport order made from a client order (orders dev): its ref ("orders:<id>"); '' for a desk's own order.
+	// A transport order made from a client order (orders): its ref ("orders:<id>"); '' for a desk's own order.
 	{"transport_orders", "source_ref", "TEXT NOT NULL DEFAULT ''"},
 	// The order desk's general fields (the owner's contract form), JSON.
 	{"orders", "details", "TEXT NOT NULL DEFAULT '{}'"},
