@@ -117,7 +117,7 @@ const (
 
 func (e *env) postJSON(path string, v any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	b, _ := json.Marshal(v)
-	return e.do("POST", path, string(b), map[string]string{"Origin": origin}, cookies...)
+	return e.do("POST", origin+path, string(b), map[string]string{"Origin": origin}, cookies...)
 }
 
 func decodeOptions(t *testing.T, w *httptest.ResponseRecorder) (string, string) {
@@ -228,10 +228,10 @@ func TestPasskeysAreOwnedAndDeletable(t *testing.T) {
 	}
 	var id int64
 	e.st.R.QueryRow("SELECT id FROM passkeys").Scan(&id)
-	if w := e.do("DELETE", "/api/v1/passkeys/"+itoa(int(id)), "", map[string]string{"Origin": origin}, second); w.Code != 404 {
+	if w := e.do("DELETE", origin+"/api/v1/passkeys/"+itoa(int(id)), "", map[string]string{"Origin": origin}, second); w.Code != 404 {
 		t.Fatalf("another user's key: %d", w.Code)
 	}
-	if w := e.do("DELETE", "/api/v1/passkeys/"+itoa(int(id)), "", map[string]string{"Origin": origin}, boss); w.Code != 200 {
+	if w := e.do("DELETE", origin+"/api/v1/passkeys/"+itoa(int(id)), "", map[string]string{"Origin": origin}, boss); w.Code != 200 {
 		t.Fatalf("delete: %d", w.Code)
 	}
 }
@@ -263,7 +263,7 @@ func TestDeletedUsersPasskeyCannotSignInAsSomeoneElse(t *testing.T) {
 		t.Fatal(w.Code, w.Body)
 	}
 	id := e.userID("second")
-	if w := e.do("DELETE", "/api/v1/users/"+itoa(int(id)), "", map[string]string{"Origin": origin}, boss); w.Code != 200 {
+	if w := e.do("DELETE", origin+"/api/v1/users/"+itoa(int(id)), "", map[string]string{"Origin": origin}, boss); w.Code != 200 {
 		t.Fatalf("delete user: %d %s", w.Code, w.Body)
 	}
 	var n int

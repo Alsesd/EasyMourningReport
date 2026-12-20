@@ -43,7 +43,7 @@ export default function SessionsSection({ notify }: AdminSectionProps) {
           <section key={u.user_id} aria-label={who} className="border-t-2 border-ink">
             <div className="flex flex-wrap items-center justify-between gap-2 py-2">
               <div className="min-w-0">
-                <h3 className="font-serif text-lg font-semibold text-text-main">{who}</h3>
+                <h3 className="text-lg font-semibold text-text-main">{who}</h3>
                 <p className="text-sm text-text-muted">
                   {u.login} · {u.organisation?.name ?? uk.account.platformStaff} · {t.devicesCount(sessions.length)}
                   {!u.active && ` · ${t.disabledAccount}`}

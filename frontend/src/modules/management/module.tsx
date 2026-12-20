@@ -13,7 +13,7 @@ export const managementModule: AppModule = {
   id: "management",
   title: "Керівництво",
   routes: [{ path: "dashboard", component: lazy(() => import("./pages/DashboardPage")), permissions: [MP.view] }],
-  nav: [{ id: "dashboard", to: "/admin/dashboard", label: uk.nav.dashboard, shortLabel: uk.nav.dashboardShort, icon: BarChart3, permissions: [MP.view], order: 60 }],
+  nav: [{ id: "dashboard", keepPeriod: true, to: "/admin/dashboard", label: uk.nav.dashboard, shortLabel: uk.nav.dashboardShort, icon: BarChart3, permissions: [MP.view], order: 60 }],
   // A user who holds only this permission has no other page to land on.
   landing: [{ path: "/admin/dashboard", permissions: [MP.view], priority: 40 }],
 };

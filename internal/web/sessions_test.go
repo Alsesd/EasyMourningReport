@@ -368,9 +368,13 @@ func TestSessionPeriodFollowsTheBusinessZone(t *testing.T) {
 	e.now = time.Date(2026, 11, 30, 22, 30, 0, 0, time.UTC) // 00:30 on 1 December in Kyiv
 	c := sessionCookie(e.login("boss", "Boss-pass1"))
 	var s struct {
-		Period string `json:"period"`
+		Period   string `json:"period"`
+		TimeZone string `json:"time_zone"`
 	}
 	json.Unmarshal(e.do("GET", "/api/v1/session", "", nil, c).Body.Bytes(), &s)
+	if s.TimeZone != kyiv.String() {
+		t.Fatalf("time zone %q, want %q", s.TimeZone, kyiv)
+	}
 	if s.Period != "2026-12" {
 		t.Fatalf("period %q, want 2026-12", s.Period)
 	}

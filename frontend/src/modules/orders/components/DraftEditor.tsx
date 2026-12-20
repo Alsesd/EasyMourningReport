@@ -3,6 +3,7 @@
  * «Готово» books everything and places the order (or lists what is missing), «Видалити чернетку» asks first.
  */
 
+import { useToday } from "@/platform/businessDay";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -15,7 +16,7 @@ import { Notice } from "@/ui/Notice";
 import { useIsWide } from "@/ui/useMediaQuery";
 import { errorCode, ordersApi } from "../api";
 import { holdable, sums } from "../draft";
-import { formatCurrency, todayIso, uk } from "../i18n";
+import { formatCurrency, uk } from "../i18n";
 import type { Catalog, Order, Problem } from "../types";
 import { useOrderDraft } from "../useOrderDraft";
 import { HoldBar } from "./HoldBar";
@@ -42,7 +43,7 @@ export function DraftEditor({
   onPlaced: (o: Order) => void;
 }) {
   const navigate = useNavigate();
-  const d = useOrderDraft(initial, todayIso(), onCreated);
+  const d = useOrderDraft(initial, useToday(), onCreated);
   const { form, server } = d;
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);

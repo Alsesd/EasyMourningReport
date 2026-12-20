@@ -50,7 +50,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
   const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const list = menuItems(menuRef.current);
     const at = list.indexOf(document.activeElement as HTMLElement);
-    let next: number | null = null;
+    let next: number;
     switch (e.key) {
       case "ArrowDown":
         next = at < 0 ? 0 : (at + 1) % list.length;
@@ -102,7 +102,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
       <button
         ref={triggerRef}
         type="button"
-        id="theme-toggle"
+        id={`${menuId}-trigger`}
         onClick={() => {
           openFocus.current = "selected";
           setIsOpen((prev) => !prev);
@@ -134,8 +134,8 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
           role="menu"
           onKeyDown={onMenuKey}
           aria-orientation="vertical"
-          aria-labelledby="theme-toggle"
-          className={cn("z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto", placement === "up" ? "absolute bottom-full left-0 mb-1.5 w-60 origin-bottom-left" : "fixed inset-x-4 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1.5 sm:w-60 sm:origin-top-right", "rounded-control border border-border bg-surface py-1 shadow-overlay focus:outline-none")}
+          aria-labelledby={`${menuId}-trigger`}
+          className={cn("z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto", placement === "up" ? "absolute bottom-full left-0 mb-1.5 w-60 origin-bottom-left" : "fixed inset-x-4 top-[calc(var(--app-top)+60px)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1.5 sm:w-60 sm:origin-top-right", "rounded-control border border-border bg-surface py-1 shadow-overlay focus:outline-none")}
         >
           {options.map((opt) => {
             const Icon = opt.icon;

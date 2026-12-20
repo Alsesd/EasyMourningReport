@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DevBar } from "./DevBar";
@@ -15,7 +16,7 @@ describe("DevBar", () => {
           }),
       ),
     );
-    render(<DevBar />);
+    render(<QueryClientProvider client={new QueryClient()}><DevBar /></QueryClientProvider>);
     expect(screen.getByRole("alert").textContent).toContain("DEV");
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("лише тестові дані"));
   });

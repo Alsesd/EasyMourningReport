@@ -93,7 +93,7 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
               href={tunnel.public_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center break-all font-serif text-lg font-semibold text-text-main hover:underline"
+              className="inline-flex items-center break-all text-lg font-semibold text-text-main hover:underline"
             >
               {tunnel.public_url}
               <ExternalLink className="h-4 w-4 ml-1.5 shrink-0 text-primary" aria-hidden="true" />

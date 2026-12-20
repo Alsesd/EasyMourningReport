@@ -1,3 +1,4 @@
+import { BusinessDayProvider } from "@/platform/businessDay";
 import { dropPushSubscription } from "@/platform/device/push";
 import React, { createContext, useCallback, useContext, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -125,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         can,
       }}
     >
-      {children}
+      <BusinessDayProvider timeZone={session?.time_zone}>{children}</BusinessDayProvider>
     </AuthContext.Provider>
   );
 }

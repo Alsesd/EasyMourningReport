@@ -349,7 +349,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
         )}
       </AnimatedCollapse>
 
-      <div className="ledger">
+      <div className="rounded-card border border-border bg-surface px-3 shadow-card sm:px-5">
         <div className="divide-y divide-border">
           {isLoading ? (
             <p className="p-6 text-sm text-text-muted">{uk.common.loading}</p>

@@ -54,8 +54,8 @@ export default function StoreReportPage() {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [initialSnapshot, setInitialSnapshot] = useState<string>("");
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; message: string; reload?: boolean } | null>(null);
-  // Local changes were dropped because a colleague saved the day meanwhile.
-  const [staleDraft, setStaleDraft] = useState(false);
+  // Keep the old quantities for comparison, never as a replacement for a newer revision.
+  const [staleDraft, setStaleDraft] = useState<Record<string, number> | null>(null);
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
@@ -107,6 +107,12 @@ export default function StoreReportPage() {
   const active = isDayView ? dayQuery : daysQuery;
   const { isLoading, isError, error, refetch } = active;
 
+  // Clear feedback when switching months or days
+  useEffect(() => {
+    setFeedback(null);
+    setStaleDraft(null);
+  }, [selectedPeriod, view]);
+
   // Initialize quantities when report data loads
   useEffect(() => {
     if (!report) return;
@@ -129,20 +135,13 @@ export default function StoreReportPage() {
       if ((localDraft.revision ?? 0) === report.revision) {
         restored = { ...serverMap, ...localDraft.quantities };
       } else {
-        clearLocalDraft(draftKey, session?.organisation?.id ?? undefined);
-        setStaleDraft(true);
+        setStaleDraft(localDraft.quantities);
       }
     }
 
     setQuantities(restored);
     setInitialSnapshot(JSON.stringify(serverMap));
   }, [report, draftKey, session?.organisation?.id]);
-
-  // Clear feedback when switching months or days
-  useEffect(() => {
-    setFeedback(null);
-    setStaleDraft(false);
-  }, [selectedPeriod, view]);
 
   // Compute dirty state
   const isDirty = useMemo(() => {
@@ -166,6 +165,7 @@ export default function StoreReportPage() {
   // Handle quantity changes
   const handleQuantityChange = useCallback(
     (productId: number, priceCents: number, newQty: number, calculation = false) => {
+      setFeedback((current) => current?.type === "ok" ? null : current);
       setQuantities((prev) => {
         const quantityKey = `${productId}_${priceCents}${calculation ? "_calc" : ""}`;
         const next = { ...prev, [quantityKey]: newQty };
@@ -223,6 +223,7 @@ export default function StoreReportPage() {
       queryClient.setQueryData(["storeDay", selectedPeriod, view], updatedDay);
       queryClient.invalidateQueries({ queryKey: ["storeDays", selectedPeriod] });
       setInitialSnapshot(JSON.stringify(quantities));
+      setStaleDraft(null);
       clearLocalDraft(draftKey, session?.organisation?.id ?? undefined);
 
       setFeedback({
@@ -232,6 +233,7 @@ export default function StoreReportPage() {
       if (action === "submit") setIsSubmitConfirmOpen(false);
     },
     onError: (err) => {
+      setIsSubmitConfirmOpen(false);
       setFeedback({
         type: "err",
         // The API client turns network failures and server errors into Ukrainian ApiErrors; anything else is ours.
@@ -278,20 +280,23 @@ export default function StoreReportPage() {
 
   // When midnight passes while the tab is open on today, follow it to the new day (or month). A day picked on purpose,
   // or one with unsaved numbers, is left alone.
+  // A pending save and its feedback belong to the day that initiated it. Hold that day
+  // through confirmation and the server response, including across midnight.
+  const holdDay = saveMutation.isPending || isSubmitConfirmOpen;
   const lastToday = useRef<string | undefined>(undefined);
   useEffect(() => {
     const now = days?.today;
     if (!now) return;
     const prev = lastToday.current;
     lastToday.current = now;
-    if (!prev || prev === now || view !== prev || isDirty) return;
+    if (!prev || prev === now || view !== prev || isDirty || holdDay) return;
     if (now.slice(0, 7) !== selectedPeriod) {
       setSelectedPeriod(now.slice(0, 7));
       setView(null);
     } else {
       setView(now);
     }
-  }, [days?.today, view, isDirty, selectedPeriod]);
+  }, [days?.today, view, isDirty, holdDay, selectedPeriod]);
 
   const priceTags: Record<string, string> = { old: uk.store.priceOldTag, new: uk.store.priceNewTag, saved: uk.store.priceSavedTag };
 
@@ -324,30 +329,30 @@ export default function StoreReportPage() {
 
   return (
     // Rendered inside the shell (sidebar on wide screens, bottom navigation on phones), like every other page.
-    <div className="mx-auto w-full max-w-3xl">
-      <div className="space-y-6">
-        <div className="flex items-end justify-between gap-4">
+    <div className="mx-auto w-full max-w-3xl max-sm:flex max-sm:min-h-[calc(var(--app-height)-var(--bottom-nav-height)-60px-1.25rem)] max-sm:flex-col">
+      <div className="space-y-3 max-sm:flex-1 sm:space-y-5">
+        <div className="flex items-end justify-between gap-2 sm:gap-4">
           <div className="min-w-0">
-            <p className="text-sm text-text-muted">
+            <p className="text-sm font-semibold text-primary">
               {storeName ? `${storeName} · ` : ""}
               {uk.store.monthLabel}
             </p>
-            <h1 className="text-[1.875rem] leading-tight sm:text-[2.25rem]">{formatPeriodReadable(selectedPeriod)}</h1>
+            <h1 className="text-[clamp(1.25rem,6.5vw,1.875rem)] leading-tight sm:text-[2.25rem]">{formatPeriodReadable(selectedPeriod)}</h1>
             {days && days.days.length > 0 && (
               <p className="mt-1 text-sm text-text-muted">{uk.daily.daysSubmittedOf(daysSent, days.days.length)}</p>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="outline" size="icon" onClick={() => changeMonth(previousPeriod)} disabled={!previousPeriod} aria-label={uk.store.previousMonth}>
+            <Button variant="outline" size="icon" onClick={() => changeMonth(previousPeriod)} disabled={holdDay || !previousPeriod} aria-label={uk.store.previousMonth}>
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </Button>
-            <Button variant="outline" size="icon" onClick={() => changeMonth(nextPeriod)} disabled={!nextPeriod} aria-label={uk.store.nextMonth}>
+            <Button variant="outline" size="icon" onClick={() => changeMonth(nextPeriod)} disabled={holdDay || !nextPeriod} aria-label={uk.store.nextMonth}>
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </Button>
           </div>
         </div>
 
-        {days && view && <DayStrip days={days} value={view} onChange={setView} />}
+        {days && view && <DayStrip days={days} value={view} onChange={setView} disabled={holdDay} />}
 
         {view && (
           <div className="space-y-1">
@@ -370,47 +375,11 @@ export default function StoreReportPage() {
           </p>
         )}
 
-        <AnimatedCollapse open={Boolean(feedback)}>
-          {feedback && (
-            <div
-              role="alert"
-              className={cn(
-                "flex items-center gap-2.5 border-l-2 px-3 py-1 text-sm",
-                feedback.type === "ok" ? "border-primary bg-primary-soft text-primary" : "border-destructive bg-destructive/10 text-destructive",
-              )}
-            >
-              {feedback.type === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />}
-              <span className="flex-1 py-1.5">{feedback.message}</span>
-              {feedback.reload && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setFeedback(null);
-                    queryClient.invalidateQueries({ queryKey: ["storeDay", selectedPeriod, view] });
-                    queryClient.invalidateQueries({ queryKey: ["storeDays", selectedPeriod] });
-                  }}
-                >
-                  {uk.daily.reload}
-                </Button>
-              )}
-              <button
-                type="button"
-                onClick={() => setFeedback(null)}
-                aria-label={uk.common.close}
-                className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          )}
-        </AnimatedCollapse>
-
         {staleDraft && (
           <p role="status" className="flex items-start gap-2 border-l-2 border-attention bg-attention-soft px-3 py-2 text-sm text-attention">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1">{uk.daily.staleDraft}</span>
-            <button type="button" onClick={() => setStaleDraft(false)} aria-label={uk.common.close} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <button type="button" onClick={() => setStaleDraft(null)} aria-label={uk.common.close} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </p>
@@ -442,34 +411,42 @@ export default function StoreReportPage() {
 
         {report && (
           <section aria-label={uk.store.productsLabel}>
-            <ul className="ledger divide-y divide-border">
+            <ul className="divide-y divide-border rounded-card border border-border bg-surface px-3 shadow-card sm:px-5">
               {rows.map((row: ReportLineDTO) => {
                 const inputs = row.inputs || [];
                 const multi = inputs.length > 1;
                 return (
-                  <li key={row.id} className="py-3">
+                  <li key={row.id} className="py-2.5 sm:py-3">
                     {multi && <p className="pb-1 font-medium text-text-main">{row.name}</p>}
                     <div className={cn(multi && "space-y-2 border-l-2 border-border pl-3")}>
                       {inputs.map((input) => {
                         const key = `${row.id}_${input.price_cents}`;
                         const qty = qtyOf(row.id, input);
+                        const previous = staleDraft?.[key];
+                        const previousCalc = staleDraft?.[`${key}_calc`];
                         const lineSum = Math.max(0, qty) * input.price_cents;
                         const tag = priceTags[input.label] ?? "";
                         const label = `${row.name}, ${formatCurrency(input.price_cents)}`;
                         return (
-                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
+                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
                             <div className="min-w-0">
                               {!multi && <p className="font-medium text-text-main">{row.name}</p>}
                               <p className="figure text-sm text-text-muted">
                                 {formatCurrency(input.price_cents)}
                                 {tag && <span className="ml-2 font-sans text-xs text-attention">{tag}</span>}
                               </p>
+                              {Number.isSafeInteger(previous) && previous !== input.quantity && (
+                                <p className="text-sm text-attention">{uk.daily.localQuantity}: {previous}</p>
+                              )}
+                              {report.calculation_enabled && Number.isSafeInteger(previousCalc) && previousCalc !== (input.quantity_calc ?? 0) && (
+                                <p className="text-sm text-attention">{uk.daily.localCalculation}: {previousCalc}</p>
+                              )}
                               {lineSum > 0 && <p className="figure text-sm text-text-main sm:hidden">= {formatCurrency(lineSum)}</p>}
                             </div>
-                            <div className="flex flex-col items-end gap-1.5">
+                            <div className="contents sm:flex sm:flex-col sm:items-end sm:gap-1.5">
                               <QuantityStepper value={qty} disabled={locked} label={label} onChange={(val) => handleQuantityChange(row.id, input.price_cents, val)} />
                               {report.calculation_enabled && (
-                                <div className="flex items-center gap-2">
+                                <div className="contents sm:flex sm:items-center sm:gap-2">
                                   <span className="text-xs text-text-muted">{uk.store.calculationShort}</span>
                                   <QuantityStepper
                                     value={quantities[`${key}_calc`] ?? input.quantity_calc ?? 0}
@@ -522,18 +499,54 @@ export default function StoreReportPage() {
       </div>
 
       {/* The day's total and the two actions stay in reach while the list scrolls, above the phone navigation. */}
-      <footer className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 -mx-4 mt-6 border-t-2 border-ink bg-page sm:mx-0 lg:bottom-0">
-        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-0">
-          <div className="min-w-0">
-            <span className="block text-xs text-text-muted">
+      <footer className="report-actions sticky bottom-[var(--bottom-nav-height)] z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
+        <AnimatedCollapse open={Boolean(feedback)}>
+          {feedback && (
+            <div
+              role={feedback.type === "ok" ? "status" : "alert"}
+              className={cn(
+                "flex max-h-[30dvh] flex-wrap items-center gap-x-2.5 overflow-auto border-l-2 px-3 py-1 text-sm",
+                feedback.type === "ok" ? "border-primary bg-primary-soft text-primary" : "border-destructive bg-destructive/10 text-destructive",
+              )}
+            >
+              {feedback.type === "ok" ? <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" /> : <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              <span className="min-w-[min(100%,12rem)] flex-1 py-1.5">{feedback.message}</span>
+              {feedback.reload && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFeedback(null);
+                    queryClient.invalidateQueries({ queryKey: ["storeDay", selectedPeriod, view] });
+                    queryClient.invalidateQueries({ queryKey: ["storeDays", selectedPeriod] });
+                  }}
+                >
+                  {uk.daily.reload}
+                </Button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFeedback(null)}
+                aria-label={uk.common.close}
+                className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </AnimatedCollapse>
+        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 sm:block">
+            <span className="block text-sm font-medium text-text-muted">
               {uk.daily.dayTotal}
+              {isOffline && <span className="ml-2 font-medium text-attention">{uk.store.offline}</span>}
               {isDirty && (
                 <span role="status" className="ml-2 font-medium text-attention">
                   {uk.store.unsavedChanges}
                 </span>
               )}
             </span>
-            <span className="figure block text-[1.375rem] font-semibold leading-tight text-text-main">
+            <span className="figure block text-[1.375rem] font-bold leading-tight text-primary">
               {formatCurrency(overallTotalCents)}
             </span>
             {report && !report.read_only && !hasQuantity && (
@@ -548,17 +561,17 @@ export default function StoreReportPage() {
               <Button
                 variant="outline"
                 onClick={() => saveMutation.mutate("draft")}
-                disabled={saveMutation.isPending || !report}
+                disabled={isOffline || saveMutation.isPending || !report}
                 isLoading={saveMutation.isPending && saveMutation.variables === "draft"}
-                className="px-3"
+                className="px-1.5 max-[359px]:text-[0.8125rem] sm:px-3"
               >
                 {saveMutation.isPending && saveMutation.variables === "draft" ? uk.store.savingDraft : uk.store.saveDraft}
               </Button>
               <Button
                 onClick={() => setIsSubmitConfirmOpen(true)}
-                disabled={saveMutation.isPending || !report || !hasQuantity}
+                disabled={isOffline || saveMutation.isPending || !report || !hasQuantity}
                 aria-describedby={!hasQuantity ? "empty-day-hint" : undefined}
-                className="px-3"
+                className="px-1.5 max-[359px]:text-[0.8125rem] sm:px-3"
               >
                 {uk.daily.submitDay}
               </Button>
@@ -578,12 +591,13 @@ export default function StoreReportPage() {
             <DialogTitle>{uk.daily.confirmSubmitTitle}</DialogTitle>
             <DialogDescription>{uk.daily.confirmSubmitMessage}</DialogDescription>
           </DialogHeader>
-          <dl className="ledger double-rule grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 py-3 text-sm">
+          <dl className="ledger total-row grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 py-3 text-sm">
             <dt className="text-text-muted">{uk.daily.dayLabel}</dt>
             <dd className="text-right font-medium text-text-main">{dayTitle}</dd>
             <dt className="text-text-muted">{uk.daily.dayTotal}</dt>
             <dd className="figure text-right text-base font-semibold text-text-main">{formatCurrency(overallTotalCents)}</dd>
           </dl>
+          {isOffline && <p role="alert" className="text-sm text-attention">{uk.store.offlineNotice}</p>}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsSubmitConfirmOpen(false)} disabled={saveMutation.isPending}>
               {uk.store.cancelButton}
@@ -591,7 +605,7 @@ export default function StoreReportPage() {
             <Button
               onClick={() => saveMutation.mutate("submit")}
               isLoading={saveMutation.isPending && saveMutation.variables === "submit"}
-              disabled={saveMutation.isPending}
+              disabled={isOffline || saveMutation.isPending}
             >
               {uk.store.confirmSubmitButton}
             </Button>

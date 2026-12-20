@@ -107,7 +107,7 @@ export function OrderCard({
 
       <div className="min-w-0 space-y-3">
         <div>
-          <h3 className="font-serif text-lg font-semibold leading-snug text-text-main">{order.deceased}</h3>
+          <h3 className="text-lg font-semibold leading-snug text-text-main">{order.deceased}</h3>
           <p className="text-sm text-text-muted">
             {showOrganisation && <>{order.organisation.name} · </>}
             {t.submittedBy}: {order.submitted_by}

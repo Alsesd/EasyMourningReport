@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams, Link, useSearchParams } from "react-router-dom";
+import { useLocation, useParams, Link, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { reportsApi } from "@/modules/reports/api";
 import { uk, formatCurrency, formatPeriodReadable, formatDayReadable, formatDateTime } from "@/modules/reports/i18n";
@@ -30,13 +30,14 @@ export default function AdminReportDetailPage() {
 
   // ?day=YYYY-MM-DD opens one day of the month; without it the month (the sum of its days).
   const [searchParams, setSearchParams] = useSearchParams();
+  const { state } = useLocation();
   const view = searchParams.get("day") || MONTH_VIEW;
   const isDayView = view !== MONTH_VIEW;
   const selectView = (next: string) => {
     const params = new URLSearchParams(searchParams);
     if (next === MONTH_VIEW) params.delete("day");
     else params.set("day", next);
-    setSearchParams(params, { replace: true });
+    setSearchParams(params, { replace: true, state });
     setFeedbackMessage(null);
   };
 
@@ -66,6 +67,7 @@ export default function AdminReportDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["adminReports"] });
       queryClient.invalidateQueries({ queryKey: ["adminDailyReports"] });
       queryClient.invalidateQueries({ queryKey: ["adminMissedDays"] });
+      queryClient.invalidateQueries({ queryKey: ["adminSummary"] });
       setFeedbackMessage({ text: targetStatus === "submitted" ? uk.daily.dayLocked : uk.daily.dayUnlocked, kind: "ok" });
       setDialogOpen(false);
     },
@@ -78,12 +80,23 @@ export default function AdminReportDetailPage() {
     },
   });
 
-  const backLink = (period?: string) => (
-    <Link to={period ? `/admin/reports?period=${period}` : "/admin/reports"} className="inline-flex min-h-[44px] items-center gap-1 text-text-muted transition-colors hover:text-text-main">
-      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-      {period ? uk.detail.backToMonth(formatPeriodReadable(period)) : uk.detail.backToReports}
-    </Link>
-  );
+  // Preserve the originating register even if the reviewer switches days inside the detail.
+  // Direct links from notifications have no router state, so return to the day or month on screen.
+  const backLink = (period?: string) => {
+    const fallback = new URLSearchParams();
+    if (period) fallback.set("period", period);
+    if (isDayView) fallback.set("day", view);
+    else if (period) fallback.set("tab", "month");
+    return (
+      <Link
+        to={{ pathname: "/admin/reports", search: state?.reviewSearch ?? fallback.toString() }}
+        className="inline-flex min-h-[44px] items-center gap-1 text-text-muted transition-colors hover:text-text-main"
+      >
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        {period ? uk.detail.backToMonth(formatPeriodReadable(period)) : uk.detail.backToReports}
+      </Link>
+    );
+  };
 
   if (isLoading) {
     return <p className="text-sm text-text-muted">{uk.detail.loading}</p>;
@@ -250,7 +263,7 @@ export default function AdminReportDetailPage() {
           </div>
         )}
 
-        <div className="double-rule mt-1 flex items-baseline justify-between gap-4 border-t border-ink px-1 py-3">
+        <div className="total-row mt-1 flex items-baseline justify-between gap-4 border-t border-ink px-1 py-3">
           <span className="font-medium text-text-main">{isDayView ? uk.daily.dayTotal : uk.detail.total}</span>
           <span className="figure text-xl font-semibold text-text-main">{formatCurrency(shown?.total_cents ?? 0)}</span>
         </div>

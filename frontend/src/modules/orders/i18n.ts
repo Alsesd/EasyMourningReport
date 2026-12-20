@@ -201,7 +201,7 @@ export const uk = {
       `${n} ${n % 10 === 1 && n % 100 !== 11 ? "обряд" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "обряди" : "обрядів"}`,
     busyOther: "Зайнято",
     dayLine: (day: string, counted: string) => `${day} · ${counted}`,
-    noRitualsShort: "без обрядів",
+    chooseAnotherDay: "Виберіть іншу дату в календарі або перейдіть до сусіднього дня стрілками.",
     pickDay: "Обрати день",
     overdueGroup: "Прострочено",
     noTimeGroup: "Без часу",

@@ -4,12 +4,12 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { StateDot } from "@/ui/StateDot";
 
-/** One figure of the dashboard: the number in the book serif, its label beneath, a link if it leads somewhere. */
+/** One figure of the dashboard: the number, its label beneath, a link if it leads somewhere. */
 export function Stat({ label, value, hint, to }: { label: string; value: ReactNode; hint?: string; to?: string }) {
   const body = (
     <>
-      <span className="figure block text-[1.875rem] leading-tight text-text-main">{value}</span>
-      <span className="mt-0.5 block text-sm text-text-main">{label}</span>
+      <span className="figure block text-[1.875rem] font-bold leading-tight text-primary">{value}</span>
+      <span className="mt-1 block text-sm font-medium text-text-main">{label}</span>
       {hint && <span className="block break-words text-xs text-text-muted">{hint}</span>}
     </>
   );
@@ -25,7 +25,7 @@ export function Stat({ label, value, hint, to }: { label: string; value: ReactNo
 
 /** A row of figures separated by thin rules; stacks into ruled rows on phones. */
 export function Figures({ children }: { children: ReactNode }) {
-  return <div className="grid divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">{children}</div>;
+  return <div className="grid divide-y divide-border sm:grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] sm:divide-x sm:divide-y-0">{children}</div>;
 }
 
 /** A state line: what it is, a status light with its word, and a detail. */

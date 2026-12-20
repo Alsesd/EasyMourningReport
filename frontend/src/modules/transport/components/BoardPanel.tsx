@@ -60,7 +60,7 @@ function LaneRow({
           <div className="flex min-w-0 items-baseline gap-3">
             <span className="figure text-xl font-semibold text-text-main">{entry.time}</span>
             <div className="min-w-0">
-              <p className="break-words font-serif text-base font-semibold text-text-main">{o.deceased}</p>
+              <p className="break-words text-base font-semibold text-text-main">{o.deceased}</p>
               <p className="text-sm text-text-muted">
                 {o.organisation.name} · {parts}
               </p>

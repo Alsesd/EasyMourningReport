@@ -88,7 +88,7 @@ function matchTokens(q: Token[], name: Token[], mode: "prefix" | "part"): { rang
     for (let i = 0; i < name.length; i++) {
       const n = name[i];
       if (w.numeric !== n.numeric) continue;
-      let at = -1;
+      let at: number;
       if (w.numeric) at = n.norm === w.norm ? 0 : -1;
       else if (mode === "prefix") at = n.norm.startsWith(w.norm) ? 0 : -1;
       else at = n.norm.indexOf(w.norm);

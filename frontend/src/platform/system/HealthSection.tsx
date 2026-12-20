@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { version as reactVersion } from "react";
+import { QueryError } from "@/ui/QueryError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SystemMetricsDTO } from "@/platform/api/types";
 import { systemApi } from "@/platform/system/api";
@@ -30,7 +31,7 @@ const REFRESH_MS = 30000;
 
 export default function HealthSection() {
   const queryClient = useQueryClient();
-  const { data: m, isLoading, isError } = useQuery({ queryKey: ["systemMetrics"], queryFn: () => systemApi.metrics(), refetchInterval: REFRESH_MS });
+  const { data: m, isLoading, isError, error, refetch } = useQuery({ queryKey: ["systemMetrics"], queryFn: () => systemApi.metrics(), refetchInterval: REFRESH_MS });
   const { data: tunnel } = useQuery({ queryKey: ["tunnel"], queryFn: () => systemApi.tunnel(), refetchInterval: REFRESH_MS });
   const { data: upd } = useQuery({ queryKey: ["update"], queryFn: () => systemApi.update(), refetchInterval: REFRESH_MS });
   const [logLevel, setLogLevel] = useState<"" | "error" | "warning">("");
@@ -41,7 +42,7 @@ export default function HealthSection() {
   });
 
   if (isLoading) return <p className="text-sm text-text-muted">{uk.common.loading}</p>;
-  if (isError || !m) return <p className="text-sm text-destructive">{uk.common.error}</p>;
+  if (isError || !m) return <QueryError error={error} onRetry={() => void refetch()} />;
 
   const problems = issues(m);
   const tunnelTone: StateTone = tunnel?.state === "running" ? "ok" : tunnel?.state === "starting" ? "busy" : tunnel?.state === "error" ? "error" : "idle";

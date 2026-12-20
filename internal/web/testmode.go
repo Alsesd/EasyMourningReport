@@ -37,21 +37,7 @@ func (a *App) testLogin(w http.ResponseWriter, r *http.Request) error {
 	if user == nil || !user.CanSignIn() {
 		return HTTPError{Status: 404, Detail: "Немає такого активного користувача"}
 	}
-	ip := a.Trusted.ClientIP(r)
-	if err := a.audit(r, ip, user.Login, user.RoleLabel(), "вхід", "тестовий вхід без пароля"); err != nil {
-		return err
-	}
-	var token, device string
-	if err := a.write(r.Context(), func(tx *sql.Tx) error {
-		var err error
-		token, device, err = startSession(tx, user.ID, a.now(), a.metaOf(r))
-		return err
-	}); err != nil {
-		return err
-	}
-	SessionFrom(r).Start(user.ID, token, device)
-	writeJSON(w, http.StatusOK, a.sessionDTO(platform.PrincipalFor(user, a.Registry.Codes)))
-	return nil
+	return a.finishLogin(w, r, user, "тестовий вхід без пароля", nil)
 }
 
 type testUserDTO struct {

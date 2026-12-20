@@ -92,7 +92,7 @@ export function QuantityStepper({
           e.target.select();
         }}
         aria-label={label ? `${uk.common.quantity}: ${label}` : uk.common.quantity}
-        className="figure w-14 border-x border-border py-2 text-center text-base font-semibold bg-transparent text-text-main focus-visible:outline-none focus-visible:bg-primary-soft transition-colors"
+        className="figure w-14 py-2 text-center text-base font-semibold bg-transparent text-text-main focus-visible:outline-none focus-visible:bg-primary-soft transition-colors"
       />
 
       <button
@@ -100,7 +100,7 @@ export function QuantityStepper({
         disabled={disabled || value >= max}
         onClick={handleIncrement}
         aria-label={label ? `${uk.common.increaseQuantity}: ${label}` : uk.common.increaseQuantity}
-        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-text-main hover:bg-surface-raised disabled:opacity-30 disabled:pointer-events-none rounded-r-control transition-colors z-10"
+        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-primary bg-primary-soft hover:bg-primary hover:text-primary-fg disabled:opacity-30 disabled:pointer-events-none rounded-r-control transition-colors z-10"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
       </button>

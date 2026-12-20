@@ -239,6 +239,37 @@ describe("StoreReportPage", () => {
     });
   });
 
+  it("keeps the selected day until the draft save has completed", async () => {
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    let finish!: () => void;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(() => new Promise<Response>((resolve) => {
+      finish = () => resolve(Response.json(mockDay));
+    }));
+    const previousDay = screen.getByRole("button", { name: /5 жовтня 2026/ }) as HTMLButtonElement;
+    const previousMonth = screen.getByRole("button", { name: "Попередній місяць" }) as HTMLButtonElement;
+    fireEvent.click(screen.getByRole("button", { name: /Зберегти чернетку/ }));
+    await waitFor(() => expect(previousDay.disabled).toBe(true));
+    expect(previousMonth.disabled).toBe(true);
+    finish();
+    await screen.findByText(/Чернетку дня збережено/);
+    await waitFor(() => expect(previousDay.disabled).toBe(false));
+    expect(previousMonth.disabled).toBe(false);
+  });
+
+  it("shows a failed submission and its recovery action outside the dialog, preserving the edit", async () => {
+    renderPage();
+    await screen.findByText("Хліб пшеничний");
+    conflict = true;
+    fireEvent.click(screen.getAllByLabelText(/Збільшити кількість/)[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати день" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Так, надіслати" }));
+    await screen.findByRole("button", { name: "Оновити дані" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect((screen.getByRole("textbox", { name: /Кількість: Хліб/ }) as HTMLInputElement).value).toBe("3");
+    expect(screen.getByText("Є незбережені зміни")).toBeDefined();
+  });
+
   it("saves draft successfully", async () => {
     renderPage();
     await screen.findByText("Хліб пшеничний");
@@ -317,7 +348,7 @@ describe("StoreReportPage", () => {
     expect(JSON.parse(put?.[1]?.body as string).revision).toBe(4);
   });
 
-  it("does not restore a local draft made before a colleague's newer save", async () => {
+  it("shows a conflicting local draft for comparison without replacing the newer save", async () => {
     localStorage.setItem(
       "easyMourningReport.draft.1.2026-10:2026-10-06",
       JSON.stringify({ period: "2026-10:2026-10-06", storeId: 1, timestamp: 1, quantities: { "101_2500": 9 }, revision: 3 }),
@@ -325,6 +356,8 @@ describe("StoreReportPage", () => {
     renderPage();
     await screen.findByText("Хліб пшеничний");
     expect(await screen.findByText(/колега зберіг\(ла\) цей день/)).toBeDefined();
+    expect(screen.getByText("У чернетці: 9")).toBeDefined();
+    expect(localStorage.getItem("easyMourningReport.draft.1.2026-10:2026-10-06")).not.toBeNull();
     expect((screen.getByRole("textbox", { name: "Кількість: Хліб пшеничний, 25,00\u00a0₴" }) as HTMLInputElement).value).toBe("2");
   });
 
@@ -382,11 +415,15 @@ describe("StoreReportPage", () => {
     });
     const notice = await screen.findByText(/Зміни поки збережено лише на цьому пристрої/);
     expect(notice.textContent).not.toMatch(/надішлються/);
+    const save = screen.getByRole("button", { name: "Зберегти чернетку" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Надіслати день" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getAllByLabelText(/Збільшити кількість/i)[0]);
     act(() => {
       window.dispatchEvent(new Event("online"));
     });
     expect(await screen.findByText(/Зв'язок відновлено\. Збережіть зміни/)).toBeDefined();
+    expect(save.disabled).toBe(false);
   });
 
   it("follows midnight into the new month in a tab left open on today", async () => {

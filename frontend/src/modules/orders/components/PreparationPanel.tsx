@@ -4,6 +4,7 @@
  * quantity and the deceased it is for.
  */
 
+import { useToday } from "@/platform/businessDay";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -15,7 +16,7 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { Switch } from "@/ui/Switch";
 import { cn } from "@/ui/utils";
 import { ordersApi } from "../api";
-import { formatDayReadable, todayIso, uk } from "../i18n";
+import { formatDayReadable, uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Order, OrderItem } from "../types";
 import { stamp } from "./History";
@@ -91,7 +92,7 @@ function PrepRow({ line, canTick, busy, onTick }: { line: Line; canTick: boolean
 export function PreparationPanel() {
   const { can } = useAuth();
   const qc = useQueryClient();
-  const [from, setFrom] = useState(todayIso());
+  const [from, setFrom] = useState(useToday());
   const [unready, setUnready] = useState(true);
   const [busy, setBusy] = useState(0);
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
@@ -133,7 +134,7 @@ export function PreparationPanel() {
       ) : (
         [...byDay].map(([day, orders]) => (
           <section key={day} aria-labelledby={`prep-${day}`} className="space-y-3">
-            <h2 id={`prep-${day}`} className="font-serif text-lg font-semibold text-text-main">
+            <h2 id={`prep-${day}`} className="text-lg font-semibold text-text-main">
               {formatDayReadable(day)}
             </h2>
             {groupByDue(orders).map((g) => (

@@ -90,9 +90,9 @@ func New(d Deps) http.Handler {
 	app.mountPush(rt)
 	app.mountSystem(rt)
 	srv := &Server{DB: d.Store, Assets: d.Assets, API: app.http.counted(rt), TestMode: d.TestMode}
-	secure := func(r *http.Request) bool { return cookieSecure(d.CookieSecure, d.Trusted, r) }
+	secure := func(r *http.Request) bool { return d.CookieSecure || requestHTTPS(d.Trusted, r) }
 	return securityHeaders(d.Trusted, accessGuard(d.Access, sessionMiddleware(Signer{Secret: d.Secret}, secure,
-		SessionHooks{Lookup: app.sessionUser, Device: app.checkDevice}, sameOriginGuard(srv))))
+		SessionHooks{Lookup: app.sessionUser, Device: app.checkDevice}, sameOriginGuard(d.Trusted, srv))))
 }
 
 // LoadSecret: SECRET_KEY wins; otherwise <data>/secret.key, created (0600, never overwritten) when absent.

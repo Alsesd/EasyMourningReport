@@ -65,7 +65,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     const meta = document.getElementById("theme-color-meta") || document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute("content", effectiveTheme === "dark" ? "#121918" : "#FCFCFA");
+      meta.setAttribute("content", effectiveTheme === "dark" ? "#0B1420" : "#F4F7FA");
     }
   }, [effectiveTheme]);
 

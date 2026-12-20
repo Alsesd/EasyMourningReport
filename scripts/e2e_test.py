@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
 BUSINESS_TIMEZONE = "Europe/Kyiv"
@@ -167,6 +168,13 @@ def run_tests():
             page.wait_for_selector('text=Яблука, кг', timeout=5000)
             today_chip = page.locator('[role="group"][aria-label="Дні місяця"] button[aria-pressed="true"]')
             assert "сьогодні" in (today_chip.get_attribute("aria-label") or ""), "the report must open on today"
+            page.set_viewport_size({"width": 320, "height": 700})
+            page.wait_for_function("""() => {
+                const day = document.querySelector('[aria-label="Дні місяця"] button[aria-pressed="true"]');
+                const box = day.getBoundingClientRect(), strip = day.parentElement.getBoundingClientRect();
+                return box.left >= strip.left - 1 && box.right <= strip.right + 1;
+            }""")
+            page.set_viewport_size({"width": 390, "height": 844})
             print("Store report loaded on today's day with products!")
 
             # Verify store name
@@ -418,9 +426,18 @@ def run_tests():
             admin_page.goto("http://127.0.0.1:8888/admin/reports")
             admin_page.wait_for_load_state("networkidle")
 
-            # Download XLSX test
-            xlsx_link = admin_page.locator('a[href*="/admin/summary.xlsx"]')
-            print("Found XLSX export link:", xlsx_link.get_attribute("href"))
+            # One of the demo divisions submitted. The compact download control keeps its name on phones.
+            progress = admin_page.get_by_role("progressbar", name="Надіслано 1 з 2")
+            assert progress.evaluate("el => el.position") == 0.5
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            xlsx_link = admin_page.get_by_role("link", name="Завантажити Excel")
+            assert xlsx_link.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
+            with admin_page.expect_download() as download:
+                xlsx_link.click()
+            with ZipFile(download.value.path()) as workbook:
+                assert "xl/workbook.xml" in workbook.namelist()
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            print("Submission progress and mobile Excel download verified!")
 
             # Navigate to Reports
             admin_page.click('a:visible:has-text("Звіти")')
@@ -452,7 +469,8 @@ def run_tests():
             admin_page.get_by_role("combobox", name="День для перегляду").select_option(index=0)
             admin_page.wait_for_selector('text=Товари за день', timeout=5000)
             assert "day=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
-            admin_page.get_by_role("tab", name="За місяць").click()
+            admin_page.get_by_role("tab", name="За день").press("ArrowRight")
+            assert admin_page.get_by_role("tab", name="За місяць").evaluate("el => document.activeElement === el")
             admin_page.wait_for_selector('text=Товари за місяць', timeout=5000)
             assert "period=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
             admin_page.locator('a:has-text("Підрозділ 1")').first.click()
@@ -461,7 +479,7 @@ def run_tests():
             print("Day and month tabs work; the month report is read-only!")
 
             # Administration hub -> products (a section contributed by the reports module)
-            admin_page.click('aside a:has-text("Адміністрування")')
+            admin_page.get_by_role("link", name="Адміністрування", exact=True).click()
             admin_page.wait_for_url("**/admin/manage", timeout=5000)
             admin_page.wait_for_selector('text=Облікові записи', timeout=5000)
             admin_page.locator('a:visible:has-text("Товари й ціни")').first.click()
@@ -510,6 +528,28 @@ def run_tests():
             print("Navigated to Logs. Total logs rows:", admin_page.locator("#audit-entries li").count())
             assert admin_page.locator("text=Тестовий Чай").count() > 0, "Audit log should mention the created product"
             print("Audit log entry verified!")
+
+            # The same administrator changes screen size with a page open and uses the phone menu.
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            admin_page.emulate_media(reduced_motion="reduce")
+            picker = admin_page.get_by_role("button", name="Розділи адміністрування: Журнал дій")
+            picker.click()
+            admin_page.get_by_role("menuitem", name="Користувачі").click()
+            admin_page.wait_for_url("**/admin/manage/users")
+            admin_page.get_by_role("button", name="Додати користувача").wait_for()
+            admin_page.get_by_role("button", name="Вигляд: тема й розмір").click()
+            admin_page.get_by_role("menuitemradio", name="Темна тема").click()
+            admin_page.locator('html[data-theme="dark"]').wait_for()
+            portal = admin_page.get_by_role("navigation", name="Внутрішній портал")
+            assert portal.get_by_role("link", name="Адмін").get_attribute("aria-current") == "page"
+            assert portal.locator("a span").evaluate_all(
+                "(labels) => labels.length > 0 && labels.every(el => el.scrollWidth <= el.clientWidth)"
+            ), "the phone navigation clips a destination"
+            assert admin_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "unexpected horizontal scrolling"
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            admin_page.get_by_role("navigation", name="Розділи адміністрування").wait_for()
+            assert admin_page.get_by_role("link", name="Користувачі", exact=True).get_attribute("aria-current") == "page"
+            print("Phone section picker, dark theme and desktop navigation verified!")
 
             admin_context.close()
             browser.close()

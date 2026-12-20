@@ -1,95 +1,79 @@
 ---
 version: beta
 name: EasyMourningReport
-description: "«Книга обліку»: an internal record book for a burial-service business. Paper, graphite ink and ruled sections; calm precision instead of funeral imagery."
+description: "A Ukrainian workspace for reporting, orders and dispatch."
 colors:
-  page: "#FCFCFA"
+  page: "#F4F7FA"
   surface: "#FFFFFF"
-  surface-raised: "#F1F4F2"
-  text: "#1D2A2B"
-  muted: "#5B6867"
-  border: "#D7DDD9"
-  ink-rule: "#1D2A2B"
-  primary: "#22504A"
-  primary-soft: "#E4EEEB"
-  attention: "#9A5C12"
-  attention-soft: "#F6ECDD"
-  destructive: "#9C3B33"
+  surface-raised: "#EDF2F7"
+  text: "#16293C"
+  muted: "#53677B"
+  border: "#D9E2EB"
+  ink-rule: "#AFBFCD"
+  primary: "#007768"
+  primary-soft: "#DCF5EE"
+  attention: "#925009"
+  attention-soft: "#FFF1D9"
+  destructive: "#B32F43"
 typography:
   interface:
-    fontFamily: "IBM Plex Sans, system-ui, sans-serif"
-  book:
-    fontFamily: "Literata, Georgia, serif"
+    fontFamily: "Manrope Variable, system-ui, sans-serif"
 rounded:
-  card: "6px"
-  control: "4px"
+  card: "16px"
+  control: "10px"
 components:
   button:
     minHeight: "44px"
-    radius: "4px"
-  section:
-    topRule: "2px solid var(--ink-rule)"
-  total:
-    rule: "4px double var(--ink-rule)"
+    radius: "10px"
   navigation:
-    desktopRailWidth: "240px"
+    desktopRailWidth: "clamp(240px, 17rem, 30vw)"
     mobileBottomBar: "enabled"
 ---
 
-# EasyMourningReport design: «Книга обліку»
+# EasyMourningReport design system
 
-## Idea
+Staff enter quantities and save or submit a daily report, often on a phone. Reviewers check submissions and export figures. Dispatchers move between dates, orders and vehicles. Give the selected date, status and next action the highest visual priority.
 
-The app is a record book. Each page is a sheet of paper with ruled sections: a serif heading, a heavy ink rule, then rows divided by hairlines. Totals sit under an accountant's double rule. Figures (money, quantities, months) are set in a book serif with aligned digits, because figures are what people come here to read. Interface text is a plain, sturdy sans.
+Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platform/i18n.ts` for dates and amounts and each module’s `i18n.ts` for its terminology.
 
-The domain asks for calm precision and discretion: no funeral imagery, no black-and-white mourning tropes, no glass, gradients or floating cards.
+## Colour and depth
 
-- **Audience and job:** store staff enter monthly quantities, mostly on phones; administrators review the month, export Excel, and manage the catalogue, accounts and system, mostly on desktops.
-- **Language:** Ukrainian (`uk-UA`) for all copy, dates and money. Strings live in `frontend/src/platform/i18n.ts` and each module's `i18n.ts`.
-- **Token ownership:** CSS custom properties in `frontend/src/app/index.css` are canonical (light and dark). `frontend/tailwind.config.js` maps them to Tailwind colours through `token()`, so opacity modifiers work. Change all three places, and this file, together.
-
-## Colour
+`frontend/src/app/index.css` owns the tokens for both themes. `frontend/tailwind.config.js` maps the tokens to utilities and applies opacity modifiers. Keep these references in sync.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `page` | `#FCFCFA` | `#121918` | The paper. Every page background. |
-| `surface` | `#FFFFFF` | `#182120` | Inputs, menus, dialogs, raised sheets such as a "new item" form. |
-| `surface-raised` | `#F1F4F2` | `#1D2827` | The desktop rail, hover fills, inline edit panels. |
-| `text` / `muted` | `#1D2A2B` / `#5B6867` | `#E6EBE9` / `#9AA7A5` | Graphite ink and its quieter tone. |
-| `border` | `#D7DDD9` | `#2D3A39` | Hairline rules between rows. |
-| `ink-rule` | `#1D2A2B` | `#C9D3D0` | Heavy rules: section tops, totals. |
-| `primary` | `#22504A` | `#8CC4B3` | Spruce: the brand, primary actions, "sent", the current place. |
-| `attention` | `#9A5C12` | `#E0A85C` | Beeswax amber: only for what needs attention (no report yet, unsaved changes, offline, price tags). |
-| `destructive` | `#9C3B33` | `#E99A90` | Delete and errors, always with explicit words. |
+| `page` | `#F4F7FA` | `#0B1420` | Workspace |
+| `surface` | `#FFFFFF` | `#142232` | Panels, fields and menus |
+| `surface-raised` | `#EDF2F7` | `#203246` | Table headings, hover and segmented controls |
+| `text` / `muted` | `#16293C` / `#53677B` | `#EFF6FF` / `#AABED1` | Main copy and secondary detail |
+| `border` | `#D9E2EB` | `#304459` | Hairlines |
+| `ink-rule` | `#AFBFCD` | `#52687F` | Stronger dividers |
+| `primary` | `#007768` | `#65E3C5` | Primary actions, selections and submitted reports |
+| `attention` | `#925009` | `#FFCA78` | Missing reports, unsaved changes and warnings |
+| `destructive` | `#B32F43` | `#FFA3AE` | Errors and destructive actions |
 
-Colour is never the only signal: statuses carry a word and a mark, errors carry text.
+The sign-in panel and desktop rail use the fixed navy and mint palette in `.brand-surface`. The folded register in `ui/BrandMark` accompanies the product name. Keep the red development warning visible in development builds.
 
-## Type
+Use 16px corners for work areas and 10px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
 
-- **IBM Plex Sans** 400/500/600 for the interface, 15px body (`0.9375rem`). Labels are sentence case, never tracked capitals.
-- **Interface scale.** Each device picks a scale (80–160 %) in the theme menu («Вигляд»); it sets the root font size (`platform/theme/uiScale.ts`). Give font sizes in rem (`text-[0.9375rem]`, never `text-[15px]`) so they follow; touch-target floors (`min-h-[44px]`) stay in px on purpose.
-- **Literata** 400/600 for headings (h1 to h3) and every figure. The `.figure` class (and `font-mono`, kept for existing markup) sets Literata with tabular lining numerals so columns of money line up.
-- Page titles are large serif names of the thing on the page: the month («Листопад 2026»), the store, the section. A small crumb above says where the page sits.
-- Both fonts are self-hosted through `@fontsource`; there is no external font request.
-- Money reads the Ukrainian way through `formatCurrency`: `3 726,50 ₴` (no-break spaces). Inputs keep `formatMoney` (`3726.50`), which a person can type back.
+## Type and controls
+
+- Manrope Variable ships locally through Fontsource. The default body is 0.9375rem. Use heavier weights and tight spacing for headings. The maker mark and printed contracts retain a system serif.
+- The «Вигляд» menu changes the root font size from 80% to 160%. Use rem for type, at least 44px for touch targets and a visible keyboard focus indicator. Respect reduced motion.
+- `.figure`, `.font-mono` and tables request tabular numerals. Display money with `formatCurrency` (3 726,50 ₴) and use `formatMoney` (3726.50) in editable fields.
+- Use `Button` and `buttonClass()` for consistent actions and downloads. Give icon-only actions an accessible name. Use `StatusPill` to pair a mark with a word and a tinted background. Always include text with an error or warning.
+- `.view-tabs` groups related views. Keep arrow, Home and End navigation, URL state and permission checks intact. Allow the group to wrap on phones.
 
 ## Layout
 
-- **Desktop shell:** a 240px rail on `surface-raised`: the «ЛЗ» monogram and name, the modules' pages (the current one has a spruce inset bar), and at its foot the account menu, theme and maker mark. Content sits on the paper with generous gutters.
-- **Phones:** a slim top bar (monogram, maker mark, theme, account) and a bottom bar with the modules' pages; the current one has a spruce top rule.
-- **Pages:** `ui/PageHeader` (crumb, serif title, one line of context, actions), then `ui/LedgerSection`s. Content stays left-aligned.
-- **Store report (`/report`):** a narrow single column on every screen size: month title with previous/next, then one ruled list of products (name, price, stepper, line sum). A product with several prices in the month lists each price under its name. The month total and the two actions stay in a footer above a heavy rule.
-- **«Звіти» month page (`/admin/reports`):** the store register (each store's state and sum, a double-ruled month total; a store without a report gets an amber row) and the products matrix that the Excel file mirrors. On phones the matrix becomes one ruled row per product whose store breakdown opens on demand.
-- **«Адміністрування» (`/admin/manage`):** a dashboard of figures, system state and recent activity, with the grouped sections nested under «Адміністрування» in the rail on desktop and one sticky section picker on phones (no horizontally scrolling tab row). Each module adds its own sections to the submenu.
+- From 1024px the rail shows modules, nested administration links and the account footer. Smaller screens use a compact header and safe-area-aware bottom navigation. Mount each account and notification control once.
+- `ui/PageHeader` presents the title, context and actions. Use `ui/LedgerSection` for a titled group of rows with optional actions.
+- On `/report` keep the selected day in view, align per-price steppers and place the sticky daily total and actions above mobile navigation.
+- On `/admin/reports` group the view and date selectors. Keep Excel export by the heading. Show submission progress with the register. On phones let each product expand into the same division breakdown and totals as the table.
+- On `/admin/manage` the section picker sticks below the mobile header. On desktop the rail lists sections by group.
 
-## Shape and depth
+## Interaction details
 
-Paper does not float: panels have no shadow and sit flat. Structure comes from rules: a 2px ink rule tops each section, hairlines divide rows, a 4px double rule closes a total. Only overlays (menus, dialogs) cast a shadow. Radii are small: 6px for sheets, 4px for controls; round shapes are kept for status marks, the switch and avatars.
-
-## Components
-
-- **Buttons:** primary is solid spruce; outline is paper with a hairline; ghost has no border; destructive is brick. No press-scaling. `buttonClass()` gives links (downloads) the same look.
-- **Status words:** `StatusPill` is a word with a small mark, not a pill: spruce dot «Надіслано», hollow mark «Чернетка», amber dot «Немає звіту».
 - **Notices:** a coloured left edge on a soft fill, with text, announced to screen readers.
 - **Inline editing:** the edit panel opens under its row with a spruce left edge.
 - **Archived items:** a collapsed `<details>` at the end of the list.
@@ -97,7 +81,7 @@ Paper does not float: panels have no shadow and sit flat. Structure comes from r
 - **Dialogs** (`ui/Dialog`, Radix): a centred modal on wide screens and a **bottom sheet** with a grab handle on phones (below 640px). The panel is placed by `.dialog-panel` in `index.css` with `inset` and `margin: auto`, never by `transform`, so an animation cannot knock it off centre. `ui/ConfirmDialog` wraps it for yes/no questions. Never browser `alert`/`confirm`.
 - **Anchored panel** (`ui/Popover`, `AnchoredPanel`): a panel anchored to its trigger on wide screens (the notification bell, quick lists) and the same content as a bottom sheet on phones. Callers write the content once.
 - **Loading:** `ui/Skeleton` (a quiet block) and `SkeletonRows` (ruled placeholder rows announced once as busy); they pulse only without reduced motion. No spinners for lists.
-- **Empty state:** `ui/EmptyState`: a serif line saying what is missing, an optional sentence and the action that fills it.
+- **Empty state:** `ui/EmptyState`: a short heading saying what is missing, an optional sentence and the action that fills it.
 - **Combobox** (`ui/Combobox`): an ARIA combobox with 44px rows, highlighted matches, a clear button and a «nothing found» line; the caller supplies the matching (transport's product search: any word, prefix of any word, numbers exact, a Latin layout falls back to Ukrainian).
 - **Tabs** inside a page (transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
 - **Plates:** transport's `PlateInput` formats as you type to `АА 1234 ВВ` and converts Latin lookalikes live; car pickers are selects over the fleet.
@@ -106,10 +90,3 @@ Paper does not float: panels have no shadow and sit flat. Structure comes from r
 ## Motion
 
 Short fades only where something appears in answer to a person (menus, dialogs, collapsible panels). No ambient motion, no entrance animations, no hover lifts. Everything respects `prefers-reduced-motion`.
-
-## Do and don't
-
-- **Do** let the figures carry the page: the month, the sums, the counts.
-- **Do** keep every action labelled in plain Ukrainian with the same verb through the flow («Надіслати звіт» → «Звіт надіслано»).
-- **Don't** add cards with shadows, gradients, glass, tracked capitals, middle-dot meta strings, or arrows appended to labels.
-- **Don't** use amber for decoration; it means "look at this".
