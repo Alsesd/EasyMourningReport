@@ -1,7 +1,8 @@
 // Versioned app-shell service worker: caches app shell & static assets, falls back to /offline when disconnected.
-const CACHE = "legkyi-zvit-v24";
+const CACHE = "legkyi-zvit-v25";
 const PRECACHE = [
   "/static/favicon.svg",
+  "/static/icon-dev.svg",
   "/static/badge-96.png",
   "/offline",
   "/static/icon-192.png",

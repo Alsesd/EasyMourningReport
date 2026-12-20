@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <!-- Android uses the alpha channel as a single-colour silhouette. -->
-  <path fill="white" fill-rule="evenodd" d="M2 6l14 5 14-5v19l-14 5-14-5zm5 10 7 7 12-12-3-1-9 9-5-5z"/>
+  <g fill="white">
+    <rect x="5" y="13" width="5" height="14" rx="2"/>
+    <rect x="13.5" y="8" width="5" height="19" rx="2"/>
+    <rect x="22" y="3" width="5" height="24" rx="2"/>
+  </g>
 </svg>
