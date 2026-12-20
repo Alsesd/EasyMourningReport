@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -258,5 +259,31 @@ func TestGoodsOnlyCorrectionLeavesTransportAlone(t *testing.T) {
 	moved["reason"] = "інший час"
 	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", moved); w.Code != 409 || !strings.Contains(w.Body.String(), "в дорозі") {
 		t.Fatalf("transport change on the road: %d %s", w.Code, w.Body)
+	}
+}
+
+// Two staff of one division on one draft: after a colleague's save, «Готово» or a save from the older revision is
+// refused with the colleague's name, and nothing is booked.
+func TestOrderDeskTwoStaffOneDraft(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("od_a2", "Марія", "Order-desk-a2", &f.orgA, "organisation", "orders.create", "orders.view")
+	colleague := sessionCookie(f.e.login("od_a2", "Order-desk-a2"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	mine := d["revision"]
+	f.call(colleague, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(mine, "11:00"), 200)
+	for _, w := range []*httptest.ResponseRecorder{
+		f.post(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": mine}),
+		f.post(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(mine, "10:00")),
+	} {
+		if w.Code != 409 || !strings.Contains(w.Body.String(), "revision_conflict") || !strings.Contains(w.Body.String(), "Марія") {
+			t.Fatalf("stale write: %d %s", w.Code, w.Body)
+		}
+	}
+	var booked int
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&booked)
+	if got := f.call(f.desk, "GET", "/api/v1/orders/"+id, nil, 200); got["status"] != "draft" || booked != 0 {
+		t.Fatalf("placed from a stale revision: %v, %d bookings", got["status"], booked)
 	}
 }
