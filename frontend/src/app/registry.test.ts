@@ -1,3 +1,4 @@
+import { DEV } from "@/platform/dev/dev";
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -56,11 +57,11 @@ describe("module registry", () => {
     expect(landingPathFor(session(["transport.orders.create"], { id: 1, name: "Shop" }))).toBe("/admin/transport");
     expect(landingPathFor(session(["transport.orders.manage"]))).toBe("/admin/transport");
     // Daily work decides: the desk opens orders, a store worker who only prepares opens the preparation list.
-    expect(landingPathFor(session(["orders.create", "orders.view", "orders.prepare", "reports.submit", "transport.orders.create"], { id: 1, name: "Shop" }))).toBe("/admin/orders");
-    expect(landingPathFor(session(["orders.view", "orders.prepare"], { id: 1, name: "Shop" }))).toBe("/admin/orders?tab=preparation");
+    expect(landingPathFor(session(["orders.create", "orders.view", "orders.prepare", "reports.submit", "transport.orders.create"], { id: 1, name: "Shop" }))).toBe(DEV ? "/admin/orders" : "/report");
+    expect(landingPathFor(session(["orders.view", "orders.prepare"], { id: 1, name: "Shop" }))).toBe(DEV ? "/admin/orders?tab=preparation" : "/admin/home");
     expect(landingPathFor(session(["transport.orders.view_all", "transport.orders.manage", "transport.orders.override"]))).toBe("/admin/transport");
     expect(landingPathFor(session(["reports.review", "management.dashboard.view", "orders.view_all", "transport.orders.view_all"]))).toBe("/admin/reports");
-    expect(landingPathFor(session(["orders.view_all"]))).toBe("/admin/orders");
+    expect(landingPathFor(session(["orders.view_all"]))).toBe(DEV ? "/admin/orders" : "/admin/home");
     expect(landingPathFor(session([]))).toBe("/admin/home");
     expect(landingPathFor(null)).toBe("/login");
   });

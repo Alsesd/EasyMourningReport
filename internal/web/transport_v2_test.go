@@ -15,7 +15,11 @@ type v2 struct {
 }
 
 func newV2(t *testing.T) *v2 {
-	d := newDesks(t)
+	return newV2With(t, nil)
+}
+
+func newV2With(t *testing.T, setup func(*Deps)) *v2 {
+	d := newDesksWith(t, setup)
 	v := &v2{desks: d}
 	add := func(name string, cents int64, withHistory bool) int64 {
 		res, err := d.e.st.W.Exec("INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", name, cents)

@@ -5,7 +5,7 @@ package config
 // built from the dev branch always installs the dev modules, listens on 127.0.0.1 only and never starts the
 // public tunnel (its data is a copy of production's, tunnel token included). Set it to false when the dev is
 // merged into main.
-const Dev = true
+const Dev = false
 
 // buildDev is Dev, as a variable so tests can check both builds.
 var buildDev = Dev

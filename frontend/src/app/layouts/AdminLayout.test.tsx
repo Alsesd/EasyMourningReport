@@ -59,8 +59,9 @@ describe("AdminLayout", () => {
 
   it("keeps the maker mark Easter egg", () => {
     renderLayout();
-    const trigger = screen.getByRole("button", { name: "Показати автора" });
-    fireEvent.click(trigger);
+    const trigger = screen.getByRole("button", { name: "Логотип Легкий звіт" });
+    expect(screen.queryByText("Alsesd")).toBeNull();
+    for (let i = 0; i < 3; i++) fireEvent.click(trigger);
     expect(screen.getAllByText("Alsesd").length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Сховати автора" })).toBeDefined();
   });
