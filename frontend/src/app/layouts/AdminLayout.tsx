@@ -82,7 +82,7 @@ export default function AdminLayout() {
         <div className="flex min-w-0 shrink-0 items-center gap-1 lg:mt-auto lg:flex-wrap lg:border-t lg:border-border lg:px-3 lg:py-3">
           <ThemeToggle placement={desktop ? "up" : "down"} showLabel={false} />
           <NotificationBell className="h-[44px] w-[44px]" />
-          <MakerMark above={desktop} className="lg:ml-auto" />
+          <MakerMark className="lg:ml-auto" />
           <div className="min-w-0 sm:max-w-[28vw] lg:order-first lg:w-full lg:max-w-none">
             <AccountMenu variant={desktop ? "sidebar" : "header"} />
           </div>

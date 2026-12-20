@@ -1,70 +1,49 @@
-import { useState, useRef, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { cn } from "@/ui/utils";
+import "./MakerMark.css";
 
 interface MakerMarkProps {
   className?: string;
-  above?: boolean;
 }
 
-export function MakerMark({ className, above }: MakerMarkProps) {
+export function MakerMark({ className }: MakerMarkProps) {
   const [revealed, setRevealed] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setRevealed(false);
-      }
+    if (!revealed) return;
+    function outside(event: PointerEvent) {
+      if (!button.current?.contains(event.target as Node)) setRevealed(false);
     }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setRevealed(false);
-      }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") setRevealed(false);
     }
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape);
     };
-  }, []);
+  }, [revealed]);
 
   return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "relative inline-flex items-center select-none",
-        className
-      )}
-    >
+    <div className={cn("relative h-[44px] w-[44px] shrink-0", className)}>
       <button
+        ref={button}
         type="button"
-        className={cn(
-          "inline-flex h-[44px] w-[44px] items-center justify-center rounded-full font-serif text-sm font-semibold italic transition-colors",
-          revealed ? "bg-primary text-primary-fg" : "text-text-muted hover:bg-surface-raised hover:text-primary",
-        )}
-        aria-label={revealed ? uk.common.makerHideCredit : uk.common.makerRevealCredit}
+        className="maker-tile select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+        aria-label={revealed ? `${uk.common.makerHideCredit} · made by Alsesd` : uk.common.makerRevealCredit}
         aria-expanded={revealed}
         onClick={() => setRevealed((prev) => !prev)}
+        onBlur={() => setRevealed(false)}
       >
-        A.
+        <span aria-hidden="true" className="maker-initial font-serif">A.</span>
+        <span lang="en" aria-hidden={!revealed} className="maker-signature">
+          <span>made by</span>{" "}
+          <span className="font-serif">Alsesd</span>
+        </span>
       </button>
-
-      <span
-        className={cn(
-          "absolute right-0 z-50 inline-flex items-baseline gap-1.5 whitespace-nowrap rounded-control border border-border bg-surface px-3 py-2 shadow-overlay",
-          above ? "bottom-full mb-1" : "top-full mt-1",
-          !revealed && "hidden"
-        )}
-      >
-        <span lang="en" className="text-xs text-text-muted">
-          made by
-        </span>
-        <span lang="en" className="font-serif text-sm font-semibold italic text-primary">
-          Alsesd
-        </span>
-      </span>
     </div>
   );
 }
