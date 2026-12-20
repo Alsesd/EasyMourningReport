@@ -13,9 +13,9 @@ describe("MakerMark", () => {
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("made by")).toBeDefined();
-    expect(screen.getByText("Alsesd")).toBeDefined();
+    expect(trigger.contains(screen.getByText("Alsesd"))).toBe(true);
 
-    expect(trigger.getAttribute("aria-label")).toBe("Сховати автора");
+    expect(trigger.getAttribute("aria-label")).toContain("Сховати автора");
 
     // Click again to hide
     fireEvent.click(trigger);
@@ -43,7 +43,7 @@ describe("MakerMark", () => {
     fireEvent.click(trigger);
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
 
-    fireEvent.mouseDown(screen.getByTestId("outside"));
+    fireEvent.pointerDown(screen.getByTestId("outside"));
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 });

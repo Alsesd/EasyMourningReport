@@ -62,7 +62,7 @@ describe("AdminLayout", () => {
     const trigger = screen.getByRole("button", { name: "Показати автора" });
     fireEvent.click(trigger);
     expect(screen.getAllByText("Alsesd").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "Сховати автора" })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Сховати автора/ })).toBeDefined();
   });
 
   it("shows who is signed in through the account menu", () => {
