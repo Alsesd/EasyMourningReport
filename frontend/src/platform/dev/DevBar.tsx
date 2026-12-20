@@ -10,10 +10,7 @@ export function DevBar() {
     <div
       role="alert"
       data-testid="dev-bar"
-      className="dev-bar sticky top-0 z-40 flex items-center justify-center border-b-2 border-black px-1 text-center leading-tight font-semibold text-white print:hidden"
-      style={{
-        background: "repeating-linear-gradient(-45deg, #c8102e 0 18px, #a50d26 18px 36px)",
-      }}
+      className="dev-bar sticky top-0 z-40 flex items-center justify-center bg-[#982239] px-1 text-center leading-tight font-semibold text-white print:hidden"
     >
       {testData ? "⚠ DEV · лише тестові дані · вхід без пароля" : "⚠ DEV — не справжня програма"}
     </div>

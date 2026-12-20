@@ -3,6 +3,7 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { landingPathFor } from "@/app/routing/landing";
+import { BrandMark } from "@/ui/BrandMark";
 import { Input } from "@/ui/Input";
 import { Button } from "@/ui/Button";
 import { ThemeToggle } from "@/ui/ThemeToggle";
@@ -11,7 +12,7 @@ import { ApiError } from "@/platform/api/client";
 import type { SessionDTO } from "@/platform/api/types";
 import { conditionalMediationAvailable, passkeysSupported } from "@/platform/auth/passkeys";
 import { biometricChoice, clearSuppressAutoBiometric, markFreshPasswordLogin, setBiometricChoice, takeSuppressAutoBiometric } from "@/platform/auth/biometricPref";
-import { AlertCircle, Eye, EyeOff, Fingerprint } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Fingerprint, ShieldCheck } from "lucide-react";
 import { returnPath } from "./returnPath";
 import { TestSignIn } from "@/platform/dev/testMode";
 
@@ -151,33 +152,36 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-[var(--app-height)] lg:grid lg:grid-cols-[minmax(380px,1fr)_minmax(460px,1fr)]">
-      {/* The title page of the record book: the one large, quiet gesture on this screen. */}
-      <aside className="flex flex-col border-b border-border bg-surface-raised px-5 py-3 sm:px-10 sm:py-6 lg:border-b-0 lg:border-r lg:px-[clamp(40px,6vw,96px)] lg:py-12">
+    <div className="min-h-[var(--app-height)] bg-surface lg:grid lg:grid-cols-[0.95fr_1.05fr]">
+      <aside className="brand-surface relative flex flex-col lg:overflow-hidden px-5 py-3 sm:px-10 sm:py-6 lg:px-[clamp(40px,6vw,96px)] lg:py-12">
         <div className="flex items-center justify-between gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-control bg-primary font-serif text-base font-semibold text-primary-fg">
-            ЛЗ
-          </span>
+          <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start lg:gap-8">
+            <BrandMark className="h-9 w-9 shrink-0 lg:h-14 lg:w-14" />
+            <h1 className="text-lg leading-tight lg:text-[clamp(3rem,4.5vw,5rem)]">{uk.productName}</h1>
+          </div>
           <div className="flex items-center gap-1 lg:hidden">
             <MakerMark />
             <ThemeToggle />
           </div>
         </div>
-        <div className="mt-2 max-w-[520px] sm:mt-3 lg:my-auto">
-          <h1 className="font-serif text-[1.75rem] font-semibold leading-none text-text-main sm:text-[2.25rem] lg:text-[clamp(3rem,4vw,4rem)]">
-            {uk.appTitle}
-          </h1>
-          <div className="ledger mt-2 max-w-[420px] pt-2 sm:mt-5 sm:pt-3">
-            <p className="text-[0.9375rem] text-text-muted">{uk.appSubtitle}</p>
-            <p className="mt-3 hidden text-[0.9375rem] leading-7 text-text-muted lg:block">{uk.auth.portalDescription}</p>
-          </div>
-        </div>
-        <p className="mt-auto hidden pt-8 text-xs text-text-muted lg:block">
-          © {new Date().getFullYear()} {uk.appTitle}
-        </p>
+        <p className="mt-4 hidden max-w-sm text-lg leading-relaxed text-text-muted lg:block">{uk.auth.portalDescription}</p>
+        <svg aria-hidden="true" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" className="my-6 hidden min-h-64 w-full flex-1 overflow-visible lg:block">
+          {Array.from({ length: 22 }, (_, i) => (
+            <path
+              key={i}
+              d={`M -130 ${105 + i * 10} C 60 ${-140 + i * 18} 185 ${410 - i * 12} 325 ${216 + i * 6} S 550 ${-100 + i * 17} 780 ${75 + i * 4}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              className="text-primary"
+              opacity={0.9 - i * 0.035}
+            />
+          ))}
+        </svg>
+        <p className="hidden text-xs text-text-muted lg:block">© {new Date().getFullYear()} {uk.productName}</p>
       </aside>
 
-      <section className="flex flex-col px-5 py-5 sm:px-10 sm:py-8 lg:px-[clamp(40px,7vw,112px)] lg:py-12">
+      <section className="flex flex-col px-5 py-9 sm:px-10 sm:py-12 lg:px-[clamp(40px,7vw,112px)] lg:py-6">
         <div className="hidden items-center justify-end gap-2 lg:flex">
           <MakerMark />
           <ThemeToggle />
@@ -185,7 +189,7 @@ export function LoginPage() {
 
         <main className="flex flex-1 items-center justify-center">
           <div className="min-w-0 w-full max-w-[400px]">
-            <h2 className="text-[1.75rem] leading-tight text-text-main">{uk.auth.loginTitle}</h2>
+            <h2 className="text-[1.875rem] leading-tight sm:text-[2.125rem] text-text-main">{uk.auth.loginTitle}</h2>
             <p className="mt-1.5 text-[0.9375rem] text-text-muted">{uk.auth.loginDescription}</p>
 
             <TestSignIn />
@@ -199,7 +203,7 @@ export function LoginPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="login-username" className="block text-sm font-medium text-text-main">
+                <label htmlFor="login-username" className="block text-sm font-semibold text-text-main">
                   {uk.auth.loginLabel}
                 </label>
                 <Input
@@ -225,7 +229,7 @@ export function LoginPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="login-password" className="block text-sm font-medium text-text-main">
+                <label htmlFor="login-password" className="block text-sm font-semibold text-text-main">
                   {uk.auth.passwordLabel}
                 </label>
                 <div className="relative">
@@ -262,6 +266,7 @@ export function LoginPage() {
 
               <Button type="submit" size="lg" className="w-full" isLoading={pending === "password"} disabled={isSubmitting}>
                 {pending === "password" ? uk.auth.submittingButton : uk.auth.submitButton}
+                {!isSubmitting && <ArrowRight aria-hidden="true" className="h-5 w-5" />}
               </Button>
             </form>
 
@@ -279,7 +284,10 @@ export function LoginPage() {
               </div>
             )}
 
-            <p className="mt-6 border-t border-border pt-4 text-sm leading-6 text-text-muted">{uk.auth.dataPrivacyNote}</p>
+            <p className="mt-7 flex items-center justify-center gap-2 text-sm text-text-muted">
+              <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+              {uk.auth.dataPrivacyNote}
+            </p>
           </div>
         </main>
       </section>

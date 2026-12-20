@@ -329,11 +329,11 @@ export default function StoreReportPage() {
 
   return (
     // Rendered inside the shell (sidebar on wide screens, bottom navigation on phones), like every other page.
-    <div className="mx-auto w-full max-w-3xl">
-      <div className="space-y-4 sm:space-y-6">
+    <div className="mx-auto w-full max-w-3xl max-sm:flex max-sm:min-h-[calc(var(--app-height)-var(--bottom-nav-height)-60px-1.25rem)] max-sm:flex-col">
+      <div className="space-y-3 max-sm:flex-1 sm:space-y-5">
         <div className="flex items-end justify-between gap-2 sm:gap-4">
           <div className="min-w-0">
-            <p className="text-sm text-text-muted">
+            <p className="text-sm font-semibold text-primary">
               {storeName ? `${storeName} · ` : ""}
               {uk.store.monthLabel}
             </p>
@@ -411,12 +411,12 @@ export default function StoreReportPage() {
 
         {report && (
           <section aria-label={uk.store.productsLabel}>
-            <ul className="ledger divide-y divide-border">
+            <ul className="divide-y divide-border rounded-card border border-border bg-surface px-3 shadow-card sm:px-5">
               {rows.map((row: ReportLineDTO) => {
                 const inputs = row.inputs || [];
                 const multi = inputs.length > 1;
                 return (
-                  <li key={row.id} className="py-3">
+                  <li key={row.id} className="py-2.5 sm:py-3">
                     {multi && <p className="pb-1 font-medium text-text-main">{row.name}</p>}
                     <div className={cn(multi && "space-y-2 border-l-2 border-border pl-3")}>
                       {inputs.map((input) => {
@@ -499,7 +499,7 @@ export default function StoreReportPage() {
       </div>
 
       {/* The day's total and the two actions stay in reach while the list scrolls, above the phone navigation. */}
-      <footer className="report-actions sticky bottom-[var(--bottom-nav-height)] z-30 -mx-4 mt-6 border-t-2 border-ink bg-page sm:mx-0 lg:bottom-0">
+      <footer className="report-actions sticky bottom-[var(--bottom-nav-height)] z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
         <AnimatedCollapse open={Boolean(feedback)}>
           {feedback && (
             <div
@@ -535,9 +535,9 @@ export default function StoreReportPage() {
             </div>
           )}
         </AnimatedCollapse>
-        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-0">
-          <div className="min-w-0">
-            <span className="block text-xs text-text-muted">
+        <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 sm:block">
+            <span className="block text-sm font-medium text-text-muted">
               {uk.daily.dayTotal}
               {isOffline && <span className="ml-2 font-medium text-attention">{uk.store.offline}</span>}
               {isDirty && (
@@ -546,7 +546,7 @@ export default function StoreReportPage() {
                 </span>
               )}
             </span>
-            <span className="figure block text-[1.375rem] font-semibold leading-tight text-text-main">
+            <span className="figure block text-[1.375rem] font-bold leading-tight text-primary">
               {formatCurrency(overallTotalCents)}
             </span>
             {report && !report.read_only && !hasQuantity && (
@@ -563,7 +563,7 @@ export default function StoreReportPage() {
                 onClick={() => saveMutation.mutate("draft")}
                 disabled={isOffline || saveMutation.isPending || !report}
                 isLoading={saveMutation.isPending && saveMutation.variables === "draft"}
-                className="px-3"
+                className="px-1.5 max-[359px]:text-[0.8125rem] sm:px-3"
               >
                 {saveMutation.isPending && saveMutation.variables === "draft" ? uk.store.savingDraft : uk.store.saveDraft}
               </Button>
@@ -571,7 +571,7 @@ export default function StoreReportPage() {
                 onClick={() => setIsSubmitConfirmOpen(true)}
                 disabled={isOffline || saveMutation.isPending || !report || !hasQuantity}
                 aria-describedby={!hasQuantity ? "empty-day-hint" : undefined}
-                className="px-3"
+                className="px-1.5 max-[359px]:text-[0.8125rem] sm:px-3"
               >
                 {uk.daily.submitDay}
               </Button>
@@ -591,7 +591,7 @@ export default function StoreReportPage() {
             <DialogTitle>{uk.daily.confirmSubmitTitle}</DialogTitle>
             <DialogDescription>{uk.daily.confirmSubmitMessage}</DialogDescription>
           </DialogHeader>
-          <dl className="ledger double-rule grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 py-3 text-sm">
+          <dl className="ledger total-row grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 py-3 text-sm">
             <dt className="text-text-muted">{uk.daily.dayLabel}</dt>
             <dd className="text-right font-medium text-text-main">{dayTitle}</dd>
             <dt className="text-text-muted">{uk.daily.dayTotal}</dt>

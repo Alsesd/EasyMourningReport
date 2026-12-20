@@ -10,7 +10,6 @@ import { useAuth } from "@/platform/auth/AuthContext";
 import { buttonClass } from "@/ui/Button";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { PageHeader } from "@/ui/PageHeader";
-import { cn } from "@/ui/utils";
 import { OrdersPanel } from "../components/OrdersPanel";
 import { PreparationPanel } from "../components/PreparationPanel";
 import { RitualsPanel } from "../components/RitualsPanel";
@@ -53,8 +52,9 @@ export default function OrdersPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[1180px] space-y-6">
+    <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
       <PageHeader
+        className="pb-0"
         title={t.title}
         actions={
           can(OP.create) && (
@@ -66,7 +66,7 @@ export default function OrdersPage() {
         }
       />
       <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
-      <div role="tablist" aria-label={t.tabsLabel} className="-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
+      <div role="tablist" aria-label={t.tabsLabel} className="view-tabs">
         {allowed.map((tab, i) => {
           const selected = tab.id === current?.id;
           return (
@@ -83,10 +83,6 @@ export default function OrdersPage() {
               tabIndex={selected ? 0 : -1}
               onClick={() => open(tab.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={cn(
-                "-mb-px min-h-[44px] shrink-0 border-b-2 px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-4",
-                selected ? "border-primary text-text-main" : "border-transparent text-text-muted hover:text-text-main",
-              )}
             >
               {t.tabs[tab.id]}
             </button>

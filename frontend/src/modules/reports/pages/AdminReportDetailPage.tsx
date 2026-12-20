@@ -263,7 +263,7 @@ export default function AdminReportDetailPage() {
           </div>
         )}
 
-        <div className="double-rule mt-1 flex items-baseline justify-between gap-4 border-t border-ink px-1 py-3">
+        <div className="total-row mt-1 flex items-baseline justify-between gap-4 border-t border-ink px-1 py-3">
           <span className="font-medium text-text-main">{isDayView ? uk.daily.dayTotal : uk.detail.total}</span>
           <span className="figure text-xl font-semibold text-text-main">{formatCurrency(shown?.total_cents ?? 0)}</span>
         </div>

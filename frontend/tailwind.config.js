@@ -57,22 +57,17 @@ export default {
         },
       },
       borderRadius: {
-        card: "6px",
-        control: "4px",
+        card: "var(--radius-card)",
+        control: "var(--radius-control)",
       },
       boxShadow: {
-        // Paper does not float: panels sit flat on the page, only overlays cast a shadow.
-        card: "none",
-        "card-hover": "none",
-        overlay: "0 18px 48px rgba(16, 28, 26, 0.18)",
+        card: "0 2px 5px rgba(12, 36, 63, 0.04)",
+        "card-hover": "0 3px 8px rgba(12, 36, 63, 0.08)",
+        overlay: "0 18px 48px rgba(8, 27, 46, 0.18)",
       },
       fontFamily: {
-        sans: ['"IBM Plex Sans"', "system-ui", "sans-serif"],
-        // Book serif for headings and every figure (money, quantities, months).
-        serif: ["Literata", "Georgia", "serif"],
-        // `font-mono` marks figures that must line up; they are set in the book serif with tabular
-        // lining numerals (see index.css), never in a typewriter face.
-        mono: ["Literata", "Georgia", "serif"],
+        sans: ['"Manrope Variable"', "system-ui", "sans-serif"],
+        mono: ['"Manrope Variable"', "system-ui", "sans-serif"],
       },
       minHeight: { touch: "44px" },
       minWidth: { touch: "44px" },

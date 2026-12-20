@@ -27,7 +27,7 @@ export function AdminOverview({ sections }: { sections: AdminSection[] }) {
   const firstSteps = accounts && accounts.organisations === 0 && (can("organisations") || can("roles"));
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-5">
       {firstSteps && (
         <LedgerSection id="hub-first-steps" title={uk.hub.firstStepsTitle} description={uk.hub.firstStepsIntro}>
           <ol className="divide-y divide-border">

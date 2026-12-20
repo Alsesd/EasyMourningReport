@@ -99,7 +99,7 @@ function ReasonDialog({
 function CompactSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-2 rounded-card border border-border bg-surface p-4">
-      <h2 id={`${id}-title`} className="font-serif text-lg font-semibold text-text-main">
+      <h2 id={`${id}-title`} className="text-lg font-semibold text-text-main">
         {title}
       </h2>
       {children}
@@ -315,7 +315,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       )}
 
       <section aria-labelledby="summary-title" className="rounded-card border border-border bg-surface p-4">
-        <h2 id="summary-title" className="font-serif text-lg font-semibold text-text-main">
+        <h2 id="summary-title" className="text-lg font-semibold text-text-main">
           {formatDayReadable(order.service_date)}
           {order.military && <span className="ml-2 align-middle font-sans text-xs font-medium text-text-muted">· {t.military.toLowerCase()}</span>}
         </h2>
@@ -433,7 +433,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
               aria-expanded={historyOpen}
               aria-controls="history-body"
               onClick={() => setHistoryOpen((v) => !v)}
-              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left font-serif text-lg font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left text-lg font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span>
                 {t.history} <span className="figure font-sans text-sm font-normal text-text-muted">{order.history.length}</span>

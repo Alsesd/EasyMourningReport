@@ -65,6 +65,10 @@ describe("ReportsMonthPage", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Жовтень 2026" })).toBeDefined();
     expect(await screen.findByText("Надіслано 1 з 3, без звіту: 1")).toBeDefined();
+    const progress = screen.getByRole("progressbar", { name: "Надіслано 1 з 3" }) as HTMLProgressElement;
+    expect(progress.value).toBe(1);
+    expect(progress.max).toBe(3);
+    expect(screen.getByText("33%")).toBeDefined();
   });
 
   it("lists every store with its state and links to existing reports", async () => {

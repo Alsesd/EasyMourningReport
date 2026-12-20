@@ -7,7 +7,7 @@
 import { useToday } from "@/platform/businessDay";
 import { useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/ui/Dialog";
@@ -155,7 +155,7 @@ export function RitualsPanel() {
         if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(p.clientY - s.y)) go(shiftDay(day, dx < 0 ? 1 : -1));
       }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex max-w-lg items-center gap-2">
         <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t.dayLabels.previous} onClick={() => go(shiftDay(day, -1))}>
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </Button>
@@ -164,9 +164,10 @@ export function RitualsPanel() {
           aria-expanded={picking}
           aria-label={t.pickDay}
           onClick={() => setPicking((v) => !v)}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center rounded-control px-2 text-center font-medium text-text-main hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-control border border-border bg-surface px-2 text-center font-semibold text-text-main hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="figure truncate">{t.dayLine(formatDayShort(day), count ? t.ritualsCount(count) : t.noRitualsShort)}</span>
+          <span className="figure">{count ? t.dayLine(formatDayShort(day), t.ritualsCount(count)) : formatDayShort(day)}</span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
         </button>
         <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0" aria-label={t.dayLabels.next} onClick={() => go(shiftDay(day, 1))}>
           <ChevronRight className="h-5 w-5" aria-hidden="true" />
@@ -184,7 +185,11 @@ export function RitualsPanel() {
       ) : list.isError ? (
         <QueryError error={list.error} onRetry={() => void list.refetch()} />
       ) : items.length === 0 ? (
-        <p className="text-sm text-text-muted">{t.noRituals}</p>
+        <div className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-4 py-10 text-center shadow-card">
+          <CalendarDays className="h-8 w-8 text-primary" strokeWidth={1.5} aria-hidden="true" />
+          <p className="font-semibold">{t.noRituals}</p>
+          <p className="text-sm text-text-muted">{t.chooseAnotherDay}</p>
+        </div>
       ) : wide ? (
         <div className="overflow-x-auto rounded-card border border-border bg-surface p-3">
           <div className="min-w-[640px]">

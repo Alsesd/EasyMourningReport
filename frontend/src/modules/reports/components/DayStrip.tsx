@@ -56,7 +56,7 @@ export function DayStrip({
 
   const chip = "flex min-h-[52px] shrink-0 flex-col items-center justify-center rounded-control border px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
   const tone = (active: boolean) =>
-    active ? "border-ink bg-ink text-page" : "border-border bg-surface text-text-main hover:border-text-muted/60";
+    active ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/60";
 
   return (
     <div role="group" aria-label={t.stripLabel} className="flex items-start gap-1.5">
@@ -67,7 +67,7 @@ export function DayStrip({
           <span className="figure text-xs opacity-80">{formatCurrency(days.total_cents)}</span>
         </button>
       )}
-      <div ref={listRef} className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-2">
+      <div ref={listRef} className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1">
       {dates.map((day) => {
         const entry = byDay.get(day);
         const active = value === day;
@@ -92,15 +92,15 @@ export function DayStrip({
               closed && !active && "text-text-muted",
             )}
           >
-            <span className="text-[0.6875rem] uppercase opacity-75">{weekdayOf(day)}</span>
+            <span className="text-[0.6875rem] font-semibold uppercase">{weekdayOf(day)}</span>
             <span className="figure text-base font-semibold leading-tight">{Number(day.slice(8))}</span>
             <span aria-hidden="true" className="grid h-3 place-items-center">
               {entry?.missed ? (
-                <AlertTriangle className={cn("h-3 w-3", active ? "text-page" : "text-destructive")} strokeWidth={2.5} />
+                <AlertTriangle className={cn("h-3 w-3", active ? "text-primary-fg" : "text-destructive")} strokeWidth={2.5} />
               ) : entry?.status === "submitted" ? (
-                <Check className={cn("h-3 w-3", active ? "text-page" : "text-primary")} strokeWidth={3} />
+                <Check className={cn("h-3 w-3", active ? "text-primary-fg" : "text-primary")} strokeWidth={3} />
               ) : entry ? (
-                <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-page" : "bg-attention")} />
+                <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-primary-fg" : "bg-attention")} />
               ) : null}
             </span>
           </button>

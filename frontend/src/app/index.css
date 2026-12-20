@@ -1,14 +1,4 @@
-/*
- * «Книга обліку» — a record book for ritual-service stores.
- * Paper and graphite ink, spruce green for the brand and actions, beeswax amber only for what
- * needs attention. Literata (book serif) for headings and figures, IBM Plex Sans for the interface.
- * Structure comes from rules, not floating cards: panels sit flat on the page.
- */
-@import "@fontsource/literata/400.css";
-@import "@fontsource/literata/600.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource-variable/manrope";
 
 @tailwind base;
 @tailwind components;
@@ -20,47 +10,61 @@
     --app-top: env(safe-area-inset-top, 0px);
     --app-height: calc(100dvh - var(--app-top));
     --bottom-nav-height: calc(61px + env(safe-area-inset-bottom, 0px));
-    --page: #fcfcfa;           /* paper */
-    --surface: #ffffff;        /* inputs, menus, raised sheets */
-    --surface-raised: #f1f4f2; /* rail, table heads, quiet fills */
-    --text: #1d2a2b;           /* graphite ink */
-    --muted-text: #5b6867;
-    --border: #d7ddd9;         /* ruling */
-    --ink-rule: #1d2a2b;       /* heavy rules: section tops, totals */
-    --primary: #22504a;        /* spruce */
+    --page: #f4f7fa;
+    --surface: #ffffff;
+    --surface-raised: #edf2f7;
+    --text: #16293c;
+    --muted-text: #53677b;
+    --border: #d9e2eb;
+    --ink-rule: #afbfcd;
+    --primary: #007768;
     --primary-fg: #ffffff;
-    --primary-hover: #1a403b;
-    --primary-soft: #e4eeeb;
-    --attention: #9a5c12;      /* beeswax amber */
-    --attention-soft: #f6ecdd;
-    --destructive: #9c3b33;
+    --primary-hover: #005f54;
+    --primary-soft: #dcf5ee;
+    --attention: #925009;
+    --attention-soft: #fff1d9;
+    --destructive: #b32f43;
     --destructive-fg: #ffffff;
-    --destructive-hover: #82312a;
-    --radius-card: 6px;
-    --radius-control: 4px;
+    --destructive-hover: #951f34;
+    --radius-card: 16px;
+    --radius-control: 10px;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6867' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 
   .dark,
   [data-theme="dark"] {
     color-scheme: dark;
-    --page: #121918;
-    --surface: #182120;
-    --surface-raised: #1d2827;
-    --text: #e6ebe9;
-    --muted-text: #9aa7a5;
-    --border: #2d3a39;
-    --ink-rule: #c9d3d0;
-    --primary: #8cc4b3;
-    --primary-fg: #0f1f1c;
-    --primary-hover: #a6d4c6;
-    --primary-soft: #1f3330;
-    --attention: #e0a85c;
-    --attention-soft: #33281a;
-    --destructive: #e99a90;
-    --destructive-fg: #2a1411;
-    --destructive-hover: #f2b0a7;
+    --page: #0b1420;
+    --surface: #142232;
+    --surface-raised: #203246;
+    --text: #eff6ff;
+    --muted-text: #aabed1;
+    --border: #304459;
+    --ink-rule: #52687f;
+    --primary: #65e3c5;
+    --primary-fg: #072c29;
+    --primary-hover: #91f1d8;
+    --primary-soft: #123d3e;
+    --attention: #ffca78;
+    --attention-soft: #402f1f;
+    --destructive: #ffa3ae;
+    --destructive-fg: #32131b;
+    --destructive-hover: #ffbbc3;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa7a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  /* The rail and sign-in artwork share a fixed palette across themes. */
+  .brand-surface {
+    --surface: #1d364c;
+    --surface-raised: #244258;
+    --text: #f6fbff;
+    --muted-text: #b4c8da;
+    --border: #30495c;
+    --primary: #76ead0;
+    --primary-soft: #19474a;
+    --primary-fg: #082e32;
+    color: var(--text);
+    background: #10263a;
   }
 
   * {
@@ -100,7 +104,7 @@
     margin: 0;
     color: var(--text);
     background: var(--page);
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-family: "Manrope Variable", system-ui, sans-serif;
     font-size: 0.9375rem;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
@@ -110,9 +114,8 @@
   h1,
   h2,
   h3 {
-    font-family: Literata, Georgia, serif;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-weight: 750;
+    letter-spacing: -0.035em;
   }
 
   ::selection {
@@ -179,17 +182,24 @@
 }
 
 @layer components {
-  /* A ledger section: heading, a heavy rule, then ruled rows. */
+  .view-tabs {
+    @apply flex w-full flex-wrap gap-1 rounded-xl bg-surface-raised p-1 sm:w-fit;
+  }
+  .view-tabs > [role="tab"] {
+    @apply min-h-touch grow rounded-lg px-2 text-sm font-semibold text-text-muted transition-colors hover:text-text-main sm:px-4;
+  }
+  .view-tabs > [aria-selected="true"] {
+    @apply bg-surface text-primary shadow-sm;
+  }
   .ledger {
-    border-top: 2px solid var(--ink-rule);
+    border-top: 1px solid var(--border);
   }
-  /* Accounting double rule under a grand total. */
-  .double-rule {
-    border-bottom: 4px double var(--ink-rule);
+  .total-row {
+    background: var(--surface-raised);
+    font-weight: 600;
   }
-  /* Money, quantities and months: the book serif with aligned figures. */
   .figure {
-    font-family: Literata, Georgia, serif;
+    letter-spacing: -0.015em;
     font-variant-numeric: tabular-nums lining-nums;
   }
 }

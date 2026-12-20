@@ -173,24 +173,7 @@ export function OrdersPanel() {
   const days = [...new Set(list.map((o) => o.service_date))];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-text-muted">{t.pollHint}</p>
-        <div className="flex flex-wrap items-center gap-2">
-          {staff && mode === "day" && (
-            <Link to={`/admin/transport/schedule?date=${day}`} className={buttonClass("outline")}>
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              {t.schedule}
-            </Link>
-          )}
-          {desk && (
-            <Button type="button" onClick={() => setEditing("new")}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t.newOrder}
-            </Button>
-          )}
-        </div>
-      </div>
+    <div className="space-y-4 sm:space-y-5">
       <Notice message={message} onDismiss={() => setMessage(null)} dismissLabel={uk.common.close} />
 
       {manage && overdueCount > 0 && (
@@ -211,7 +194,7 @@ export function OrdersPanel() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label={t.title} className="inline-flex overflow-hidden rounded-control border border-border">
           {(["day", "history"] as const).map((m) => (
             <button
@@ -219,12 +202,29 @@ export function OrdersPanel() {
               type="button"
               aria-pressed={mode === m}
               onClick={() => setMode(m)}
-              className={`min-h-[44px] px-4 text-sm font-medium ${mode === m ? "bg-primary text-primary-fg" : "bg-surface text-text-main hover:bg-surface-raised"}`}
+              className={`min-h-[44px] px-3 text-sm font-semibold ${mode === m ? "bg-primary text-primary-fg" : "bg-surface text-text-main hover:bg-surface-raised"}`}
             >
               {m === "day" ? t.modeDay : t.modeHistory}
             </button>
           ))}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {staff && mode === "day" && (
+            <Link to={`/admin/transport/schedule?date=${day}`} className={buttonClass("outline", "sm")}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              {t.schedule}
+            </Link>
+          )}
+          {desk && (
+            <Button type="button" onClick={() => setEditing("new")}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.newOrder}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
         {mode === "day" ? (
           <>
             <DayPicker compact value={day} onChange={setDay} labels={{ ...dayLabels, day: t.jumpToDay }} className="w-full sm:w-auto sm:max-w-xs sm:flex-1" />
@@ -341,6 +341,8 @@ export function OrdersPanel() {
           </ul>
         )}
       </LedgerSection>
+
+      <p className="text-xs text-text-muted">{t.pollHint}</p>
 
       {confirmDialog}
 

@@ -134,7 +134,7 @@ export function PreparationPanel() {
       ) : (
         [...byDay].map(([day, orders]) => (
           <section key={day} aria-labelledby={`prep-${day}`} className="space-y-3">
-            <h2 id={`prep-${day}`} className="font-serif text-lg font-semibold text-text-main">
+            <h2 id={`prep-${day}`} className="text-lg font-semibold text-text-main">
               {formatDayReadable(day)}
             </h2>
             {groupByDue(orders).map((g) => (

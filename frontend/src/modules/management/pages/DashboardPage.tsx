@@ -32,8 +32,8 @@ export default function DashboardPage() {
   });
 
   return (
-    <div className="space-y-8">
-      <PageHeader title={t.title} meta={t.subtitle} actions={<PeriodPicker value={period} onChange={setPeriod} labels={{ previous: t.previousMonth, next: t.nextMonth, month: t.month }} />} />
+    <div className="mx-auto max-w-[1180px] space-y-5">
+      <PageHeader className="pb-0" title={t.title} meta={t.subtitle} actions={<PeriodPicker value={period} onChange={setPeriod} labels={{ previous: t.previousMonth, next: t.nextMonth, month: t.month }} />} />
       {isLoading ? (
         <SkeletonRows rows={3} />
       ) : isError ? (

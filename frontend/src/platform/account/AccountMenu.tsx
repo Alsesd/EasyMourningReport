@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Fingerprint, KeyRound, LogOut } from "lucide-react";
+import { ChevronsUpDown, Fingerprint, KeyRound, LogOut } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/ui/Dialog";
@@ -39,7 +39,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
         >
           <span
             className={cn(
-              "grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border bg-surface font-serif text-sm font-semibold text-primary",
+              "grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary-soft text-sm font-bold text-primary",
             )}
             aria-hidden="true"
           >
@@ -53,6 +53,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
               {context}
             </span>
           </span>
+          {variant === "sidebar" && <ChevronsUpDown aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-text-muted" />}
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content

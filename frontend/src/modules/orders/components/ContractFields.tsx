@@ -196,7 +196,7 @@ export function ContractFields({
       <details className="group rounded-card border border-border bg-surface" open={arrivalsFilled}>
         <summary className="flex min-h-[48px] cursor-pointer list-none items-start justify-between gap-3 p-4 sm:p-5">
           <span>
-            <span className="block font-serif text-lg font-semibold text-text-main">{t.arrivals}</span>
+            <span className="block text-lg font-semibold text-text-main">{t.arrivals}</span>
             <span className="mt-1 block text-sm text-text-muted">{t.arrivalsHint}</span>
           </span>
           <ChevronDown className="mt-1 h-5 w-5 shrink-0 text-text-muted transition-transform group-open:rotate-180" aria-hidden="true" />

@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
 BUSINESS_TIMEZONE = "Europe/Kyiv"
@@ -425,9 +426,18 @@ def run_tests():
             admin_page.goto("http://127.0.0.1:8888/admin/reports")
             admin_page.wait_for_load_state("networkidle")
 
-            # Download XLSX test
-            xlsx_link = admin_page.locator('a[href*="/admin/summary.xlsx"]')
-            print("Found XLSX export link:", xlsx_link.get_attribute("href"))
+            # One of the demo divisions submitted. The compact download control keeps its name on phones.
+            progress = admin_page.get_by_role("progressbar", name="Надіслано 1 з 2")
+            assert progress.evaluate("el => el.position") == 0.5
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            xlsx_link = admin_page.get_by_role("link", name="Завантажити Excel")
+            assert xlsx_link.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
+            with admin_page.expect_download() as download:
+                xlsx_link.click()
+            with ZipFile(download.value.path()) as workbook:
+                assert "xl/workbook.xml" in workbook.namelist()
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            print("Submission progress and mobile Excel download verified!")
 
             # Navigate to Reports
             admin_page.click('a:visible:has-text("Звіти")')
@@ -459,7 +469,8 @@ def run_tests():
             admin_page.get_by_role("combobox", name="День для перегляду").select_option(index=0)
             admin_page.wait_for_selector('text=Товари за день', timeout=5000)
             assert "day=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
-            admin_page.get_by_role("tab", name="За місяць").click()
+            admin_page.get_by_role("tab", name="За день").press("ArrowRight")
+            assert admin_page.get_by_role("tab", name="За місяць").evaluate("el => document.activeElement === el")
             admin_page.wait_for_selector('text=Товари за місяць', timeout=5000)
             assert "period=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
             admin_page.locator('a:has-text("Підрозділ 1")').first.click()

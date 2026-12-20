@@ -229,7 +229,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
         )}
       </AnimatedCollapse>
 
-      <div className="ledger">
+      <div className="rounded-card border border-border bg-surface px-3 shadow-card sm:px-5">
         <div className="divide-y divide-border">
           {isLoading ? (
             <SkeletonRows rows={3} className="border-t-0" />
