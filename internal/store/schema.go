@@ -332,6 +332,9 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	// The order desk's general fields (the owner's contract form), JSON.
 	{"orders", "details", "TEXT NOT NULL DEFAULT '{}'"},
 	{"transport_orders", "is_military", "INTEGER NOT NULL DEFAULT 0"},
+	// The order desk's key of a new draft, chosen by the device that creates it ('' for older drafts): a retried
+	// create returns the draft it already made.
+	{"orders", "client_key", "TEXT NOT NULL DEFAULT ''"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},
 	// Fleet links of an order's two parts (NULL = a free-text car, or none yet). The text columns stay the snapshot.

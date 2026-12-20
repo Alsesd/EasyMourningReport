@@ -514,7 +514,7 @@ func TestTransportV3PlacesAndOrderColumnsAppearOnAnOlderDatabase(t *testing.T) {
 
 // The order desk on production databases: a database from before the order desk (base tables only) gets its tables
 // and every later column, and one whose orders table came from the first order-desk release (no details, no
-// later columns) keeps its rows and gets the new columns with their defaults. Nothing is rebuilt.
+// client_key) keeps its rows and gets the new columns with their defaults. Nothing is rebuilt.
 func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 	cols := func(s *Store, table string) map[string]bool {
 		rows, err := s.R.Query("SELECT name FROM pragma_table_info(?)", table)
@@ -531,7 +531,7 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		return out
 	}
 	want := map[string][]string{
-		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details"},
+		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details", "client_key"},
 		"order_items":      {"id", "order_id", "position", "kind", "product_id", "name", "unit_price_cents", "quantity", "ready_by", "prepared_at", "prepared_by_name"},
 		"order_events":     {"id", "order_id", "at", "user_id", "user_name", "kind", "note", "lines"},
 		"transport_holds":  {"id", "ref", "organisation_id", "service_date", "part", "car_id", "place_id", "start_at", "end_at", "until"},
@@ -589,12 +589,12 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		}
 	}
 	check(s, "first order-desk release")
-	var deceased, details string
+	var deceased, details, key string
 	var rev int
-	if err := s.R.QueryRow("SELECT deceased, revision, details FROM orders").Scan(&deceased, &rev, &details); err != nil {
+	if err := s.R.QueryRow("SELECT deceased, revision, details, client_key FROM orders").Scan(&deceased, &rev, &details, &key); err != nil {
 		t.Fatal(err)
 	}
-	if deceased != "Старий запис" || rev != 3 || details != "{}" {
-		t.Fatalf("old order row: %q %d %q", deceased, rev, details)
+	if deceased != "Старий запис" || rev != 3 || details != "{}" || key != "" {
+		t.Fatalf("old order row: %q %d %q %q", deceased, rev, details, key)
 	}
 }

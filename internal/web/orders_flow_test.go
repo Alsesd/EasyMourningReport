@@ -187,6 +187,40 @@ func toStrings(v any) []string {
 	return out
 }
 
+// A retried create (the first one reached the server, its reply was lost) returns the same draft instead of a
+// second one, with the retry's content; another device's key makes its own draft.
+func TestOrderDraftCreateIsIdempotentByClientKey(t *testing.T) {
+	f := newOrdersFixture(t)
+	first := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0001"}, 201)
+	again := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "deceased": "Петренко Петро", "client_key": "device-key-0001"}, 200)
+	if num(again["id"]) != num(first["id"]) || again["deceased"] != "Петренко Петро" {
+		t.Fatalf("retried create: %v vs %v", first["id"], again)
+	}
+	drafts := f.call(f.desk, "GET", "/api/v1/orders/drafts", nil, 200)["items"].([]any)
+	if len(drafts) != 1 {
+		t.Fatalf("one draft expected, got %d", len(drafts))
+	}
+	// Once a colleague has saved it, a late retry changes nothing.
+	id := strconv.Itoa(int(num(again["id"])))
+	f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", map[string]any{"revision": again["revision"], "service_date": day, "deceased": "Інше"}, 200)
+	late := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "deceased": "Петренко Петро", "client_key": "device-key-0001"}, 200)
+	if late["deceased"] != "Інше" {
+		t.Fatalf("late retry overwrote a later save: %v", late["deceased"])
+	}
+	other := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0002"}, 201)
+	if num(other["id"]) == num(first["id"]) {
+		t.Fatal("another key must make another draft")
+	}
+	// Another user's same key is theirs, not this draft.
+	mine := f.call(f.other, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "device-key-0001"}, 201)
+	if num(mine["id"]) == num(first["id"]) {
+		t.Fatal("a key is per user")
+	}
+	if w := f.post(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "client_key": "bad key!"}); w.Code != 422 {
+		t.Fatalf("malformed key: %d %s", w.Code, w.Body)
+	}
+}
+
 // «Коригування» of goods only does not touch transport: it works when the car is already on the road, and a
 // dispatcher's later change stays. A transport change on the road is still refused.
 func TestGoodsOnlyCorrectionLeavesTransportAlone(t *testing.T) {

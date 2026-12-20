@@ -160,6 +160,8 @@ export interface OrderInput {
   details: Details;
   items: ItemInput[];
   reason?: string;
+  /** Names a new draft on the creating device: a retried create returns that draft (POST /orders/drafts only). */
+  client_key?: string;
 }
 
 export interface CatalogEntry {

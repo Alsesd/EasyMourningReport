@@ -1,8 +1,13 @@
 /**
  * Autosave of a draft order: text fields save after 600 ms of quiet, pickers and lines at once, and everything is
- * flushed when the tab is hidden or the page closes. One request at a time; changes made while a save is running
- * go in the next one. The first change of a new order creates it. A revision conflict loads the colleague's version;
- * a failed save keeps the form on this device and retries.
+ * flushed when the tab is hidden or the page closes. One request at a time, leaving the page included: changes made
+ * while a save is running go in the next one. The first change of a new order creates it, under a key chosen here,
+ * so a retried create returns the same draft instead of a second one. A revision conflict loads the colleague's
+ * version; a failed save of a draft keeps a copy on this device and retries.
+ *
+ * The copy names the account, the division, the order and the revision it was based on. It is offered again only to
+ * the same account and division, and only while the server still holds that revision; it then saves at that
+ * revision, so a colleague's later save is never overwritten. A copy based on an older revision is dropped.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -18,18 +23,27 @@ export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
 
 const localKey = (id: number | "new") => `orders.draft.${id}`;
 
-function readLocal(id: number): { form: OrderForm; at: number } | null {
+/** A draft's unsaved form kept on this device: whose it is and the server revision it was edited from. */
+interface LocalCopy {
+  form: OrderForm;
+  owner: string;
+  order: number;
+  base: number;
+}
+
+function readLocal(id: number): LocalCopy | null {
   try {
     const raw = localStorage.getItem(localKey(id));
-    return raw ? (JSON.parse(raw) as { form: OrderForm; at: number }) : null;
+    const copy = raw ? (JSON.parse(raw) as Partial<LocalCopy>) : null;
+    return copy && copy.form && typeof copy.owner === "string" && copy.order === id && typeof copy.base === "number" ? (copy as LocalCopy) : null;
   } catch {
     return null;
   }
 }
 
-function writeLocal(id: number | "new", form: OrderForm) {
+function writeLocal(copy: LocalCopy) {
   try {
-    localStorage.setItem(localKey(id), JSON.stringify({ form, at: Date.now() }));
+    localStorage.setItem(localKey(copy.order), JSON.stringify(copy));
   } catch {
     // Storage full or blocked: the retry still runs.
   }
@@ -43,19 +57,39 @@ function clearLocal(id: number | "new") {
   }
 }
 
-export function useOrderDraft(initial: Order | null, today: string, onCreated: (o: Order) => void) {
+/** A key naming a new draft on this device (crypto.randomUUID needs a secure context, so build it by hand). */
+function newClientKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** owner names the signed-in account and its division ("user:organisation"); a local copy belongs to it. */
+export function useOrderDraft(initial: Order | null, today: string, onCreated: (o: Order) => void, owner: string) {
   const restored = useRef(false);
+  const staleCopy = useRef(false);
   const [form, setFormState] = useState<OrderForm>(() => {
+    // Copies of new forms were never offered again (older builds wrote them): drop any that is left.
+    clearLocal("new");
     if (!initial) return emptyForm(today);
     const local = readLocal(initial.id);
-    restored.current = Boolean(local && local.at > initial.updated_at * 1000);
-    // A copy kept on this device after a failed save, newer than the server's: continue from it (it saves again).
-    return local && local.at > initial.updated_at * 1000 ? local.form : formFromOrder(initial);
+    if (!local || local.owner !== owner) return formFromOrder(initial);
+    if (local.base !== initial.revision) {
+      // A colleague saved after this copy was made: the server's version wins, the copy goes.
+      clearLocal(initial.id);
+      staleCopy.current = true;
+      return formFromOrder(initial);
+    }
+    // A copy kept on this device after a failed save, of the revision the server still holds: continue from it.
+    restored.current = true;
+    return local.form;
   });
   const [server, setServer] = useState<Order | null>(initial);
   const [state, setState] = useState<SaveState>("idle");
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const [notice, setNotice] = useState<{ text: string; kind: "warn" | "err" | "ok" } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; kind: "warn" | "err" | "ok" } | null>(() =>
+    staleCopy.current ? { text: t.localCopyStale, kind: "warn" } : null,
+  );
 
   const formRef = useRef(form);
   const serverRef = useRef(server);
@@ -63,6 +97,8 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
   const inFlight = useRef<Promise<Order | null> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stopped = useRef(false);
+  const unmounted = useRef(false);
+  const clientKey = useRef(newClientKey());
   const onCreatedRef = useRef(onCreated);
   onCreatedRef.current = onCreated;
 
@@ -83,11 +119,14 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
     const srv = serverRef.current;
     setState("saving");
     try {
-      const saved = srv ? await ordersApi.saveDraft(srv.id, toInput(f, srv.revision)) : await ordersApi.createDraft(toInput(f));
+      const saved = srv
+        ? await ordersApi.saveDraft(srv.id, toInput(f, srv.revision))
+        : await ordersApi.createDraft({ ...toInput(f), client_key: clientKey.current });
       applyServer(saved);
       setForm(mergeSaved(formRef.current, keys, saved));
-      clearLocal(srv ? srv.id : "new");
-      if (!srv) onCreatedRef.current(saved);
+      if (srv) clearLocal(srv.id);
+      // After the page was left, a new draft only saves: it must not take the user back to it.
+      if (!srv && !unmounted.current) onCreatedRef.current(saved);
       if (saved.hold_dropped) setNotice({ text: t.holdDropped, kind: "warn" });
       setSavedAt(Date.now());
       setState(dirty.current ? "pending" : "saved");
@@ -106,14 +145,15 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
         }
       }
       dirty.current = true;
-      writeLocal(srv ? srv.id : "new", formRef.current);
+      // A new form is retried from memory (its key makes the retry safe); a draft also keeps a copy on the device.
+      if (srv) writeLocal({ form: formRef.current, owner, order: srv.id, base: srv.revision });
       setState("error");
       if ((err as { status?: number }).status === 422 || (err as { status?: number }).status === 400) {
         setNotice({ text: (err as Error).message, kind: "err" });
       }
       return null;
     }
-  }, [applyServer]);
+  }, [applyServer, owner]);
 
   const flush = useCallback(async (): Promise<Order | null> => {
     clearTimeout(timer.current);
@@ -125,7 +165,7 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
     inFlight.current = p;
     try {
       const out = await p;
-      if (!out && dirty.current && !stopped.current) timer.current = setTimeout(() => void flush(), RETRY_MS);
+      if (!out && dirty.current && !stopped.current && !unmounted.current) timer.current = setTimeout(() => void flush(), RETRY_MS);
       return out;
     } finally {
       inFlight.current = null;
@@ -170,10 +210,20 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
     return () => {
       document.removeEventListener("visibilitychange", onHide);
       window.removeEventListener("pagehide", onPageHide);
-      clearTimeout(timer.current);
-      if (dirty.current && !stopped.current) void saveOnce();
     };
-  }, [flush, saveOnce]);
+  }, [flush]);
+
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      // Leaving the page: the last changes go through the same queue, after any save still running.
+      unmounted.current = true;
+      clearTimeout(timer.current);
+      if (dirty.current && !stopped.current) void flushRef.current();
+    };
+  }, []);
 
   return { form, server, state, savedAt, notice, setNotice, update, flush, applyServer, stop };
 }
