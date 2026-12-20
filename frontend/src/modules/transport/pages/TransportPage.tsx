@@ -4,6 +4,7 @@
  * A tab is offered only to people whose permissions allow it; an unknown or forbidden `?tab=` opens the first one.
  */
 
+import { TabHighlight } from "@/ui/TabHighlight";
 import { useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BoardPanel } from "@/modules/transport/components/BoardPanel";
@@ -55,6 +56,7 @@ export default function TransportPage() {
       <PageHeader title={t.title} className="pb-0" />
       {allowed.length > 1 && (
         <div role="tablist" aria-label={t.tabsLabel} className="view-tabs max-sm:[&>button]:basis-[30%]">
+          <TabHighlight active={current?.id ?? ""} />
           {allowed.map((tab, i) => {
             const selected = tab.id === current?.id;
             return (
