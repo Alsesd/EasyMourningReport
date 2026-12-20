@@ -1,4 +1,4 @@
-/** Order-desk API shapes (internal/orders/http.go). The module is a dev build only, so they live here, not in schema.d.ts. */
+/** Order-desk API shapes (internal/orders/http.go), owned by this module. */
 
 export type OrderStatus = "draft" | "placed" | "cancelled";
 export type ProductKind = "goods" | "service";
@@ -160,6 +160,8 @@ export interface OrderInput {
   details: Details;
   items: ItemInput[];
   reason?: string;
+  /** Names a new draft on the creating device: a retried create returns that draft (POST /orders/drafts only). */
+  client_key?: string;
 }
 
 export interface CatalogEntry {

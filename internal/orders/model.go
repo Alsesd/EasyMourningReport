@@ -280,6 +280,9 @@ type Input struct {
 	Details     Details  `json:"details"`
 	Items       []ItemIn `json:"items"`
 	Reason      string   `json:"reason"`
+	// ClientKey names a new draft on the device that creates it, so a retried create (the first reached the server
+	// but its reply was lost) returns that draft instead of making a second one. Only POST /orders/drafts reads it.
+	ClientKey string `json:"client_key"`
 }
 
 // ItemIn is a line as the desk sends it: the product and the quantity; the name and the price come from the

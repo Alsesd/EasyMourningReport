@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -292,7 +293,7 @@ func readInput(r *http.Request) (Input, error) {
 		return in, err
 	}
 	raw := map[string]any{}
-	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "details", "items", "reason"} {
+	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "details", "items", "reason", "client_key"} {
 		if body.Has(k) {
 			raw[k] = body.Raw(k)
 		}
@@ -325,10 +326,16 @@ func (a *api) listDrafts(w http.ResponseWriter, r *http.Request, c *core.Caller)
 	return nil
 }
 
+var clientKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
+
 func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
 	in, err := readInput(r)
 	if err != nil {
 		return err
+	}
+	key := strings.TrimSpace(in.ClientKey)
+	if key != "" && !clientKeyRE.MatchString(key) {
+		return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "client_key"}, Msg: "Неправильний ключ чернетки", Type: "value_error"}}}
 	}
 	if strings.TrimSpace(in.ServiceDate) == "" {
 		in.ServiceDate = a.Now().In(a.zone()).Format("2006-01-02")
@@ -339,11 +346,35 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 	}
 	ip := a.ClientIP(r)
 	var id int64
+	status := http.StatusCreated
 	err = a.Write(r.Context(), func(tx *sql.Tx) error {
 		now := a.Now()
+		if key != "" {
+			// A retried create: the draft this device already made answers it. While nobody has saved the draft since it
+			// was made (revision 1), the retry's content is saved over it, so the server holds what the device sent last.
+			err := tx.QueryRowContext(r.Context(), "SELECT id FROM orders WHERE organisation_id = ? AND created_by_id = ? AND client_key = ?",
+				c.Org.ID, c.ID, key).Scan(&id)
+			if err == nil {
+				status = http.StatusOK
+				o, err := loadOrder(r.Context(), tx, id)
+				if err != nil || o.Status != Draft || o.Revision != 1 {
+					return err
+				}
+				n, err := apply(o, in, cat)
+				if err != nil {
+					return err
+				}
+				if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+					return err
+				}
+				return saveOrder(r.Context(), tx, &n, c.DisplayName(), now)
+			} else if !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
 		res, err := tx.ExecContext(r.Context(), `INSERT INTO orders (organisation_id, status, service_date, created_by_id, created_by_name,
-			updated_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, c.Org.ID, Draft, in.ServiceDate, c.ID, c.DisplayName(),
-			c.DisplayName(), now.Unix(), now.Unix())
+			updated_by_name, created_at, updated_at, client_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.Org.ID, Draft, in.ServiceDate, c.ID, c.DisplayName(),
+			c.DisplayName(), now.Unix(), now.Unix(), key)
 		if err != nil {
 			return err
 		}
@@ -367,7 +398,7 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 	if err != nil {
 		return err
 	}
-	return a.one(r.Context(), w, http.StatusCreated, id, c, nil)
+	return a.one(r.Context(), w, status, id, c, nil)
 }
 
 func (a *api) saveDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
@@ -749,6 +780,9 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
+		case !transportChanged(o, n):
+			// Goods, services or contract fields only: transport is not asked, so a dispatcher's later changes
+			// (another car, a moved time) stay as they are, and an order already on the road can still be corrected.
 		case a.Bookings == nil:
 			return errNoBook
 		case o.Booking.Empty():
@@ -783,6 +817,12 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		return err
 	}
 	return a.one(r.Context(), w, http.StatusOK, id, c, nil)
+}
+
+// transportChanged reports whether a correction changes anything the transport booking carries (see request).
+func transportChanged(old, n Order) bool {
+	return !sameBooking(old.Booking, n.Booking) || old.ServiceDate != n.ServiceDate || old.Deceased != n.Deceased ||
+		old.Notes != n.Notes || old.Military != n.Military
 }
 
 func (a *api) cancel(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
