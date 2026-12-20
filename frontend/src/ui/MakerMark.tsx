@@ -1,70 +1,48 @@
-import { useState, useRef, useEffect } from "react";
+import { useRef, useState } from "react";
 import { ukPlatform as uk } from "@/platform/i18n";
-import { cn } from "@/ui/utils";
+import { BrandMark } from "./BrandMark";
 
-interface MakerMarkProps {
-  className?: string;
-}
-
-export function MakerMark({ className }: MakerMarkProps) {
+export function MakerMark({ className }: { className?: string }) {
   const [revealed, setRevealed] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const taps = useRef({ count: 0, start: 0 });
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setRevealed(false);
-      }
+  function reset() {
+    taps.current.count = 0;
+    setRevealed(false);
+  }
+
+  function activate() {
+    if (revealed) return reset();
+    const now = performance.now();
+    const sequence = taps.current;
+    if (!sequence.count || now - sequence.start > 1500) {
+      sequence.start = now;
+      sequence.count = 0;
     }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setRevealed(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
+    if (++sequence.count === 3) setRevealed(true);
+  }
 
   return (
-    <div
-      ref={containerRef}
-      className={cn(
-        "inline-flex items-center gap-2 select-none",
-        className
-      )}
-    >
+    <div className="relative inline-flex shrink-0">
       <button
         type="button"
-        className={cn(
-          "inline-flex h-11 w-11 items-center justify-center rounded-full font-serif text-sm font-semibold italic transition-colors",
-          revealed ? "bg-primary text-primary-fg" : "text-text-muted hover:bg-surface-raised hover:text-primary",
-        )}
+        className="inline-flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         aria-label={revealed ? uk.common.makerHideCredit : uk.common.makerRevealCredit}
         aria-expanded={revealed}
-        onClick={() => setRevealed((prev) => !prev)}
+        onClick={activate}
+        onBlur={reset}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") reset();
+          if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+        }}
       >
-        A.
+        <BrandMark className={className} />
       </button>
-
-      <span
-        className={cn(
-          "inline-flex items-baseline gap-1.5 overflow-hidden whitespace-nowrap transition-[max-width,opacity,transform] duration-300 ease-out motion-reduce:transition-none",
-          revealed
-            ? "max-w-[200px] opacity-100 translate-x-0"
-            : "max-w-0 opacity-0 -translate-x-2 pointer-events-none"
-        )}
-      >
-        <span lang="en" className="text-xs text-text-muted">
-          made by
+      {revealed && (
+        <span role="status" lang="en" className="absolute left-0 top-full z-50 mt-1 whitespace-nowrap rounded-control border border-border bg-surface px-3 py-2 text-xs text-text-muted shadow-overlay">
+          made by <span className="font-serif text-sm font-semibold italic text-primary">Alsesd</span>
         </span>
-        <span lang="en" className="font-serif text-sm font-semibold italic text-primary">
-          Alsesd
-        </span>
-      </span>
+      )}
     </div>
   );
 }

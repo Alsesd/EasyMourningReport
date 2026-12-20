@@ -33,7 +33,7 @@ func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	}
 }
 
-func TestCookieSecureFollowsHTTPSFromTrustedProxyOnly(t *testing.T) {
+func TestRequestHTTPS(t *testing.T) {
 	trusted := ParseTrustedHosts("127.0.0.1")
 	req := func(remote string, hdr map[string]string) *http.Request {
 		r := httptest.NewRequest("POST", "/api/v1/auth/login", nil)
@@ -44,21 +44,20 @@ func TestCookieSecureFollowsHTTPSFromTrustedProxyOnly(t *testing.T) {
 		return r
 	}
 	cases := []struct {
-		name   string
-		always bool
-		r      *http.Request
-		want   bool
+		name string
+		r    *http.Request
+		want bool
 	}{
-		{"plain http on localhost", false, req("127.0.0.1:5000", nil), false},
-		{"https via local cloudflared (X-Forwarded-Proto)", false, req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "https"}), true},
-		{"https via local cloudflared (Cf-Visitor)", false, req("127.0.0.1:5000", map[string]string{"Cf-Visitor": `{"scheme":"https"}`}), true},
-		{"first value of a proxy chain", false, req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "https, http"}), true},
-		{"http reported by the proxy", false, req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "http"}), false},
-		{"header from an untrusted peer is ignored", false, req("203.0.113.9:5000", map[string]string{"X-Forwarded-Proto": "https"}), false},
-		{"COOKIE_SECURE=1 always", true, req("203.0.113.9:5000", nil), true},
+		{"plain http on localhost", req("127.0.0.1:5000", nil), false},
+		{"https via local cloudflared (X-Forwarded-Proto)", req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "https"}), true},
+		{"https via local cloudflared (Cf-Visitor)", req("127.0.0.1:5000", map[string]string{"Cf-Visitor": `{"scheme":"https"}`}), true},
+		{"first value of a proxy chain", req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "https, http"}), true},
+		{"http reported by the proxy", req("127.0.0.1:5000", map[string]string{"X-Forwarded-Proto": "http"}), false},
+		{"header from an untrusted peer is ignored", req("203.0.113.9:5000", map[string]string{"X-Forwarded-Proto": "https"}), false},
+		{"direct TLS", httptest.NewRequest("GET", "https://example.test/", nil), true},
 	}
 	for _, c := range cases {
-		if got := cookieSecure(c.always, trusted, c.r); got != c.want {
+		if got := requestHTTPS(trusted, c.r); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -97,5 +96,16 @@ func TestHSTSOnlyOverHTTPSFromTheTrustedProxy(t *testing.T) {
 	}
 	if get("127.0.0.1:1", "") != "" || get("203.0.113.5:1", "https") != "" {
 		t.Error("no HSTS on plain http or from an untrusted peer")
+	}
+}
+
+func TestAPICachePolicy(t *testing.T) {
+	h := securityHeaders(nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for path, want := range map[string]string{"/api/v1/session": "no-store", "/static/icon.png": ""} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if got := w.Header().Get("Cache-Control"); got != want {
+			t.Errorf("Cache-Control for %s = %q, want %q", path, got, want)
+		}
 	}
 }

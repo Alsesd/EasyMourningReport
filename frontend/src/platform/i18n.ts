@@ -1,18 +1,23 @@
+import { DEV } from "@/platform/dev/dev";
+
 /**
  * Ukrainian strings and formatting helpers shared by the platform and every module.
  * Modules extend this dictionary with their own strings (see modules/reports/i18n.ts).
  */
 
+const productName = "Легкий звіт";
+
 export const ukPlatform = {
-  appTitle: "Легкий звіт",
+  productName,
+  appTitle: DEV ? `[DEV] ${productName}` : productName,
   appSubtitle: "внутрішня платформа ритуальних служб",
 
   auth: {
     loginTitle: "Вхід до системи",
     loginDescription: "Увійдіть службовим обліковим записом.",
     loginPlaceholder: "Ваш логін",
-    portalDescription: "Робочий простір підрозділів: щомісячні звіти, замовлення транспорту, довідники, облікові записи та журнал дій.",
-    dataPrivacyNote: "Використовуйте службовий обліковий запис. Не передавайте пароль іншим особам.",
+    portalDescription: "Спільний простір для щоденних звітів, замовлень і планування транспорту.",
+    dataPrivacyNote: "Не передавайте свій пароль іншим.",
     credentialsRequired: "Введіть логін і пароль для входу.",
     loginLabel: "Логін",
     passwordLabel: "Пароль",
@@ -35,6 +40,7 @@ export const ukPlatform = {
   },
 
   nav: {
+    skipToContent: "Перейти до вмісту",
     portalLabel: "Внутрішній портал",
     report: "Звіт",
     reports: "Звіти",
@@ -77,7 +83,7 @@ export const ukPlatform = {
     connectionLostText: "Сеанс не перевірено: сервер не відповідає або немає мережі. Ваші дані на місці — спробуйте ще раз за мить.",
     serverUnavailable: "Сервер тимчасово недоступний. Спробуйте пізніше.",
     serverError: (status: number) => `Помилка сервера (код ${status}).`,
-    makerRevealCredit: "Показати автора",
+    makerRevealCredit: "Логотип Легкий звіт",
     makerHideCredit: "Сховати автора",
   },
 

@@ -16,7 +16,6 @@ import { uk } from "@/modules/transport/i18n";
 import { ANY_TRANSPORT, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { PageHeader } from "@/ui/PageHeader";
-import { cn } from "@/ui/utils";
 
 const t = uk.transport;
 
@@ -52,10 +51,10 @@ export default function TransportPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={t.title} />
+    <div className="mx-auto max-w-[1440px] space-y-4 sm:space-y-5">
+      <PageHeader title={t.title} className="pb-0" />
       {allowed.length > 1 && (
-        <div role="tablist" aria-label={t.tabsLabel} className="-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 sm:mx-0 sm:px-0">
+        <div role="tablist" aria-label={t.tabsLabel} className="view-tabs max-sm:[&>button]:basis-[30%]">
           {allowed.map((tab, i) => {
             const selected = tab.id === current?.id;
             return (
@@ -72,10 +71,6 @@ export default function TransportPage() {
                 tabIndex={selected ? 0 : -1}
                 onClick={() => open(tab.id)}
                 onKeyDown={(e) => onKey(e, i)}
-                className={cn(
-                  "-mb-px min-h-[44px] shrink-0 border-b-2 px-3 text-sm sm:px-4 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                  selected ? "border-primary text-text-main" : "border-transparent text-text-muted hover:text-text-main",
-                )}
               >
                 {t.tabs[tab.id]}
               </button>

@@ -5,7 +5,7 @@ type: project
 ---
 
 **Allowed Go imports (enforced by `internal/registry/boundaries_test.go`):**
-core -> nothing internal; store -> nothing; platform -> core, store; system -> store; reports, transport -> core only;
+core -> nothing internal; store -> nothing; platform -> core, store; system -> store; reports, transport, orders -> core only;
 web -> core, platform, registry, store, system, update (NO module); registry and `cmd/server` are the only wiring
 points that list modules. **Frontend (`frontend/src/boundaries.test.ts`):** `platform/` and `ui/` never import
 `modules/` or `app/`; a module imports neither another module nor `app/`.
@@ -24,3 +24,7 @@ them once; the notification tests caught it).
 **Leaks found and fixed earlier (2026-11-06):** web importing transport for the 14:30 reminder (now
 `Module.DailyReminder` + `core.Notifier`); `reports/seed.go` importing platform (now `core.SeedTools`);
 `reports/xlsx_import.go` importing platform name helpers (now `core.NormName`/`CleanName`).
+
+Frontend guard hole fixed 2026-12-19: `src/boundaries.test.ts` used to check only `@/`-alias imports, so relative
+(`../modules/x`), bare `@/modules` and dynamic `import()` crossings passed. It now resolves every import to its folder
+under `src/`. Verified both guards (Go and frontend) by planting violations; they fail as expected.

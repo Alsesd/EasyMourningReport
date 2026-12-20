@@ -14,28 +14,41 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 from playwright.sync_api import sync_playwright
 
+BUSINESS_TIMEZONE = "Europe/Kyiv"
+
 def dismiss_first_login_dialogs(pg):
-    """The first sign-in on a device opens, one after the other, the biometric offer ("Не зараз") and the device
-    setup (notifications / install, "Пізніше"). Decline each until none is left; at least one must have appeared."""
-    seen = 0
-    for _ in range(6):
-        try:
-            pg.wait_for_selector('[role="dialog"]', state="visible", timeout=1500 if seen else 5000)
-        except Exception:
-            break
-        dialog = pg.get_by_role("dialog")
-        for name in ("Не зараз", "Пізніше"):
-            btn = dialog.get_by_role("button", name=name)
-            if btn.count():
-                btn.first.click()
-                seen += 1
-                break
-        else:
-            raise AssertionError("an unexpected dialog is open after sign-in")
-        pg.wait_for_timeout(300)
-    assert seen, "no first-login dialog appeared"
+    """The first password sign-in on a device offers biometric sign-in ("Не зараз"). It is the only dialog over the
+    landing page: the device setup (notifications / install) must wait for the person's second page."""
+    pg.wait_for_selector('[role="dialog"]', state="visible", timeout=5000)
+    dialog = pg.get_by_role("dialog")
+    btn = dialog.get_by_role("button", name="Не зараз")
+    assert btn.count(), "an unexpected dialog is open over the landing page"
+    btn.first.click()
+    pg.wait_for_selector('[role="dialog"]', state="detached", timeout=5000)
+    pg.wait_for_timeout(1500)
+    assert pg.get_by_role("dialog").count() == 0, "the device setup must not open over the landing page"
+
+
+def new_context(browser, *, fresh_device=False, **options):
+    """Keep browser dates aligned with the app's business calendar, not the runner's timezone."""
+    context = browser.new_context(timezone_id=BUSINESS_TIMEZONE, **options)
+    if fresh_device:
+        # A fresh device has not answered the prompt; headless Chromium may deny it by default.
+        context.add_init_script("""
+            if (typeof Notification !== "undefined") {
+                Object.defineProperty(Notification, "permission", { get: () => "default" });
+            }
+        """)
+    return context
+
+
+def dismiss_device_setup(pg):
+    """After the person's second page the device setup (notifications / install) is offered once: «Пізніше»."""
+    pg.wait_for_selector('[role="dialog"]', state="visible", timeout=5000)
+    pg.get_by_role("dialog").get_by_role("button", name="Пізніше").click()
     pg.wait_for_selector('[role="dialog"]', state="detached", timeout=5000)
 
 
@@ -71,6 +84,7 @@ def run_tests():
     env = os.environ.copy()
     env["LEGKYI_DATA_DIR"] = test_dir
     env["ADMIN_PASSWORD"] = "Admin123pass"
+    env["APP_TIMEZONE"] = BUSINESS_TIMEZONE
     env["DEMO"] = "1"
     env["AUTO_UPDATE"] = "0"  # a stamped CI build must never update itself during a test
     env["COOKIE_SECURE"] = "0"
@@ -105,7 +119,7 @@ def run_tests():
             # 1. Store Clerk Flow (Mobile viewport 390x844)
             # -------------------------------------------------------------
             print("\n--- 1. Testing Store Clerk Flow at 390x844 ---")
-            context = browser.new_context(viewport={"width": 390, "height": 844})
+            context = new_context(browser, fresh_device=True, viewport={"width": 390, "height": 844})
             page = context.new_page()
 
             def on_console(msg):
@@ -154,6 +168,13 @@ def run_tests():
             page.wait_for_selector('text=Яблука, кг', timeout=5000)
             today_chip = page.locator('[role="group"][aria-label="Дні місяця"] button[aria-pressed="true"]')
             assert "сьогодні" in (today_chip.get_attribute("aria-label") or ""), "the report must open on today"
+            page.set_viewport_size({"width": 320, "height": 700})
+            page.wait_for_function("""() => {
+                const day = document.querySelector('[aria-label="Дні місяця"] button[aria-pressed="true"]');
+                const box = day.getBoundingClientRect(), strip = day.parentElement.getBoundingClientRect();
+                return box.left >= strip.left - 1 && box.right <= strip.right + 1;
+            }""")
+            page.set_viewport_size({"width": 390, "height": 844})
             print("Store report loaded on today's day with products!")
 
             # Verify store name
@@ -208,6 +229,7 @@ def run_tests():
             # Transport desk: the same user places an order for today
             page.locator('nav[aria-label="Внутрішній портал"]:visible').get_by_role("link", name="Транспорт").click()
             page.wait_for_url("**/admin/transport", timeout=5000)
+            dismiss_device_setup(page)
             page.click('button:has-text("Нове замовлення")')
             page.fill('#order-deceased', "Тестовий Т. Т.")
             # The car is a required pick from the fleet. DEMO seeds four cars and books АА 1234 ВВ for the demo
@@ -267,7 +289,7 @@ def run_tests():
             context.close()
 
             # The second desk orders milk for the same run
-            desk2 = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True)
+            desk2 = new_context(browser, viewport={"width": 390, "height": 844}, is_mobile=True)
             page2 = desk2.new_page()
             page2.on("console", on_console)
             page2.on("pageerror", lambda err: console_errors.append(f"[pageerror] {err}"))
@@ -306,7 +328,7 @@ def run_tests():
             # 2. Admin Flow (Desktop viewport 1280x800)
             # -------------------------------------------------------------
             print("\n--- 2. Testing Admin Flow at 1280x800 ---")
-            admin_context = browser.new_context(viewport={"width": 1280, "height": 800})
+            admin_context = new_context(browser, fresh_device=True, viewport={"width": 1280, "height": 800})
             admin_page = admin_context.new_page()
             admin_page.on("console", on_console)
             admin_page.on("pageerror", lambda err: console_errors.append(f"[pageerror] {err}"))
@@ -404,9 +426,18 @@ def run_tests():
             admin_page.goto("http://127.0.0.1:8888/admin/reports")
             admin_page.wait_for_load_state("networkidle")
 
-            # Download XLSX test
-            xlsx_link = admin_page.locator('a[href*="/admin/summary.xlsx"]')
-            print("Found XLSX export link:", xlsx_link.get_attribute("href"))
+            # One of the demo divisions submitted. The compact download control keeps its name on phones.
+            progress = admin_page.get_by_role("progressbar", name="Надіслано 1 з 2")
+            assert progress.evaluate("el => el.position") == 0.5
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            xlsx_link = admin_page.get_by_role("link", name="Завантажити Excel")
+            assert xlsx_link.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
+            with admin_page.expect_download() as download:
+                xlsx_link.click()
+            with ZipFile(download.value.path()) as workbook:
+                assert "xl/workbook.xml" in workbook.namelist()
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            print("Submission progress and mobile Excel download verified!")
 
             # Navigate to Reports
             admin_page.click('a:visible:has-text("Звіти")')
@@ -418,6 +449,7 @@ def run_tests():
             report_card = admin_page.locator('a:has-text("Підрозділ 1")').first
             report_card.click()
             admin_page.wait_for_url("**/admin/reports/**", timeout=5000)
+            dismiss_device_setup(admin_page)  # the first in-app move to another page
             admin_page.wait_for_selector('text=Підрозділ 1', timeout=5000)
             print("Navigated to Report Detail:", admin_page.url)
             # The month is kept by days: open the day the store submitted
@@ -437,7 +469,8 @@ def run_tests():
             admin_page.get_by_role("combobox", name="День для перегляду").select_option(index=0)
             admin_page.wait_for_selector('text=Товари за день', timeout=5000)
             assert "day=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
-            admin_page.get_by_role("tab", name="За місяць").click()
+            admin_page.get_by_role("tab", name="За день").press("ArrowRight")
+            assert admin_page.get_by_role("tab", name="За місяць").evaluate("el => document.activeElement === el")
             admin_page.wait_for_selector('text=Товари за місяць', timeout=5000)
             assert "period=" in (admin_page.locator('a[href*="/admin/summary.xlsx"]').get_attribute("href") or "")
             admin_page.locator('a:has-text("Підрозділ 1")').first.click()
@@ -446,7 +479,7 @@ def run_tests():
             print("Day and month tabs work; the month report is read-only!")
 
             # Administration hub -> products (a section contributed by the reports module)
-            admin_page.click('aside a:has-text("Адміністрування")')
+            admin_page.get_by_role("link", name="Адміністрування", exact=True).click()
             admin_page.wait_for_url("**/admin/manage", timeout=5000)
             admin_page.wait_for_selector('text=Облікові записи', timeout=5000)
             admin_page.locator('a:visible:has-text("Товари й ціни")').first.click()
@@ -495,6 +528,28 @@ def run_tests():
             print("Navigated to Logs. Total logs rows:", admin_page.locator("#audit-entries li").count())
             assert admin_page.locator("text=Тестовий Чай").count() > 0, "Audit log should mention the created product"
             print("Audit log entry verified!")
+
+            # The same administrator changes screen size with a page open and uses the phone menu.
+            admin_page.set_viewport_size({"width": 320, "height": 700})
+            admin_page.emulate_media(reduced_motion="reduce")
+            picker = admin_page.get_by_role("button", name="Розділи адміністрування: Журнал дій")
+            picker.click()
+            admin_page.get_by_role("menuitem", name="Користувачі").click()
+            admin_page.wait_for_url("**/admin/manage/users")
+            admin_page.get_by_role("button", name="Додати користувача").wait_for()
+            admin_page.get_by_role("button", name="Вигляд: тема й розмір").click()
+            admin_page.get_by_role("menuitemradio", name="Темна тема").click()
+            admin_page.locator('html[data-theme="dark"]').wait_for()
+            portal = admin_page.get_by_role("navigation", name="Внутрішній портал")
+            assert portal.get_by_role("link", name="Адмін").get_attribute("aria-current") == "page"
+            assert portal.locator("a span").evaluate_all(
+                "(labels) => labels.length > 0 && labels.every(el => el.scrollWidth <= el.clientWidth)"
+            ), "the phone navigation clips a destination"
+            assert admin_page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "unexpected horizontal scrolling"
+            admin_page.set_viewport_size({"width": 1280, "height": 800})
+            admin_page.get_by_role("navigation", name="Розділи адміністрування").wait_for()
+            assert admin_page.get_by_role("link", name="Користувачі", exact=True).get_attribute("aria-current") == "page"
+            print("Phone section picker, dark theme and desktop navigation verified!")
 
             admin_context.close()
             browser.close()

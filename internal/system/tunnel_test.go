@@ -405,3 +405,20 @@ func TestNoResolverFailureNamesTheFix(t *testing.T) {
 		t.Errorf("unrelated line altered: %q", got)
 	}
 }
+
+func TestDevModeNeverStartsTheTunnel(t *testing.T) {
+	f := newFixture(t)
+	f.binary(fakeCloudflared)
+	f.tun.Off = true
+	f.env["TUNNEL_ENABLED"], f.env["TUNNEL_TOKEN"] = "1", "x"
+	f.tun.SetAutostart(true)
+	if f.tun.StartIfEnabled() != nil {
+		t.Fatal("development mode: no tunnel at start-up")
+	}
+	if s := f.tun.Start("y", true); s.State != "error" || !strings.Contains(s.Error, "Dev-збірка") {
+		t.Fatalf("development mode: the admin page cannot start it: %+v", s)
+	}
+	if s := f.tun.Status(); s.State == "running" || s.State == "starting" {
+		t.Fatalf("nothing runs: %+v", s)
+	}
+}

@@ -1,6 +1,8 @@
 // Versioned app-shell service worker: caches app shell & static assets, falls back to /offline when disconnected.
-const CACHE = "legkyi-zvit-v23";
+const CACHE = "legkyi-zvit-v24";
 const PRECACHE = [
+  "/static/favicon.svg",
+  "/static/badge-96.png",
   "/offline",
   "/static/icon-192.png",
   "/static/icon-512.png",
@@ -68,7 +70,7 @@ self.addEventListener("push", event => {
     body: data.body || "",
     tag: "legkyi-" + (data.id || "msg"),
     icon: "/static/icon-192.png",
-    badge: "/static/icon-192.png",
+    badge: "/static/badge-96.png",
     data: { link: data.link || "/", id: data.id || 0 }
   }));
 });

@@ -247,11 +247,90 @@ var goOwned = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_push_subscriptions_user ON push_subscriptions (user_id)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_dedupe ON notifications (user_id, dedupe_key) WHERE dedupe_key != ''`,
+	// Order desk dev: a draft order's 20-minute reservation of a place or a car («Забронювати на 20 хв»). One row per
+	// resource; ref names the client order ("orders:<id>"). A row counts as busy only while until (unix) is in the
+	// future; expired rows are deleted at day close. start_at/end_at are wall-clock "YYYY-MM-DD HH:MM" like the orders.
+	`CREATE TABLE IF NOT EXISTS transport_holds (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ref TEXT NOT NULL,
+		organisation_id INTEGER NOT NULL,
+		user_name TEXT NOT NULL DEFAULT '',
+		service_date TEXT NOT NULL,
+		part TEXT NOT NULL,
+		car TEXT NOT NULL DEFAULT '',
+		car_text TEXT NOT NULL DEFAULT '',
+		car_id INTEGER NOT NULL DEFAULT 0,
+		place_id INTEGER NOT NULL DEFAULT 0,
+		place_name TEXT NOT NULL DEFAULT '',
+		place_kind TEXT NOT NULL DEFAULT '',
+		start_at TEXT NOT NULL,
+		end_at TEXT NOT NULL,
+		until INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_transport_holds_date ON transport_holds (service_date)`,
+	`CREATE INDEX IF NOT EXISTS ix_transport_holds_ref ON transport_holds (ref)`,
+	// Order desk dev (internal/orders): the client's order. status draft | placed | cancelled. booking is the desk's
+	// choice of ritual place and cars as JSON (after «Готово» the transport booking is the truth). revision grows with every
+	// save (a save based on an older one is refused). hold_until mirrors the last 20-minute hold (0 = none).
+	`CREATE TABLE IF NOT EXISTS orders (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		organisation_id INTEGER NOT NULL REFERENCES organisations (id),
+		status TEXT NOT NULL,
+		service_date TEXT NOT NULL,
+		deceased TEXT NOT NULL DEFAULT '',
+		notes TEXT NOT NULL DEFAULT '',
+		military INTEGER NOT NULL DEFAULT 0,
+		booking TEXT NOT NULL DEFAULT '{}',
+		hold_until INTEGER NOT NULL DEFAULT 0,
+		revision INTEGER NOT NULL DEFAULT 0,
+		created_by_id INTEGER,
+		created_by_name TEXT NOT NULL DEFAULT '',
+		updated_by_name TEXT NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL,
+		placed_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_orders_org ON orders (organisation_id, status, service_date)`,
+	// A goods or services line: name and unit price are snapshots taken from the catalogue when the line was chosen.
+	// Goods lines carry the preparation tick (prepared_at 0 = not prepared) and an optional ready-by time.
+	`CREATE TABLE IF NOT EXISTS order_items (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+		position INTEGER NOT NULL,
+		kind TEXT NOT NULL,
+		product_id INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		unit_price_cents INTEGER NOT NULL,
+		quantity INTEGER NOT NULL CHECK (quantity > 0),
+		ready_by TEXT NOT NULL DEFAULT '',
+		prepared_at INTEGER NOT NULL DEFAULT 0,
+		prepared_by_name TEXT NOT NULL DEFAULT ''
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_order_items_order ON order_items (order_id)`,
+	// The order's history: created, hold, hold_released, placed, correction (note = reason, lines = what changed),
+	// cancelled, prepared, unprepared.
+	`CREATE TABLE IF NOT EXISTS order_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		order_id INTEGER NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+		at INTEGER NOT NULL,
+		user_id INTEGER,
+		user_name TEXT NOT NULL DEFAULT '',
+		kind TEXT NOT NULL,
+		note TEXT NOT NULL DEFAULT '',
+		lines TEXT NOT NULL DEFAULT '[]'
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_order_events_order ON order_events (order_id)`,
 }
 
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
 // not touch an existing table, so each one is added once with ALTER TABLE (a constant default keeps old rows valid).
 var goOwnedColumns = []struct{ table, column, def string }{
+	// Order desk dev: goods are prepared for an order, services are only listed. Every older product is goods.
+	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
+	// A transport order made from a client order (orders dev): its ref ("orders:<id>"); '' for a desk's own order.
+	{"transport_orders", "source_ref", "TEXT NOT NULL DEFAULT ''"},
+	// The order desk's general fields (the owner's contract form), JSON.
+	{"orders", "details", "TEXT NOT NULL DEFAULT '{}'"},
 	{"transport_orders", "is_military", "INTEGER NOT NULL DEFAULT 0"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},
@@ -298,7 +377,7 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 // GoOwnedTables are the table names created from goOwned.
 var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
 	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
-	"transport_places"}
+	"transport_places", "transport_holds", "orders", "order_items", "order_events"}
 
 type object struct {
 	kind, name, table, sql string

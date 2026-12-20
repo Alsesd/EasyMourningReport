@@ -36,9 +36,13 @@ func (l *LoginLimiter) recent(key string) []time.Time {
 	for i < len(q) && q[i].Before(cutoff) {
 		i++
 	}
-	q = q[i:]
-	l.fails[key] = q
-	return q
+	// A lookup (including a throttled attempt) must never create an empty bucket.
+	if i == len(q) {
+		delete(l.fails, key)
+		return nil
+	}
+	l.fails[key] = q[i:]
+	return q[i:]
 }
 
 // RetryAfter returns seconds until the next attempt is allowed (0 = allowed now).
@@ -67,9 +71,7 @@ func (l *LoginLimiter) RecordFailure(ip, login string) {
 	}
 	if len(l.fails) > 5000 { // drop expired entries so random logins cannot grow memory forever
 		for k := range l.fails {
-			if len(l.recent(k)) == 0 {
-				delete(l.fails, k)
-			}
+			l.recent(k)
 		}
 	}
 }

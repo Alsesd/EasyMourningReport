@@ -9,8 +9,10 @@ import (
 	"slices"
 	"time"
 
+	"legkyi/internal/config"
 	"legkyi/internal/core"
 	"legkyi/internal/management"
+	"legkyi/internal/orders"
 	"legkyi/internal/platform"
 	"legkyi/internal/reports"
 	"legkyi/internal/transport"
@@ -18,8 +20,23 @@ import (
 
 type Registry struct{ Modules []core.Module }
 
+// Dev modules (the order desk) are installed only in a dev build (config.Dev, true on the dev branch). In main
+// the orders module does not exist: no routes, permissions or menu entry; its tables stay empty and transport behaves
+// as without it.
 func Installed() *Registry {
-	return &Registry{Modules: []core.Module{platform.Module, reports.Module, transport.Module, management.Module}}
+	return installed(config.Dev)
+}
+
+// Main is the module set of a main build, without the dev modules. The frozen API contracts describe it, so the
+// contract test runs against it even on the dev branch: the dev must not change what main serves.
+func Main() *Registry { return installed(false) }
+
+func installed(devOrders bool) *Registry {
+	mods := []core.Module{platform.Module, reports.Module, transport.Module, management.Module}
+	if devOrders {
+		mods = append(mods, orders.Module)
+	}
+	return &Registry{Modules: mods}
 }
 
 func (r *Registry) Permission(code string) (core.Module, core.Permission, bool) {

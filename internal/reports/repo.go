@@ -16,6 +16,7 @@ type Product struct {
 	PriceCents int64
 	Active     bool
 	Archived   bool
+	Kind       string // core.ProductGoods or core.ProductService
 }
 
 // InForm: products that appear in new report forms.
@@ -38,7 +39,7 @@ type Item struct {
 
 // LoadProducts returns products ordered by name (SQL binary collation).
 func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any) ([]Product, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived FROM products "+where+" ORDER BY name", args...)
+	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived, kind FROM products "+where+" ORDER BY name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 	for rows.Next() {
 		var p Product
 		var a, ar int
-		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar, &p.Kind); err != nil {
 			return nil, err
 		}
 		p.Active, p.Archived = a != 0, ar != 0
@@ -57,8 +58,11 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 }
 
 // insertProduct adds an active product with its base price (BasePeriod) and returns its id.
-func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64) (int64, error) {
-	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived) VALUES (?, ?, 1, 0)", name, cents)
+func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string) (int64, error) {
+	if kind == "" {
+		kind = core.ProductGoods
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind) VALUES (?, ?, 1, 0, ?)", name, cents, kind)
 	if err != nil {
 		return 0, err
 	}
@@ -311,6 +315,8 @@ type InactiveRow struct {
 	Sum      int64
 }
 
+type quantities struct{ regular, calc int64 }
+
 // BuildLines builds the report form rows for a period, keeping the two quantities independent.
 func BuildLines(ctx context.Context, q core.Querier, period string, items []Item, calcEnabled bool) ([]LineRow, []InactiveRow, int64, error) {
 	history, err := LoadHistory(ctx, q)
@@ -321,61 +327,53 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	saved, savedCalc := map[int64]map[int64]int64{}, map[int64]map[int64]int64{}
+	saved := map[int64]map[int64]quantities{} // product -> price -> quantities
 	for _, it := range items {
 		if saved[it.ProductID] == nil {
-			saved[it.ProductID], savedCalc[it.ProductID] = map[int64]int64{}, map[int64]int64{}
+			saved[it.ProductID] = map[int64]quantities{}
 		}
-		saved[it.ProductID][it.UnitPrice] += it.Quantity
-		savedCalc[it.ProductID][it.UnitPrice] += it.QuantityCalc
+		cell := saved[it.ProductID][it.UnitPrice]
+		cell.regular += it.Quantity
+		cell.calc += it.QuantityCalc
+		saved[it.ProductID][it.UnitPrice] = cell
 	}
 	rows, inactive := []LineRow{}, []InactiveRow{}
 	var inactiveTotal int64
 	for _, p := range products {
-		sp, cp := saved[p.ID], savedCalc[p.ID]
-		union := map[int64]int64{}
-		for k := range sp {
-			union[k] = 0
+		byPrice := saved[p.ID]
+		var prices []int64
+		for pr, qty := range byPrice {
+			if qty.regular > 0 || qty.calc > 0 {
+				prices = append(prices, pr)
+			}
 		}
-		for k := range cp {
-			union[k] = 0
-		}
+		slices.Sort(prices)
 		if p.InForm() {
 			derived := OfferedPrices(HistoryOf(history, p), period)
-			var extra []int64
-			for _, pr := range slices.Sorted(maps.Keys(union)) {
-				if !slices.Contains(derived, pr) && (sp[pr] > 0 || cp[pr] > 0) {
-					extra = append(extra, pr)
-				}
-			}
 			row := LineRow{ID: p.ID, Name: p.Name, Repriced: len(derived) > 1, Inputs: []InputRow{}}
-			for _, l := range LineLabels(derived, extra) {
-				in := InputRow{Price: l.Price, Qty: sp[l.Price], QtyCalc: cp[l.Price], Label: l.Label}
+			for _, l := range LineLabels(derived, prices) {
+				qty := byPrice[l.Price]
+				in := InputRow{Price: l.Price, Qty: qty.regular, QtyCalc: qty.calc, Label: l.Label}
 				row.Inputs = append(row.Inputs, in)
 				row.Sum += in.Price * in.Qty
 			}
 			rows = append(rows, row)
 			continue
 		}
-		var prices []int64
-		for _, pr := range slices.Sorted(maps.Keys(union)) {
-			if sp[pr] > 0 || cp[pr] > 0 {
-				prices = append(prices, pr)
-			}
-		}
 		var parts []string
 		for _, pr := range prices {
-			if sp[pr] != 0 {
-				parts = append(parts, itoa(sp[pr])+" × "+FormatMoney(pr))
+			qty := byPrice[pr]
+			if qty.regular != 0 {
+				parts = append(parts, FormatInt(qty.regular)+" × "+FormatMoney(pr))
 			}
-			if calcEnabled && cp[pr] != 0 {
-				parts = append(parts, "по розрахунку: "+itoa(cp[pr])+" × "+FormatMoney(pr))
+			if calcEnabled && qty.calc != 0 {
+				parts = append(parts, "по розрахунку: "+FormatInt(qty.calc)+" × "+FormatMoney(pr))
 			}
 		}
 		if len(parts) > 0 {
 			var sum int64
-			for pr, qn := range sp {
-				sum += pr * qn
+			for pr, qty := range byPrice {
+				sum += pr * qty.regular
 			}
 			inactive = append(inactive, InactiveRow{Name: p.Name, Archived: p.Archived, Lines: strings.Join(parts, "; "), Sum: sum})
 			inactiveTotal += sum
@@ -383,8 +381,6 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 	}
 	return rows, inactive, inactiveTotal, nil
 }
-
-func itoa(n int64) string { return FormatInt(n) }
 
 type SummaryStore struct {
 	ID                 int64
@@ -429,17 +425,18 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 			query += " AND s.status = 'submitted'"
 		}
 	}
+	// Finish reading settings before opening the item cursor. A second concurrent
+	// read here could wait indefinitely when all pool connections serve summaries.
+	enabled, err := CalculationEnabledIDs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	rs, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	enabled, err := CalculationEnabledIDs(ctx, q)
-	if err != nil {
-		rs.Close()
-		return nil, err
-	}
-	qty, calc, amt := map[cellKey]int64{}, map[cellKey]int64{}, map[cellKey]int64{}
-	dataPids, dataSids := map[int64]bool{}, map[int64]bool{}
+	cells := map[cellKey]quantities{}
+	dataSids := map[int64]bool{}
 	dataPrices := map[int64]map[int64]bool{}
 	for rs.Next() {
 		var sid, pid, n, cn, price int64
@@ -447,17 +444,22 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 			rs.Close()
 			return nil, err
 		}
-		k := cellKey{pid, price, sid}
-		qty[k] += n
-		calc[k] += cn
-		amt[k] += n * price
-		if n != 0 || (cn != 0 && enabled[sid]) {
-			dataPids[pid], dataSids[sid] = true, true
-			if dataPrices[pid] == nil {
-				dataPrices[pid] = map[int64]bool{}
-			}
-			dataPrices[pid][price] = true
+		if !enabled[sid] {
+			cn = 0
 		}
+		if n == 0 && cn == 0 {
+			continue
+		}
+		k := cellKey{pid, price, sid}
+		cell := cells[k]
+		cell.regular += n
+		cell.calc += cn
+		cells[k] = cell
+		dataSids[sid] = true
+		if dataPrices[pid] == nil {
+			dataPrices[pid] = map[int64]bool{}
+		}
+		dataPrices[pid][price] = true
 	}
 	rs.Close()
 	if err := rs.Err(); err != nil {
@@ -467,7 +469,7 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 	if err != nil {
 		return nil, err
 	}
-	sum := &Summary{Stores: []SummaryStore{}, Rows: []SummaryRow{}, StoreTotals: []int64{}}
+	sum := &Summary{Stores: []SummaryStore{}, Rows: []SummaryRow{}}
 	for orgRows.Next() {
 		var s SummaryStore
 		var arch int
@@ -481,6 +483,10 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		}
 	}
 	orgRows.Close()
+	if err := orgRows.Err(); err != nil {
+		return nil, err
+	}
+	sum.StoreTotals = make([]int64, len(sum.Stores))
 	history, err := LoadHistory(ctx, q)
 	if err != nil {
 		return nil, err
@@ -490,55 +496,33 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		return nil, err
 	}
 	for _, p := range all {
-		if !p.InForm() && !dataPids[p.ID] {
+		if !p.InForm() && len(dataPrices[p.ID]) == 0 {
 			continue
 		}
 		offered := OfferedPrices(HistoryOf(history, p), period)
-		var extra []int64
-		for _, pr := range slices.Sorted(maps.Keys(dataPrices[p.ID])) {
-			if !slices.Contains(offered, pr) {
-				extra = append(extra, pr)
+		saved := slices.Sorted(maps.Keys(dataPrices[p.ID]))
+		for _, line := range LineLabels(offered, saved) {
+			row := SummaryRow{Name: p.Name, Price: line.Price, Label: line.Label,
+				Cells: make([]int64, len(sum.Stores)), CalculationCells: make([]int64, len(sum.Stores))}
+			for i, s := range sum.Stores {
+				cell := cells[cellKey{p.ID, line.Price, s.ID}]
+				row.Cells[i], row.CalculationCells[i] = cell.regular, cell.calc
+				row.Qty += cell.regular
+				row.CalcQty += cell.calc
+				sum.StoreTotals[i] += cell.regular * line.Price
 			}
-		}
-		prices := append(append([]int64(nil), offered...), extra...)
-		labelBy := map[int64]string{}
-		for _, l := range LineLabels(offered, extra) {
-			labelBy[l.Price] = l.Label
-		}
-		for _, price := range prices {
-			row := SummaryRow{Name: p.Name, Price: price, Label: labelBy[price], Cells: []int64{}, CalculationCells: []int64{}}
-			for _, s := range sum.Stores {
-				k := cellKey{p.ID, price, s.ID}
-				row.Cells = append(row.Cells, qty[k])
-				c := int64(0)
-				if s.CalculationEnabled {
-					c = calc[k]
-				}
-				row.CalculationCells = append(row.CalculationCells, c)
-				row.Qty += qty[k]
-				row.CalcQty += c
-				row.Sum += amt[k]
-			}
+			row.Sum = row.Qty * line.Price
+			sum.Grand += row.Sum
 			if len(offered) >= 2 || row.Label == "saved" {
 				names := map[string]string{"old": "стара ціна", "new": "нова ціна", "saved": "раніше збережена"}
 				n := names[row.Label]
 				if n == "" {
 					n = "ціна"
 				}
-				row.Note = FormatMoney(price) + " · " + n
+				row.Note = FormatMoney(row.Price) + " · " + n
 			}
 			sum.Rows = append(sum.Rows, row)
 		}
-	}
-	for _, s := range sum.Stores {
-		var t int64
-		for pid := range dataPids {
-			for price := range dataPrices[pid] {
-				t += amt[cellKey{pid, price, s.ID}]
-			}
-		}
-		sum.StoreTotals = append(sum.StoreTotals, t)
-		sum.Grand += t
 	}
 	return sum, nil
 }

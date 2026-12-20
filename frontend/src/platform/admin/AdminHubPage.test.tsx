@@ -49,8 +49,8 @@ const overview: AdminOverviewDTO = {
 };
 
 const products: ProductDTO[] = [
-  { id: 1, name: "Свічка поминальна", price_cents: 2500, active: true, archived: false, used_count: 5, month_prices_cents: [2500] },
-  { id: 3, name: "Старий товар в архіві", price_cents: 1000, active: false, archived: true, used_count: 1, month_prices_cents: [1000] },
+  { id: 1, name: "Свічка поминальна", price_cents: 2500, active: true, archived: false, kind: "goods", used_count: 5, month_prices_cents: [2500] },
+  { id: 3, name: "Старий товар в архіві", price_cents: 1000, active: false, archived: true, kind: "goods", used_count: 1, month_prices_cents: [1000] },
 ];
 const reportSettings: ReportSettingsDTO[] = [
   { organisation_id: 1, organisation_name: "Магазин Центр", archived: false, calculation_enabled: true, reports_count: 3 },
@@ -103,6 +103,21 @@ describe("AdminHubPage", () => {
   it("names the current section on the phone picker", () => {
     renderAt(admin, "/admin/manage/users");
     expect(screen.getByRole("button", { name: "Розділи адміністрування: Користувачі" })).toBeDefined();
+  });
+
+  it("lets an administrator recover from a failed overview request", async () => {
+    const request = globalThis.fetch;
+    let offline = true;
+    globalThis.fetch = (url, init) => {
+      if (offline && String(url).endsWith("/admin/overview")) {
+        offline = false;
+        return Promise.reject(new Error("offline"));
+      }
+      return request(url, init);
+    };
+    renderAt(admin, "/admin/manage");
+    fireEvent.click(await screen.findByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByText("Облікові записи")).toBeDefined();
   });
 
   it("shows the overview with figures that link to their sections", async () => {

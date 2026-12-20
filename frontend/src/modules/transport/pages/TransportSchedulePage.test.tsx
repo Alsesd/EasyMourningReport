@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import TransportSchedulePage, { carryingOrders } from "./TransportSchedulePage";
@@ -22,8 +22,28 @@ describe("carrying schedule", () => {
       carry(3, "10:00", { status: "rejected" }),
       carry(4, "11:00", { status: "cancelled" }),
       carry(5, "08:00", { carriers: null }),
+      carry(6, "11:20", { status: "bumped" }),
     ]);
     expect(rows.map((o) => o.id)).toEqual([2, 1]);
+  });
+
+  it("keeps a failed schedule out of print and retries the same day", async () => {
+    const orders = vi.spyOn(transportApi, "orders").mockRejectedValueOnce(new Error("Недоступно")).mockResolvedValue([carry(1, "11:00")]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/admin/transport/schedule?date=2026-11-06"]}>
+          <TransportSchedulePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect((await screen.findByRole("alert")).textContent).toContain("Недоступно");
+    expect(screen.queryByText("На цей день виносів немає.")).toBeNull();
+    const print = screen.getByRole("button", { name: /Друкувати/ }) as HTMLButtonElement;
+    expect(print.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
+    await screen.findByText("Покійний 1");
+    expect(orders).toHaveBeenLastCalledWith({ date: "2026-11-06" });
+    expect(print.disabled).toBe(false);
   });
 
   it("prints who carries where and when, and flags a missing crew", async () => {

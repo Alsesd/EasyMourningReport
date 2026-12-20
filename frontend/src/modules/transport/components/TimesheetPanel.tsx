@@ -654,7 +654,7 @@ function DayDetail({
                       {t.militaryBadge}
                     </span>
                   )}
-                  {b.source === "run" ? <RunStatusWord status={b.status} /> : <OrderStatus status={b.status} />}
+                  {b.source === "run" ? <RunStatusWord status={b.status} /> : b.source === "hold" ? <span className="whitespace-nowrap text-sm font-medium text-text-muted">{s.hold}</span> : <OrderStatus status={b.status} />}
                 </span>
               </li>
             );

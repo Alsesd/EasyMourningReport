@@ -72,6 +72,16 @@ describe("TransportPage", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("distinguishes a failed load from a day without orders", async () => {
+    vi.spyOn(transportApi, "orders").mockRejectedValueOnce(new Error("Недоступно")).mockResolvedValue([]);
+    renderPage(base);
+    await screen.findByText("Недоступно");
+    const empty = "На цей день ваш підрозділ ще не подав замовлень.";
+    expect(screen.queryByText(empty)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByText(empty)).toBeDefined();
+  });
+
   it("shows a desk its orders in time order with delivery and carriers together", async () => {
     vi.spyOn(transportApi, "orders").mockResolvedValue([
       order({ id: 1, deceased: "Ранній", sort_time: "08:30", carriers: { car_number: "АА 1111 АА", departure: "Морг", count: 6, time: "08:30", cemetery_number: "", stops: ["Церква"], final, time_from_ritual: false } }),

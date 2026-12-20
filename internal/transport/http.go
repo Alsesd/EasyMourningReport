@@ -641,6 +641,9 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 var errCarRequired = core.HTTPError{Status: 409, Code: "car_required",
 	Detail: "Призначте авто для кожної частини замовлення, перш ніж прийняти його."}
 
+// errFromClientOrder: an order booked from the order desk (orders dev) changes only through that client order.
+var errFromClientOrder = core.HTTPError{Status: 409, Detail: "Це замовлення оформлене на столі замовлень: змініть або скасуйте його через «Замовлення»."}
+
 var errOrderLocked = core.HTTPError{Status: 409, Detail: "Замовлення вже розглянуто диспетчером, змінити його не можна."}
 
 func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -658,6 +661,9 @@ func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		o, err := a.loadOwnOrder(r, tx, p, id)
 		if err != nil {
 			return err
+		}
+		if o.SourceRef != "" {
+			return errFromClientOrder
 		}
 		if o.Status != Submitted && o.Status != Bumped {
 			return errOrderLocked
@@ -696,6 +702,9 @@ func (a *api) cancelTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		o, err := a.loadOwnOrder(r, tx, p, id)
 		if err != nil {
 			return err
+		}
+		if o.SourceRef != "" {
+			return errFromClientOrder
 		}
 		if o.Status != Submitted && o.Status != Bumped {
 			return core.HTTPError{Status: 409, Detail: "Замовлення вже розглянуто диспетчером. Зв’яжіться з ним, щоб скасувати."}
@@ -828,7 +837,7 @@ func militaryMark(m bool) string {
 // trip (in_progress); otherwise it takes the car: each order it meets is bumped, which keeps the order (and its
 // hall), drops its car and tells the desk (history and audit).
 func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID int64, p *core.Caller, name, ip string) error {
-	conflicts, err := FindConflicts(ctx, tx, in, excludeID)
+	conflicts, err := FindConflicts(ctx, tx, in, excludeID, a.Now())
 	if err != nil || len(conflicts) == 0 {
 		return err
 	}
@@ -839,6 +848,11 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 	}
 	if !in.Military {
 		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0])}
+	}
+	for _, c := range conflicts {
+		if c.Hold { // a reservation is not an order: there is nothing to bump, the desk must wait or choose another car
+			return core.HTTPError{Status: 409, Detail: busyText(c)}
+		}
 	}
 	for _, c := range conflicts {
 		if c.RunID != 0 { // a goods run has no "bumped" state: the army cannot take its car

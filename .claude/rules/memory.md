@@ -3,6 +3,10 @@
 The memory lives IN THE REPOSITORY: `.claude/memory/` (index `MEMORY.md`). Cloud containers are ephemeral, so never keep
 memory only under `~/.claude`. Read and edit the files there and commit them with the work they describe.
 
+On a local machine the structured-memory skill's path `~/.claude/projects/<project-path>/memory/` is a symlink to
+this folder (`ln -s "$PWD/.claude/memory" ~/.claude/projects/-home-...-EasyMourningReport/memory`), so the harness
+auto-memory and the skill write here too. Never replace the link with a real folder or move files out of the repo.
+
 ## Recall — Before Responding
 
 Check memory when the message involves past decisions, preferences, system

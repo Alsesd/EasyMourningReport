@@ -14,6 +14,13 @@ export function landingPathFor(session: SessionDTO | null | undefined): string {
   return candidates[0]?.path ?? "/admin/settings";
 }
 
+/** The menu entry that is the person's home goes first: where they start is where they look first. Other entries keep their order. */
+export function homeFirst<T extends { to: string }>(items: T[], landing: string): T[] {
+  const path = landing.split("?")[0];
+  const home = items.find((item) => path === item.to || path.startsWith(`${item.to}/`));
+  return home ? [home, ...items.filter((item) => item !== home)] : items;
+}
+
 export function useLandingPath(): string {
   const { session } = useAuth();
   return landingPathFor(session);

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="512" height="512">
+  <!-- Keep the book and DEV label inside the central 80% maskable circle. -->
+  <path fill="#76ead0" d="M0 0h40v40H0z"/>
+  <path fill="#087667" d="M7 11l12 4v14L7 24z"/>
+  <path fill="#10263a" d="M33 11l-12 4v14l12-5z"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#10263a" stroke-width="2.6" d="M12 7.5l8 3 8-3"/>
+    <path stroke="white" stroke-width="2.6" d="M13 18l5 5 10-10"/>
+  </g>
+  <rect x="10" y="26" width="20" height="8.5" rx="3" fill="#bd0a61"/>
+  <path fill="none" stroke="white" stroke-width="1.1" stroke-linejoin="round"
+        d="M13.4 28.2v4.1h1.3a2.05 2.05 0 0 0 0-4.1zM21.6 28.2h-3v4.1h3m-3-2.1h2.6M23 27.9l1.8 4.4 1.8-4.4"/>
+</svg>

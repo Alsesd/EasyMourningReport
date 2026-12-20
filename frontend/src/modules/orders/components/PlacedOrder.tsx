@@ -1,0 +1,473 @@
+/**
+ * A placed (or cancelled) order: read-only until «Коригування». The card shows the transport booking as the dispatcher
+ * holds it now, the goods with their preparation ticks, the services, the sums and the history. «Коригування» asks
+ * for a reason, opens the form (no autosave) and saves every change in one step; «Скасувати замовлення» also asks
+ * for a reason.
+ */
+
+import { useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Ban, ChevronDown, PencilLine, Printer } from "lucide-react";
+import { Link } from "react-router-dom";
+import { buttonClass } from "@/ui/Button";
+import { useAuth } from "@/platform/auth/AuthContext";
+import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
+import { Button } from "@/ui/Button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/Dialog";
+import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { cn } from "@/ui/utils";
+import { errorCode, ordersApi } from "../api";
+import { formFromOrder, toInput, type OrderForm } from "../draft";
+import { formatCurrency, formatDayReadable, uk } from "../i18n";
+import { OP } from "../permissions";
+import type { Catalog, Order, OrderItem, Problem } from "../types";
+import { History, stamp } from "./History";
+import { CorrectionEditor } from "./CorrectionEditor";
+
+const t = uk.orders;
+
+function ReasonDialog({
+  open,
+  title,
+  text,
+  action,
+  destructive,
+  busy,
+  onCancel,
+  onSubmit,
+}: {
+  open: boolean;
+  title: string;
+  text: string;
+  action: string;
+  destructive?: boolean;
+  busy?: boolean;
+  onCancel: () => void;
+  onSubmit: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (reason.trim().length < 3) {
+              setError(t.reasonShort);
+              return;
+            }
+            onSubmit(reason.trim());
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{text}</DialogDescription>
+          </DialogHeader>
+          <label className="mt-4 block">
+            <span className="mb-1.5 block text-sm font-medium text-text-main">{t.reason}</span>
+            <textarea
+              autoFocus
+              rows={3}
+              maxLength={500}
+              value={reason}
+              placeholder={t.reasonPlaceholder}
+              aria-invalid={Boolean(error)}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setError("");
+              }}
+              className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            {error && <span className="mt-1 block text-sm text-destructive">{error}</span>}
+          </label>
+          <DialogFooter className="mt-4">
+            <Button type="button" variant="ghost" onClick={onCancel}>
+              {uk.common.cancel}
+            </Button>
+            <Button type="submit" variant={destructive ? "destructive" : "primary"} isLoading={busy}>
+              {action}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A tighter card section for the read-only order card. */
+function CompactSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={`${id}-title`} className="space-y-2 rounded-card border border-border bg-surface p-4">
+      <h2 id={`${id}-title`} className="text-lg font-semibold text-text-main">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** One goods line with its tick (for those who prepare goods) and its deadline. */
+export function PrepLine({ item, canTick, busy, onTick }: { item: OrderItem; canTick: boolean; busy: boolean; onTick: (prepared: boolean) => void }) {
+  const done = item.prepared_at > 0;
+  return (
+    // Two rows on every width: the line with its tick, then its meta, so a phone never squeezes the name.
+    <li className="py-1">
+      <label className={cn("flex min-h-[44px] items-center gap-3", canTick && "cursor-pointer")}>
+        <input
+          type="checkbox"
+          className="h-5 w-5 shrink-0 accent-[var(--primary)]"
+          checked={done}
+          disabled={!canTick || busy}
+          onChange={(e) => onTick(e.target.checked)}
+          aria-label={`${t.prepared}: ${item.name} ×${item.quantity}`}
+        />
+        <span className={cn("min-w-0 flex-1 text-text-main", done && "text-text-muted line-through")}>
+          {item.name} <span className="figure whitespace-nowrap">×{item.quantity}</span>
+        </span>
+        {item.overdue && !done && (
+          <span className="shrink-0 rounded-control bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">{t.overdue}</span>
+        )}
+      </label>
+      {(item.due || done) && (
+        <p className="ml-8 flex flex-wrap gap-x-2 text-xs text-text-muted">
+          {item.due && <span className="figure">{t.due(item.due)}</span>}
+          {done && <span>{t.preparedBy(item.prepared_by, stamp(item.prepared_at))}</span>}
+        </p>
+      )}
+    </li>
+  );
+}
+
+/** The contract's fields at a glance on the card (the full text is on the printout). */
+function ContractSummary({ order }: { order: Order }) {
+  const d = order.details;
+  const c = uk.orders.contract;
+  const grave = [
+    d.cemetery,
+    d.row && `${c.row.toLowerCase()} ${d.row}`,
+    d.sector && `${c.sector.toLowerCase()} ${d.sector}`,
+    d.plot && `${c.plot.toLowerCase()} ${d.plot}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const paid = d.payment === "cash" ? [c.paymentKinds.cash, d.receipt_no && `№${d.receipt_no}`].filter(Boolean).join(" ") : c.paymentKinds[d.payment || "none"];
+  const rows: [string, string][] = [
+    [c.customer, d.customer],
+    [c.certificate, d.certificate],
+    [c.cemetery, grave],
+    [c.burial_time, d.burial_time],
+    [c.marker, d.marker],
+    [c.ribbons, d.ribbons.join(" · ")],
+    [c.other, d.other],
+    [c.payment, paid],
+  ];
+  return (
+    <CompactSection id="contract" title={c.summary}>
+      <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-text-muted">{k}</dt>
+              <dd className="whitespace-pre-line break-words text-text-main">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </CompactSection>
+  );
+}
+
+export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalog: Catalog | undefined; onChange: (o: Order) => void }) {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const [notice, setNotice] = useState<NoticeMessage | null>(null);
+  const [asking, setAsking] = useState<"correction" | "cancel" | null>(null);
+  const [reason, setReason] = useState("");
+  const [form, setForm] = useState<OrderForm | null>(null);
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [ticking, setTicking] = useState(0);
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const editable = order.status === "placed" && order.mine && can(OP.create);
+  const canTick = order.status === "placed" && order.mine && can(OP.prepare);
+  const correcting = form !== null;
+
+  const availability = useQuery({
+    queryKey: ["orders", "availability", form?.service_date ?? order.service_date, order.id],
+    queryFn: () => ordersApi.availability(form?.service_date ?? order.service_date, order.id),
+    enabled: correcting && Boolean(catalog?.bookings),
+  });
+
+  const changed = (o: Order, text: string) => {
+    onChange(o);
+    void qc.invalidateQueries({ queryKey: ["orders"] });
+    setNotice({ kind: "ok", text });
+  };
+
+  const saveCorrection = async () => {
+    if (!form) return;
+    setBusy(true);
+    setProblems([]);
+    try {
+      const o = await ordersApi.correct(order.id, {
+        ...toInput(form, order.revision),
+        reason,
+      });
+      setForm(null);
+      changed(o, t.corrected);
+    } catch (err) {
+      const data = (
+        err as {
+          data?: { errors?: { loc?: (string | number)[]; msg?: string }[] };
+        }
+      ).data;
+      const ps = (data?.errors ?? []).map((e) => ({
+        field: (e.loc ?? []).slice(1).join("."),
+        message: e.msg ?? "",
+      }));
+      setProblems(ps);
+      setNotice({ kind: "err", text: (err as Error).message });
+      if (errorCode(err) === "revision_conflict") {
+        const fresh = await ordersApi.order(order.id);
+        onChange(fresh);
+        setForm(formFromOrder(fresh));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelOrder = async (why: string) => {
+    setBusy(true);
+    try {
+      const o = await ordersApi.cancel(order.id, why);
+      setAsking(null);
+      changed(o, t.cancelled);
+    } catch (err) {
+      setNotice({ kind: "err", text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tick = async (item: OrderItem, prepared: boolean) => {
+    setTicking(item.id);
+    try {
+      const o = await ordersApi.setPrepared(order.id, item.id, prepared);
+      onChange(o);
+      void qc.invalidateQueries({ queryKey: ["orders", "preparation"] });
+    } catch (err) {
+      setNotice({ kind: "err", text: (err as Error).message });
+    } finally {
+      setTicking(0);
+    }
+  };
+
+  if (correcting && form) {
+    return (
+      <CorrectionEditor
+        form={form}
+        update={(change) => setForm((f) => (f ? change(f) : f))}
+        catalog={catalog}
+        availability={availability.data}
+        problems={problems}
+        reason={reason}
+        notice={notice}
+        onDismiss={() => setNotice(null)}
+        busy={busy}
+        onSave={saveCorrection}
+        onCancel={() => setForm(null)}
+      />
+    );
+  }
+
+  const goods = order.items.filter((i) => i.kind !== "service");
+  const services = order.items.filter((i) => i.kind === "service");
+  const tr = order.transport;
+  const overdue = goods.filter((i) => i.overdue && i.prepared_at === 0).length;
+  const d = order.details;
+  const hall = tr?.ritual ? `${tr.ritual.name} · ${tr.ritual.start}–${tr.ritual.end}` : "";
+  const glance: [string, ReactNode][] = [
+    [t.ritual, hall],
+    [t.contract.cemetery, d.cemetery],
+    [t.total, <span className="figure font-semibold">{formatCurrency(order.sum_cents)}</span>],
+    [
+      t.prepShort,
+      goods.length > 0 && (
+        <span className="figure">
+          {order.prepared_count}/{order.goods_count}
+          {overdue > 0 && <span className="ml-2 rounded-control bg-destructive/10 px-2 py-0.5 font-sans text-xs font-medium text-destructive">{t.overdueCount(overdue)}</span>}
+        </span>
+      ),
+    ],
+    [t.transportStatus, tr?.status_label ?? ""],
+  ];
+
+  return (
+    <div className="space-y-3">
+      <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
+      {order.status === "cancelled" && (
+        <p role="status" className="rounded-card border border-destructive/40 bg-destructive/5 p-4 text-sm font-medium text-destructive">
+          {t.cancelledBanner}
+        </p>
+      )}
+
+      <section aria-labelledby="summary-title" className="rounded-card border border-border bg-surface p-4">
+        <h2 id="summary-title" className="text-lg font-semibold text-text-main">
+          {formatDayReadable(order.service_date)}
+          {order.military && <span className="ml-2 align-middle font-sans text-xs font-medium text-text-muted">· {t.military.toLowerCase()}</span>}
+        </h2>
+        <dl className="mt-2 grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+          {glance
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="text-text-muted">{k}</dt>
+                <dd className="min-w-0 break-words text-text-main">{v}</dd>
+              </div>
+            ))}
+        </dl>
+        {order.notes && <p className="mt-2 whitespace-pre-line text-sm text-text-main">{order.notes}</p>}
+        {order.placed_at > 0 && (
+          <p className="mt-2 text-xs text-text-muted">
+            {t.status[order.status]}: {t.placedAt(order.created_by, stamp(order.placed_at))}
+          </p>
+        )}
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {editable && (
+          <Button type="button" onClick={() => setAsking("correction")}>
+            <PencilLine className="h-4 w-4" aria-hidden="true" />
+            {t.correction}
+          </Button>
+        )}
+        <Link to={`/print/order/${order.id}`} className={buttonClass("outline")}>
+          <Printer className="h-4 w-4" aria-hidden="true" />
+          {t.print}
+        </Link>
+        {editable && (
+          <Button type="button" variant="ghost" className="ml-auto text-destructive hover:text-destructive" onClick={() => setAsking("cancel")}>
+            <Ban className="h-4 w-4" aria-hidden="true" />
+            {t.cancelOrder}
+          </Button>
+        )}
+      </div>
+
+      <ContractSummary order={order} />
+
+      {tr && (tr.delivery || tr.carriers || tr.changes.length > 0) && (
+        <CompactSection id="transport" title={t.transport}>
+          <dl className="grid grid-cols-[minmax(0,7.5rem)_1fr] gap-x-4 gap-y-1.5 text-sm">
+            {tr.delivery && (
+              <>
+                <dt className="text-text-muted">{t.delivery}</dt>
+                <dd className="min-w-0 break-words text-text-main">
+                  <span className="figure">
+                    {tr.delivery.start}–{tr.delivery.end}
+                  </span>{" "}
+                  · {[tr.delivery.from, tr.delivery.to].filter(Boolean).join(" → ")} · {tr.delivery.plate || "—"}
+                </dd>
+              </>
+            )}
+            {tr.carriers && (
+              <>
+                <dt className="text-text-muted">{t.carriers}</dt>
+                <dd className="min-w-0 break-words text-text-main">
+                  <span className="figure">
+                    {tr.carriers.start}–{tr.carriers.end}
+                  </span>{" "}
+                  · {[tr.carriers.from, tr.carriers.to].filter(Boolean).join(" → ")} · {tr.carriers.plate || "—"}
+                </dd>
+              </>
+            )}
+          </dl>
+          {tr.changes.length > 0 && (
+            <div className="rounded-control border border-attention/40 bg-attention-soft p-3 text-sm">
+              <p className="font-medium text-attention">{t.dispatcherChanged}</p>
+              <ul className="list-disc pl-5 text-text-main">
+                {tr.changes.map((c, i) => (
+                  <li key={i}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </CompactSection>
+      )}
+
+      {goods.length > 0 && (
+        <CompactSection id="prep" title={t.preparation(order.prepared_count, order.goods_count)}>
+          <ul className="divide-y divide-border">
+            {goods.map((it) => (
+              <PrepLine key={it.id} item={it} canTick={canTick} busy={ticking === it.id} onTick={(p) => void tick(it, p)} />
+            ))}
+          </ul>
+        </CompactSection>
+      )}
+
+      {services.length > 0 && (
+        <CompactSection id="services-list" title={t.services}>
+          <ul className="divide-y divide-border text-sm">
+            {services.map((it) => (
+              <li key={it.id} className="flex justify-between gap-3 py-2">
+                <span className="text-text-main">
+                  {it.name} ×{it.quantity}
+                </span>
+                <span className="figure text-text-main">{formatCurrency(it.sum_cents)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="figure text-xs text-text-muted">
+            {t.goodsSum} {formatCurrency(order.goods_sum_cents)} · {t.servicesSum} {formatCurrency(order.services_sum_cents)}
+          </p>
+        </CompactSection>
+      )}
+
+      {order.history && order.history.length > 0 && (
+        <section aria-labelledby="history-title" className="rounded-card border border-border bg-surface">
+          <h2 id="history-title" className="m-0">
+            <button
+              type="button"
+              aria-expanded={historyOpen}
+              aria-controls="history-body"
+              onClick={() => setHistoryOpen((v) => !v)}
+              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left text-lg font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <span>
+                {t.history} <span className="figure font-sans text-sm font-normal text-text-muted">{order.history.length}</span>
+              </span>
+              <ChevronDown className={cn("h-5 w-5 shrink-0 text-text-muted transition-transform", historyOpen && "rotate-180")} aria-hidden="true" />
+            </button>
+          </h2>
+          <AnimatedCollapse open={historyOpen}>
+            <div id="history-body" className="px-4 pb-4">
+              <History events={order.history} />
+            </div>
+          </AnimatedCollapse>
+        </section>
+      )}
+
+      <ReasonDialog
+        key={asking ?? "none"}
+        open={asking !== null}
+        title={asking === "cancel" ? t.cancelTitle : t.correctionTitle}
+        text={asking === "cancel" ? t.cancelText : t.correctionText}
+        action={asking === "cancel" ? t.cancelOrder : t.startCorrection}
+        destructive={asking === "cancel"}
+        busy={busy}
+        onCancel={() => setAsking(null)}
+        onSubmit={(why) => {
+          if (asking === "cancel") {
+            void cancelOrder(why);
+            return;
+          }
+          setReason(why);
+          setForm(formFromOrder(order));
+          setAsking(null);
+        }}
+      />
+    </div>
+  );
+}

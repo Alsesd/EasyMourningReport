@@ -1,0 +1,96 @@
+/**
+ * The hold button right under the pickers: idle «Забронювати на 20 хв» with its hint; held with the end time, a live
+ * countdown, «Продовжити ще на 20 хв» and «Зняти бронь»; expired with when it ended.
+ */
+
+import { useEffect, useState } from "react";
+import { Lock, LockOpen, Timer } from "lucide-react";
+import { Button } from "@/ui/Button";
+import { cn } from "@/ui/utils";
+import { uk } from "../i18n";
+
+const t = uk.orders;
+
+export const clock = (unix: number) => new Date(unix * 1000).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
+
+export function mmss(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export function HoldBar({
+  holdUntil,
+  holdable,
+  busy,
+  error,
+  onHold,
+  onRelease,
+  now: fixedNow,
+}: {
+  /** Unix seconds of the live hold (null: none). */
+  holdUntil: number | null;
+  holdable: boolean;
+  busy: boolean;
+  error?: string | null;
+  onHold: () => void;
+  onRelease: () => void;
+  /** Tests pass a clock. */
+  now?: () => number;
+}) {
+  const nowSec = () => (fixedNow ? fixedNow() : Date.now() / 1000);
+  const [now, setNow] = useState(nowSec);
+  // The last hold seen, so an expiry can say when it ended (a release or a dropped hold clears it).
+  const [last, setLast] = useState<number | null>(holdUntil);
+  useEffect(() => setLast(holdUntil), [holdUntil]);
+  useEffect(() => {
+    if (!last) return;
+    setNow(nowSec());
+    const id = setInterval(() => setNow(nowSec()), 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last]);
+
+  const live = last !== null && last > now;
+  const expired = last !== null && !live;
+
+  return (
+    <div className={cn("space-y-2 rounded-card border p-4", live ? "border-primary/40 bg-primary-soft" : "border-dashed border-border")} aria-live="polite">
+      {live ? (
+        <>
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-primary">
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            {t.heldTill(clock(last))}
+            <span className="figure inline-flex items-center gap-1 text-sm font-normal text-text-muted">
+              <Timer className="h-4 w-4" aria-hidden="true" />
+              {t.holdLeft(mmss(last - now))}
+            </span>
+          </p>
+          <p className="text-sm text-text-muted">{t.heldHint(clock(last))}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="primary" onClick={onHold} isLoading={busy} disabled={!holdable}>
+              {t.extend}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onRelease} disabled={busy}>
+              <LockOpen className="h-4 w-4" aria-hidden="true" />
+              {t.release}
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          {expired && <p className="text-sm font-medium text-attention">{t.holdExpired(clock(last))}</p>}
+          <Button type="button" variant="secondary" onClick={onHold} isLoading={busy} disabled={!holdable}>
+            <Lock className="h-4 w-4" aria-hidden="true" />
+            {t.holdButton}
+          </Button>
+          <p className="text-sm text-text-muted">{holdable ? t.holdHint : t.holdNeedsChoice}</p>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

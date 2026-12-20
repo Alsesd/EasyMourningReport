@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import ReportsMonthPage from "./ReportsMonthPage";
 import AdminReportDetailPage from "./AdminReportDetailPage";
 import type { AdminReportDetailDTO, DayReportDTO, MonthDaysDTO } from "@/platform/api/types";
 
@@ -131,6 +132,12 @@ describe("AdminReportDetailPage", () => {
           json: () => Promise.resolve(mockDetail),
         });
       }
+      if (url.includes("/api/v1/admin/reports?")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([mockDetail]) });
+      }
+      if (url.includes("/api/v1/admin/missed-days") || url.includes("/api/v1/admin/summary")) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve([]) });
+      }
       return Promise.reject(new Error("Unknown route"));
     });
   });
@@ -140,6 +147,7 @@ describe("AdminReportDetailPage", () => {
       <QueryClientProvider client={queryClient}>
         <MemoryRouter initialEntries={[entry]}>
           <Routes>
+            <Route path="/admin/reports" element={<ReportsMonthPage />} />
             <Route path="/admin/reports/:reportId" element={<AdminReportDetailPage />} />
           </Routes>
         </MemoryRouter>
@@ -166,10 +174,25 @@ describe("AdminReportDetailPage", () => {
     expect(screen.getByRole("button", { name: /^Місяць/ }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("returns to the filtered month register after inspecting an individual day", async () => {
+    daily = true;
+    const register = "/admin/reports?period=2026-10&day=2026-10-07&tab=month&submitted_only=1";
+    renderPage(register);
+    fireEvent.click(await screen.findByRole("link", { name: /Магазин Центр/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /5 жовтня 2026.*Чернетка/ }));
+    await screen.findByText("Вінок денний");
+    const back = screen.getByRole("link", { name: /Звіти, жовтень 2026/ });
+    expect(back.getAttribute("href")).toBe(register);
+    fireEvent.click(back);
+    expect(screen.getByRole("tab", { name: "За місяць" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("link", { name: /Завантажити Excel/ }).getAttribute("href")).toContain("submitted_only=true");
+  });
+
   it("opens one day from the link of a notification and locks that day", async () => {
     daily = true;
     renderPage("/admin/reports/101?day=2026-10-05");
     expect(await screen.findByText("Вінок денний")).toBeDefined();
+    expect(screen.getByRole("link", { name: /Звіти, жовтень 2026/ }).getAttribute("href")).toBe("/admin/reports?period=2026-10&day=2026-10-05");
     expect(screen.getByRole("group", { name: "Дні місяця" })).toBeDefined();
     expect(screen.getByRole("button", { name: /5 жовтня 2026.*Чернетка/ }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("днів надіслано 1 з 2")).toBeDefined();

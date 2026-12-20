@@ -16,6 +16,9 @@ const AppName = "LegkyiZvit"
 
 // Config holds everything Slice 1 needs from the environment.
 type Config struct {
+	// Dev is a dev build (see Dev): dev modules are installed, the app listens on 127.0.0.1 only and the
+	// public tunnel never starts.
+	Dev          bool
 	Host         string
 	Port         string
 	DataDir      string
@@ -49,8 +52,14 @@ func Load(getenv Getenv, appDir string) (Config, error) {
 	if every < 1 {
 		every = 1
 	}
+	dev := buildDev
+	host := orDefault(getenv("HOST"), "127.0.0.1")
+	if dev {
+		host = "127.0.0.1"
+	}
 	return Config{
-		Host:         orDefault(getenv("HOST"), "127.0.0.1"),
+		Dev:          dev,
+		Host:         host,
 		Port:         orDefault(getenv("PORT"), "8000"),
 		DataDir:      dataDir,
 		BackupsDir:   filepath.Clean(backups),

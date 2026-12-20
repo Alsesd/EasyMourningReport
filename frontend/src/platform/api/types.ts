@@ -47,6 +47,7 @@ export type InactiveReportLineDTO = Schemas["InactiveReportLineDTO"];
 export type ProductDTO = Schemas["ProductDTO"];
 export type ProductCreateDTO = Schemas["ProductCreateDTO"];
 export type ProductUpdateDTO = Schemas["ProductUpdateDTO"];
+export type ProductKind = Schemas["ProductDTO"]["kind"];
 export type PricePointDTO = Schemas["PricePointDTO"];
 export type SummaryDTO = Schemas["SummaryDTO"];
 export type SummaryRowDTO = Schemas["SummaryRowDTO"];

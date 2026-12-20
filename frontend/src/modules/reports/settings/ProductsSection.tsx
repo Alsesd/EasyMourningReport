@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { reportsApi } from "@/modules/reports/api";
 import { uk, formatCurrency, formatMoney, parseCents } from "@/modules/reports/i18n";
 import type { AdminSectionProps } from "@/platform/modules";
+import type { ProductKind } from "@/platform/api/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/ui/Card";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Button } from "@/ui/Button";
@@ -48,17 +49,20 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [newProductName, setNewProductName] = useState("");
   const [newProductPrice, setNewProductPrice] = useState("");
+  const [newProductKind, setNewProductKind] = useState<ProductKind>("goods");
 
   const [expandedPriceId, setExpandedPriceId] = useState<number | null>(null);
   const [priceInput, setPriceInput] = useState<Record<number, string>>({});
   const [nameInput, setNameInput] = useState<Record<number, string>>({});
   const [activeInput, setActiveInput] = useState<Record<number, boolean>>({});
+  const [kindInput, setKindInput] = useState<Record<number, ProductKind>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The server values the edit buffers were last seeded from (see mergeBuffer).
-  const seeded = useRef<{ price: Record<number, string>; name: Record<number, string>; active: Record<number, boolean> }>({ price: {}, name: {}, active: {} });
+  const seeded = useRef<{ price: Record<number, string>; name: Record<number, string>; active: Record<number, boolean>; kind: Record<number, ProductKind> }>({ price: {}, name: {}, active: {}, kind: {} });
   const newNameId = useId();
   const newPriceId = useId();
+  const newKindId = useId();
   const [fileName, setFileName] = useState("");
 
   // Queries
@@ -71,12 +75,13 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
 
   // Mutations - Products
   const createProductMutation = useMutation({
-    mutationFn: (data: { name: string; price: string }) =>
+    mutationFn: (data: { name: string; price: string; kind: ProductKind }) =>
       reportsApi.createProduct(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       setNewProductName("");
       setNewProductPrice("");
+      setNewProductKind("goods");
       setCreateProductOpen(false);
       notify(t.added);
     },
@@ -84,17 +89,19 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   });
 
   const updateProductMutation = useMutation({
-    mutationFn: (data: { id: number; name: string; price: string; active: boolean }) =>
-      reportsApi.updateProduct(data.id, { name: data.name, price: data.price, active: data.active }),
+    mutationFn: (data: { id: number; name: string; price: string; active: boolean; kind: ProductKind }) =>
+      reportsApi.updateProduct(data.id, { name: data.name, price: data.price, active: data.active, kind: data.kind }),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       // The saved values are the buffer's new baseline: no stale «Активний» or name is left behind.
       setNameInput((prev) => ({ ...prev, [updated.id]: updated.name }));
       setActiveInput((prev) => ({ ...prev, [updated.id]: updated.active }));
+      setKindInput((prev) => ({ ...prev, [updated.id]: updated.kind }));
       seeded.current = {
         ...seeded.current,
         name: { ...seeded.current.name, [updated.id]: updated.name },
         active: { ...seeded.current.active, [updated.id]: updated.active },
+        kind: { ...seeded.current.kind, [updated.id]: updated.kind },
       };
       notify(t.saved);
     },
@@ -162,16 +169,19 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
       const pMap: Record<number, string> = {};
       const nMap: Record<number, string> = {};
       const aMap: Record<number, boolean> = {};
+      const kMap: Record<number, ProductKind> = {};
       products.forEach((p) => {
         pMap[p.id] = formatMoney(p.price_cents);
         nMap[p.id] = p.name;
         aMap[p.id] = p.active;
+        kMap[p.id] = p.kind;
       });
       const old = seeded.current;
-      seeded.current = { price: pMap, name: nMap, active: aMap };
+      seeded.current = { price: pMap, name: nMap, active: aMap, kind: kMap };
       setPriceInput((prev) => mergeBuffer(prev, pMap, old.price));
       setNameInput((prev) => mergeBuffer(prev, nMap, old.name));
       setActiveInput((prev) => mergeBuffer(prev, aMap, old.active));
+      setKindInput((prev) => mergeBuffer(prev, kMap, old.kind));
     }
   }, [products]);
 
@@ -230,6 +240,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       createProductMutation.mutate({
                         name: newProductName.trim(),
                         price: newProductPrice.trim(),
+                        kind: newProductKind,
                       });
                     }}
                     className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
@@ -260,6 +271,19 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       />
                     </div>
 
+                    <div className="w-full sm:w-36 space-y-1.5">
+                      <label htmlFor={newKindId} className="block text-xs font-medium text-text-muted">{t.kind}</label>
+                      <select
+                        id={newKindId}
+                        value={newProductKind}
+                        onChange={(e) => setNewProductKind(e.target.value as ProductKind)}
+                        className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main"
+                      >
+                        <option value="goods">{t.kindGoods}</option>
+                        <option value="service">{t.kindService}</option>
+                      </select>
+                    </div>
+
                     <Button
                       type="submit"
                       className="min-h-[44px] shrink-0"
@@ -268,6 +292,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       {createProductMutation.isPending ? t.adding : t.add}
                     </Button>
                   </form>
+                  <p className="mt-2 text-xs text-text-muted">{t.kindHint}</p>
                 </CardContent>
               </Card>
             </div>
@@ -339,10 +364,11 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                   const isPriceOpen = expandedPriceId === p.id;
                   const currentEditName = nameInput[p.id] ?? p.name;
                   const currentEditActive = activeInput[p.id] ?? p.active;
+                  const currentEditKind = kindInput[p.id] ?? p.kind;
                   const currentEditPrice = priceInput[p.id] ?? formatMoney(p.price_cents);
 
                   const hasNameOrActiveChanged =
-                    currentEditName.trim() !== p.name || currentEditActive !== p.active;
+                    currentEditName.trim() !== p.name || currentEditActive !== p.active || currentEditKind !== p.kind;
 
                   const enteredCents = parseCents(currentEditPrice);
                   const hasPriceChanged =
@@ -374,6 +400,18 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             />
                             <span>{t.activeFlag}</span>
                           </label>
+
+                          <select
+                            aria-label={t.kindOf(p.name)}
+                            value={currentEditKind}
+                            onChange={(e) =>
+                              setKindInput((prev) => ({ ...prev, [p.id]: e.target.value as ProductKind }))
+                            }
+                            className="h-11 shrink-0 rounded-control border border-border bg-surface px-3 text-sm text-text-main sm:w-32"
+                          >
+                            <option value="goods">{t.kindGoods}</option>
+                            <option value="service">{t.kindService}</option>
+                          </select>
                         </div>
 
                         {/* Price toggle & metadata */}
@@ -413,6 +451,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                                   name: currentEditName.trim(),
                                   price: formatMoney(p.price_cents),
                                   active: currentEditActive,
+                                  kind: currentEditKind,
                                 })
                               }
                             >
@@ -551,6 +590,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             name: p.name,
                             price: formatMoney(p.price_cents),
                             active: true,
+                            kind: p.kind,
                           })
                         }
                       >

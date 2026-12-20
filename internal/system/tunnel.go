@@ -42,6 +42,8 @@ type Tunnel struct {
 	EnableByDefault bool
 	MetricsAddr     string // cloudflared's local metrics endpoint
 	Port            string // the port the app listens on, for quick tunnels
+	// Off (development mode) keeps the tunnel from ever starting, at start-up or from the admin page.
+	Off bool
 
 	mu   sync.Mutex
 	proc *child
@@ -297,6 +299,9 @@ func (t *Tunnel) failed(msg string) TunnelStatus {
 // Start launches cloudflared, restarting it when a new token is supplied. Failures come back as a
 // status with State "error"; the autostart preference is applied even then.
 func (t *Tunnel) Start(token string, autostart bool) TunnelStatus {
+	if t.Off {
+		return t.failed("Dev-збірка: тунель вимкнено, програма доступна лише на цьому компʼютері.")
+	}
 	supplied := strings.TrimSpace(token)
 	if strings.IndexFunc(supplied, unicode.IsSpace) >= 0 {
 		return t.failed("Токен тунелю не може містити пробілів чи переносів рядка.")
@@ -382,6 +387,9 @@ func (t *Tunnel) Stop() TunnelStatus {
 // StartIfEnabled is the startup rule: TUNNEL_ENABLED=0 wins, then TUNNEL_ENABLED=1 or TUNNEL_TOKEN,
 // then the saved preference.
 func (t *Tunnel) StartIfEnabled() *TunnelStatus {
+	if t.Off {
+		return nil
+	}
 	t.applyDefault()
 	switch strings.ToLower(strings.TrimSpace(t.env("TUNNEL_ENABLED"))) {
 	case "0", "false", "no", "off":

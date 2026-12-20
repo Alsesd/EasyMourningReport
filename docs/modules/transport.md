@@ -134,3 +134,22 @@ Go-owned tables (`internal/store/schema.go`, `goOwned`): `transport_orders` (plu
 ## Demo
 
 `DEMO=1` seeds the fleet (АА 1234 ВВ «Катафалк Mercedes», ВС 5678 АА «Катафалк Ford», КА 0101 КК «Вантажний Renault», nonstandard ЗСУ1234 «Військовий (демо)»), the places (mourning houses «Зал прощання «Світлиця»», «Зал прощання на Лук’янівці»; morgues «Морг №1 (вул. Оранжерейна)», «Морг №2 (вул. Пирогова)»; cemeteries «Байкове кладовище», «Берковецьке кладовище», «Лісове кладовище»), two orders for today linked to those cars (one with both parts, a ritual in «Світлиця» and the final point «Байкове кладовище») for the demo divisions, and lets the demo desk role place orders and requests. The catalogue is the reports module's demo products, which carry prices.
+
+## Bookings for the order desk (dev branch only)
+
+Transport provides `core.Bookings` to the orders module (`internal/transport/provider.go`); the order desk never reads
+transport's tables.
+
+- **Hold** («Забронювати на 20 хв»): a draft's ritual place and chosen cars are written to `transport_holds` until
+  now + 20 min (pressing again extends it). A live hold is busy for everybody else: desks' orders, goods runs, other
+  drafts and military orders (a reservation has nothing to bump) get «… зарезервоване іншим замовленням до 12:23».
+  «Графік» shows it as «Резерв». Expired holds are ignored at once and deleted after midnight.
+- **Confirm** («Готово»): the same checks, bump, audit line and dispatcher notification as a desk's own order; the
+  order keeps `source_ref` = the client order. The desk's transport form refuses to edit or cancel such an order
+  («змініть … через «Замовлення»»); dispatcher actions and the override work as usual.
+- **Amend** («Коригування»): normal checks (not the override), refused once the car is on the road or the order is
+  done; history event `correction` with the reason and the change lines; the dispatcher is notified when the order
+  was already accepted. **Cancel** likewise.
+- **Availability**: per active hall/morgue the busy stretches and the free ritual starts (06:00–23:00, every 30 min);
+  per active car its busy stretches; other divisions' bookings without names.
+- **State**: the booking as it is now (status, ritual, cars and blocks) and the dispatcher's later changes.

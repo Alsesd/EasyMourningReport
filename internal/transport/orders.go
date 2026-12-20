@@ -193,6 +193,9 @@ type Order struct {
 	SubmittedByName              string
 	CreatedAt, UpdatedAt         int64
 	Cargo                        []CargoLine // goods this order carries to its organisation
+	// SourceRef is the client order this transport order was booked for ("orders:<id>", orders dev); '' for an
+	// order the desk made in transport. Such an order is changed through the client order, not the desk's form.
+	SourceRef string
 }
 
 // SameCar reports whether one car does both parts (they are shown as one run).
@@ -233,7 +236,7 @@ const orderColumns = `o.id, o.organisation_id, org.name, o.service_date, o.decea
 	o.has_carriers, o.carriers_car, COALESCE(o.carriers_car_id, 0), o.carriers_from, o.carriers_count, o.carriers_time, o.cemetery_number,
 	o.is_military, COALESCE(o.created_by_id, 0), o.created_by_name, o.created_at, o.updated_at,
 	o.has_ritual, COALESCE(o.ritual_place_id, 0), o.ritual_place, COALESCE((SELECT kind FROM transport_places WHERE id = o.ritual_place_id), ''),
-	o.ritual_time, o.ritual_minutes, o.trip_minutes, o.final_kind, COALESCE(o.final_place_id, 0), o.final_place`
+	o.ritual_time, o.ritual_minutes, o.trip_minutes, o.final_kind, COALESCE(o.final_place_id, 0), o.final_place, o.source_ref`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -248,7 +251,7 @@ func scanOrder(r scanner) (Order, error) {
 		&hasD, &d.CarNumber, &d.CarID, &d.Departure, &d.Time, &d.Destination,
 		&hasC, &c.CarNumber, &c.CarID, &c.Departure, &c.Count, &c.Time, &c.CemeteryNumber,
 		&mil, &o.SubmittedByID, &o.SubmittedByName, &o.CreatedAt, &o.UpdatedAt,
-		&hasR, &rt.PlaceID, &rt.Place, &rt.PlaceKind, &rt.Time, &rt.Minutes, &o.TripMinutes, &f.Kind, &f.PlaceID, &f.Place)
+		&hasR, &rt.PlaceID, &rt.Place, &rt.PlaceKind, &rt.Time, &rt.Minutes, &o.TripMinutes, &f.Kind, &f.PlaceID, &f.Place, &o.SourceRef)
 	if err != nil {
 		return o, err
 	}

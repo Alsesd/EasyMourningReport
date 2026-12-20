@@ -1,5 +1,5 @@
 /**
- * Product search for the request form (docs/plans/product-orders.md §5), done in the browser on the cached catalogue.
+ * Product search over a cached catalogue, done in the browser (shared: the transport request form and the order desk).
  * Every query word must start some word of the name (anywhere in it); numbers match exactly; units are unified
  * («3 метра» = «3м»); look-alike Ukrainian/Russian letters are one letter. When nothing matches, a substring search
  * follows, then the query is read as if typed on the English keyboard layout.
@@ -88,7 +88,7 @@ function matchTokens(q: Token[], name: Token[], mode: "prefix" | "part"): { rang
     for (let i = 0; i < name.length; i++) {
       const n = name[i];
       if (w.numeric !== n.numeric) continue;
-      let at = -1;
+      let at: number;
       if (w.numeric) at = n.norm === w.norm ? 0 : -1;
       else if (mode === "prefix") at = n.norm.startsWith(w.norm) ? 0 : -1;
       else at = n.norm.indexOf(w.norm);

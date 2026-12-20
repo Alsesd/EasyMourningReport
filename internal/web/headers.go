@@ -22,18 +22,20 @@ func securityHeaders(trusted *TrustedHosts, next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		if cookieSecure(false, trusted, r) { // only when the request really came over https (via the tunnel)
+		if isAPIPath(r.URL.Path) {
+			// API responses can contain account data, reports and backup downloads.
+			h.Set("Cache-Control", "no-store")
+		}
+		if requestHTTPS(trusted, r) {
 			h.Set("Strict-Transport-Security", "max-age=15552000") // 180 days, no subdomains, no preload
 		}
 		next.ServeHTTP(w, r)
 	})
 }
 
-// cookieSecure decides the Secure flag per request: always when COOKIE_SECURE=1, and also when the
-// request reached a trusted proxy (the local cloudflared) over https. Plain http on 127.0.0.1 keeps
-// working because no https marker is present there.
-func cookieSecure(always bool, trusted *TrustedHosts, r *http.Request) bool {
-	if always {
+// requestHTTPS is the browser-facing scheme. Only trust proxy headers from a configured peer.
+func requestHTTPS(trusted *TrustedHosts, r *http.Request) bool {
+	if r.TLS != nil {
 		return true
 	}
 	if trusted == nil {

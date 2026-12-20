@@ -1436,6 +1436,8 @@ export interface components {
             name: string;
             /** Price */
             price: string;
+            /** Kind: goods (default) or service */
+            kind?: "goods" | "service";
         };
         /** ProductDTO */
         ProductDTO: {
@@ -1449,6 +1451,8 @@ export interface components {
             active: boolean;
             /** Archived */
             archived: boolean;
+            /** Kind: goods are prepared for an order, services are only listed */
+            kind: "goods" | "service";
             /**
              * Used Count
              * @default 0
@@ -1467,6 +1471,8 @@ export interface components {
             price: string;
             /** Active */
             active: boolean;
+            /** Kind; left out = unchanged */
+            kind?: "goods" | "service";
         };
         /** ReportInputDTO */
         ReportInputDTO: {
@@ -1622,6 +1628,8 @@ export interface components {
             modules?: string[];
             /** Period */
             period: string;
+            /** Configured business time zone (IANA). */
+            time_zone?: string;
         };
         /** SummaryDTO */
         SummaryDTO: {
@@ -1842,7 +1850,7 @@ export interface components {
             start: string;
             end: string;
             part: "route" | "delivery" | "carry" | "ritual" | "run";
-            source: "order" | "run";
+            source: "order" | "run" | "hold";
             id: number;
             status: string;
             military: boolean;

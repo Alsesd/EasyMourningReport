@@ -29,6 +29,7 @@ type sessionDTO struct {
 	Permissions  []string         `json:"permissions"`
 	Modules      []string         `json:"modules"`
 	Period       string           `json:"period"`
+	TimeZone     string           `json:"time_zone,omitempty"`
 }
 
 type messageDTO struct {
@@ -40,6 +41,9 @@ func (a *App) sessionDTO(p *platform.Principal) sessionDTO {
 	d := sessionDTO{
 		UserID: u.ID, Login: u.Login, FullName: u.FullName,
 		Roles: []string{}, Permissions: []string{}, Modules: a.Registry.Names(), Period: a.currentPeriod(),
+	}
+	if a.Zone != nil {
+		d.TimeZone = a.Zone.String()
 	}
 	if u.Org != nil {
 		d.Organisation = &organisationRef{u.Org.ID, u.Org.Name}
@@ -62,6 +66,9 @@ func (a *App) mountPlatform(rt *Router) {
 	}))
 	rt.Handle("POST", "/auth/login", a.handle(a.login))
 	rt.Handle("POST", "/auth/logout", a.handle(a.logout))
+	if a.TestMode {
+		a.testRoutes(rt)
+	}
 	rt.Handle("PUT", "/me/password", a.authed(nil, a.changeOwnPassword))
 }
 
@@ -109,23 +116,52 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		a.Limiter.RecordFailure(ip, key)
 		return a.refuseSignIn(r, ip, user)
 	}
-	a.Limiter.Clear(ip, key)
-	if err := a.audit(r, ip, user.Login, user.RoleLabel(), "вхід", ""); err != nil {
-		return err
+	// Perform expensive password work before taking the single writer connection.
+	var upgraded string
+	if platform.NeedsRehash(user.PasswordHash) {
+		upgraded, err = platform.HashPassword(password, nil)
+		if err != nil {
+			return err
+		}
 	}
+	err = a.finishLogin(w, r, user, "", func(tx *sql.Tx) error {
+		if upgraded == "" {
+			return nil
+		}
+		_, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ?", upgraded, user.ID)
+		return err
+	})
+	if err == nil {
+		a.Limiter.Clear(ip, key)
+	}
+	return err
+}
+
+// finishLogin rechecks the account under the writer lock. A password reset or account change
+// during verification must take effect before the credential update, audit and session commit.
+func (a *App) finishLogin(w http.ResponseWriter, r *http.Request, checked *platform.User, detail string, update func(*sql.Tx) error) error {
+	ctx := r.Context()
+	meta := a.metaOf(r)
 	var token, device string
+	var user *platform.User
 	if err := a.write(ctx, func(tx *sql.Tx) error {
 		var err error
-		if platform.NeedsRehash(user.PasswordHash) { // upgrade an old hash now that the password is known
-			upgraded, err := platform.HashPassword(password, nil)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ?", upgraded, user.ID); err != nil {
+		user, err = platform.LoadUserByID(ctx, tx, checked.ID)
+		if err != nil {
+			return err
+		}
+		if user == nil || !user.CanSignIn() || user.Login != checked.Login || user.PasswordHash != checked.PasswordHash {
+			return HTTPError{Status: 401, Detail: "Дані облікового запису змінилися. Увійдіть ще раз."}
+		}
+		if update != nil {
+			if err := update(tx); err != nil {
 				return err
 			}
 		}
-		token, device, err = startSession(tx, user.ID, a.now(), a.metaOf(r))
+		if err := platform.Audit(tx, a.now(), meta.IP, user.Login, user.RoleLabel(), "вхід", detail); err != nil {
+			return err
+		}
+		token, device, err = startSession(tx, user.ID, a.now(), meta)
 		return err
 	}); err != nil {
 		return err
@@ -181,6 +217,9 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 	var token, device string
 	var removedKeys int64
 	err = a.write(r.Context(), func(tx *sql.Tx) error {
+		if err := a.requireCurrentSession(tx, r); err != nil {
+			return err
+		}
 		if _, err := tx.Exec("UPDATE users SET password_hash = ? WHERE id = ?", hash, p.User.ID); err != nil {
 			return err
 		}
@@ -222,11 +261,7 @@ func (a *App) confirmPassword(r *http.Request, p *platform.Principal, current, a
 	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
 		return tooManyAttempts(wait)
 	}
-	var hash string
-	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT password_hash FROM users WHERE id = ?", p.User.ID).Scan(&hash); err != nil {
-		return err
-	}
-	if !platform.CheckPassword(current, hash) {
+	if !platform.CheckPassword(current, p.User.PasswordHash) {
 		a.Limiter.RecordFailure(ip, key)
 		if err := a.audit(r, ip, p.User.Login, p.User.RoleLabel(), "невдале підтвердження пароля", action); err != nil {
 			return err

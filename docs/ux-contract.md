@@ -38,13 +38,13 @@
 
 ## Navigation and responsive behavior
 
-- Workspace destinations come from the module registry and the user's permissions (e.g. Звіт підрозділу, Звіти, Транспорт, Показники, Адміністрування). Desktop uses a persistent sidebar with the account menu at its foot; mobile uses a fixed bottom navigation with safe-area padding and matching `aria-current` state, and the account menu in the header.
+- Workspace destinations come from the module registry and the user's permissions (e.g. Звіт підрозділу, Звіти, Транспорт, Показники, Адміністрування). Desktop and mobile share one set of links, account controls and notification listener. Desktop uses a persistent sidebar with the account menu at its foot. Mobile uses fixed bottom navigation with safe-area padding and matching `aria-current` state, and the account menu in the header.
 - «Адміністрування» is one hub: an overview, then sections grouped as Доступ, Довідники модулів, Система, Активність. Modules add their own sections. One shared status message at the top of the section reports success or errors.
 - Hub navigation lives in ONE place per screen size: on desktop the sections are nested under «Адміністрування» in the side rail (no second menu column, so forms and tables get the width); on phones a single sticky picker names the current section and opens the grouped list (no horizontally scrolling tab row, where sections hide off-screen).
 - Creating an organisation never forces an employee: employees are an optional list (new accounts with login, password, role and a password generator, or existing accounts moved in) that can also be done later in «Користувачі».
-- The maker mark («A.» reveals «made by Alsesd») stays in the workspace rail or top bar, on the store report and on the login page, on every screen size.
+- **Maker mark.** Activate the logo three times within 1.5 seconds on login or in the workspace to reveal «made by Alsesd». Escape, losing focus or another activation hides it.
 - The report detail route remains nested under Reports and has a clear return path to its parent list.
-- Report-period state belongs in the URL where existing pages already use query parameters; switching periods must preserve related filters.
+- Report-period state belongs in the URL where existing pages already use query parameters; switching periods must preserve related filters. The dashboard stores its month in `?period=`. Returning to the report register from a detail page restores the originating day, tab and submission filter.
 - Tables preserve comparison relationships; on narrow screens use horizontal overflow with a pinned first column, or ruled rows whose detail opens on demand. Never silently discard a column's data or actions on mobile.
 - Long forms use document scrolling. Fixed navigation must not obscure focused controls or the virtual keyboard.
 - Each route sets a localized document title (`Page — Product`); titles never contain passwords, secrets or other sensitive values.

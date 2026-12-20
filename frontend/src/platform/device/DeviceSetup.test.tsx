@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { DeviceSetup } from "./DeviceSetup";
 import { AuthProvider } from "@/platform/auth/AuthContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -13,6 +14,10 @@ const session: SessionDTO = {
 };
 
 vi.mock("./push", () => ({ syncPushSubscription: vi.fn(() => Promise.resolve()), dropPushSubscription: vi.fn(() => Promise.resolve()) }));
+function GoTo({ to }: { to: string }) {
+  const navigate = useNavigate();
+  return <button onClick={() => navigate(to)}>go {to}</button>;
+}
 
 function renderSetup(signedIn = true) {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(signedIn
@@ -22,10 +27,20 @@ function renderSetup(signedIn = true) {
   return render(
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <DeviceSetup />
+        <MemoryRouter initialEntries={["/admin/orders"]}>
+          <DeviceSetup />
+          <GoTo to="/admin/transport" />
+          <GoTo to="/admin/orders?tab=preparation" />
+        </MemoryRouter>
       </AuthProvider>
     </QueryClientProvider>,
   );
+}
+
+/** The person opens a second page once the session is in. */
+async function moveOn(to = "/admin/transport") {
+  await new Promise((r) => setTimeout(r, 50));
+  fireEvent.click(screen.getByText(`go ${to}`));
 }
 
 class FakeNotification {
@@ -46,8 +61,16 @@ describe("DeviceSetup", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("offers notifications after sign-in and asks the browser from the click", async () => {
+  it("stays away from the landing page and from a change of tab on it", async () => {
     renderSetup();
+    await moveOn("/admin/orders?tab=preparation");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("offers notifications once the person opens a second page, and asks the browser from the click", async () => {
+    renderSetup();
+    await moveOn();
     fireEvent.click(await screen.findByRole("button", { name: "Увімкнути сповіщення" }));
     await waitFor(() => expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(syncPushSubscription).toHaveBeenCalled()); // registers the browser for Web Push
@@ -62,6 +85,7 @@ describe("DeviceSetup", () => {
 
   it("does not ask again for a week after 'Later'", async () => {
     const first = renderSetup();
+    await moveOn();
     fireEvent.click(await screen.findByRole("button", { name: "Пізніше" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     first.unmount();
@@ -87,6 +111,7 @@ describe("DeviceSetup", () => {
       userChoice: Promise.resolve({ outcome: "accepted" as const }),
     });
     renderSetup();
+    await moveOn();
     window.dispatchEvent(ev);
     expect(ev.defaultPrevented).toBe(true);
     fireEvent.click(await screen.findByRole("button", { name: "Встановити програму" }));

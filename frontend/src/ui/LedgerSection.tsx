@@ -2,8 +2,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/ui/utils";
 
 /**
- * A section of the record book: a serif heading with its actions, a heavy ink rule, then the
- * section's ruled rows. Use it instead of a floating card for page content.
+ * A titled work area with optional actions and a divider above its content.
  * `aside` is a small control (a close button) that stays on the heading's line however long the title is;
  * it sits outside the <h2>, so it is not part of the heading's name.
  */
@@ -26,11 +25,11 @@ export function LedgerSection({
 }) {
   const headingId = id ? `${id}-title` : undefined;
   return (
-    <section id={id} aria-labelledby={headingId} className={cn("min-w-0", className)}>
-      <div className="flex items-start gap-2 pb-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-end justify-between gap-x-4 gap-y-2">
+    <section id={id} aria-labelledby={headingId} className={cn("min-w-0 rounded-card border border-border bg-surface px-3 shadow-card sm:px-5", className)}>
+      <div className="flex items-start gap-2 py-3 sm:py-4">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
-            <h2 id={headingId} className="text-xl text-text-main">
+            <h2 id={headingId} className="text-lg leading-tight text-text-main sm:text-xl">
               {title}
             </h2>
             {description && <p className="mt-0.5 text-sm text-text-muted">{description}</p>}

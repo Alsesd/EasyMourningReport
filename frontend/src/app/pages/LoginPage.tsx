@@ -11,8 +11,9 @@ import { ApiError } from "@/platform/api/client";
 import type { SessionDTO } from "@/platform/api/types";
 import { conditionalMediationAvailable, passkeysSupported } from "@/platform/auth/passkeys";
 import { biometricChoice, clearSuppressAutoBiometric, markFreshPasswordLogin, setBiometricChoice, takeSuppressAutoBiometric } from "@/platform/auth/biometricPref";
-import { AlertCircle, Eye, EyeOff, Fingerprint } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Fingerprint, ShieldCheck } from "lucide-react";
 import { returnPath } from "./returnPath";
+import { TestSignIn } from "@/platform/dev/testMode";
 
 export function LoginPage() {
   const { session, isLoading, login, loginWithPasskey } = useAuth();
@@ -25,7 +26,11 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pending, setPending] = useState<"password" | "passkey" | null>(null);
+  const isSubmitting = pending !== null;
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const missingCredentials = error === uk.auth.credentialsRequired;
 
   const passkeyAbort = useRef<AbortController | null>(null);
   const abortPasskey = () => {
@@ -42,7 +47,7 @@ export function LoginPage() {
   const handlePasskey = async () => {
     abortPasskey();
     setError(null);
-    setIsSubmitting(true);
+    setPending("passkey");
     try {
       signedInWithPasskey(await loginWithPasskey());
     } catch (err) {
@@ -51,16 +56,16 @@ export function LoginPage() {
       else setError(uk.auth.networkError);
       void armConditional();
     } finally {
-      setIsSubmitting(false);
+      setPending(null);
     }
   };
 
   /** Waits quietly for a pick from the browser's autofill list on the login field (no modal, no tap needed first). */
   const armConditional = async () => {
     abortPasskey();
-    if (!(await conditionalMediationAvailable())) return;
     const ac = new AbortController();
     passkeyAbort.current = ac;
+    if (!(await conditionalMediationAvailable()) || ac.signal.aborted) return;
     try {
       signedInWithPasskey(await loginWithPasskey({ conditional: true, signal: ac.signal }));
     } catch (err) {
@@ -107,7 +112,7 @@ export function LoginPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-page text-text-muted" role="status" aria-live="polite">
+      <div className="min-h-[var(--app-height)] flex items-center justify-center bg-page text-text-muted" role="status" aria-live="polite">
         <div className="mr-3 h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
         {uk.common.loading}
       </div>
@@ -124,12 +129,13 @@ export function LoginPage() {
     clearSuppressAutoBiometric();
     if (!username.trim() || !password) {
       setError(uk.auth.credentialsRequired);
+      (!username.trim() ? usernameRef : passwordRef).current?.focus();
       void armConditional();
       return;
     }
 
     setError(null);
-    setIsSubmitting(true);
+    setPending("password");
 
     try {
       const newSession = await login({ login: username.trim(), password });
@@ -140,61 +146,65 @@ export function LoginPage() {
       setError(err instanceof ApiError ? err.message : uk.auth.networkError);
       void armConditional();
     } finally {
-      setIsSubmitting(false);
+      setPending(null);
     }
   };
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[minmax(380px,1fr)_minmax(460px,1fr)]">
-      {/* The title page of the record book: the one large, quiet gesture on this screen. */}
-      <aside className="flex flex-col border-b border-border bg-surface-raised px-6 py-6 sm:px-10 lg:min-h-screen lg:border-b-0 lg:border-r lg:px-[clamp(40px,6vw,96px)] lg:py-12">
+    <div className="min-h-[var(--app-height)] bg-surface lg:grid lg:grid-cols-[0.95fr_1.05fr]">
+      <aside className="brand-surface relative flex flex-col lg:overflow-hidden px-5 py-3 sm:px-10 sm:py-6 lg:px-[clamp(40px,6vw,96px)] lg:py-12">
         <div className="flex items-center justify-between gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-control bg-primary font-serif text-base font-semibold text-primary-fg">
-            ЛЗ
-          </span>
+          <div className="flex min-w-0 items-center gap-3 lg:flex-col lg:items-start lg:gap-8">
+            <MakerMark className="h-9 w-9 shrink-0 lg:h-14 lg:w-14" />
+            <h1 className="text-lg leading-tight lg:text-[clamp(3rem,4.5vw,5rem)]">{uk.productName}</h1>
+          </div>
           <div className="flex items-center gap-1 lg:hidden">
-            <MakerMark />
             <ThemeToggle />
           </div>
         </div>
-        <div className="mt-8 max-w-[520px] lg:my-auto">
-          <h1 className="font-serif text-[2.5rem] font-semibold leading-none text-text-main sm:text-[3.25rem] lg:text-[clamp(3.25rem,5vw,4.5rem)]">
-            {uk.appTitle}
-          </h1>
-          <div className="ledger mt-5 max-w-[420px] pt-3">
-            <p className="text-[0.9375rem] text-text-muted">{uk.appSubtitle}</p>
-            <p className="mt-3 hidden text-[0.9375rem] leading-7 text-text-muted sm:block">{uk.auth.portalDescription}</p>
-          </div>
-        </div>
-        <p className="mt-auto hidden pt-8 text-xs text-text-muted lg:block">
-          © {new Date().getFullYear()} {uk.appTitle}
-        </p>
+        <p className="mt-4 hidden max-w-sm text-lg leading-relaxed text-text-muted lg:block">{uk.auth.portalDescription}</p>
+        <svg aria-hidden="true" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" className="my-6 hidden min-h-64 w-full flex-1 overflow-visible lg:block">
+          {Array.from({ length: 22 }, (_, i) => (
+            <path
+              key={i}
+              d={`M -130 ${105 + i * 10} C 60 ${-140 + i * 18} 185 ${410 - i * 12} 325 ${216 + i * 6} S 550 ${-100 + i * 17} 780 ${75 + i * 4}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              className="text-primary"
+              opacity={0.9 - i * 0.035}
+            />
+          ))}
+        </svg>
+        <p className="hidden text-xs text-text-muted lg:block">© {new Date().getFullYear()} {uk.productName}</p>
       </aside>
 
-      <section className="flex flex-col px-6 py-8 sm:px-10 lg:min-h-screen lg:px-[clamp(40px,7vw,112px)] lg:py-12">
+      <section className="flex flex-col px-5 py-9 sm:px-10 sm:py-12 lg:px-[clamp(40px,7vw,112px)] lg:py-6">
         <div className="hidden items-center justify-end gap-2 lg:flex">
-          <MakerMark />
           <ThemeToggle />
         </div>
 
-        <main className="flex flex-1 items-center">
-          <div className="w-full max-w-[400px]">
-            <h2 className="text-[1.75rem] leading-tight text-text-main">{uk.auth.loginTitle}</h2>
+        <main className="flex flex-1 items-center justify-center">
+          <div className="min-w-0 w-full max-w-[400px]">
+            <h2 className="text-[1.875rem] leading-tight sm:text-[2.125rem] text-text-main">{uk.auth.loginTitle}</h2>
             <p className="mt-1.5 text-[0.9375rem] text-text-muted">{uk.auth.loginDescription}</p>
 
-            <form onSubmit={handleSubmit} className="mt-8 space-y-5" noValidate>
+            <TestSignIn />
+
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4 sm:mt-8 sm:space-y-5" noValidate>
               {error && (
-                <div role="alert" className="flex items-start gap-2.5 border-l-2 border-destructive bg-destructive/10 px-3.5 py-3 text-sm text-destructive">
+                <div id="login-error" role="alert" className="flex items-start gap-2.5 border-l-2 border-destructive bg-destructive/10 px-3.5 py-3 text-sm text-destructive">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="login-username" className="block text-sm font-medium text-text-main">
+                <label htmlFor="login-username" className="block text-sm font-semibold text-text-main">
                   {uk.auth.loginLabel}
                 </label>
                 <Input
+                  ref={usernameRef}
                   id="login-username"
                   name="username"
                   type="text"
@@ -203,29 +213,38 @@ export function LoginPage() {
                   spellCheck={false}
                   required
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    setError(null);
+                  }}
                   placeholder={uk.auth.loginPlaceholder}
                   disabled={isSubmitting}
-                  aria-invalid={Boolean(error) || undefined}
+                  aria-invalid={(missingCredentials && !username.trim()) || undefined}
+                  aria-describedby={error ? "login-error" : undefined}
                   className="min-h-[48px]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor="login-password" className="block text-sm font-medium text-text-main">
+                <label htmlFor="login-password" className="block text-sm font-semibold text-text-main">
                   {uk.auth.passwordLabel}
                 </label>
                 <div className="relative">
                   <Input
+                    ref={passwordRef}
                     id="login-password"
                     name="password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError(null);
+                    }}
                     disabled={isSubmitting}
-                    aria-invalid={Boolean(error) || undefined}
+                    aria-invalid={(missingCredentials && !password) || undefined}
+                    aria-describedby={error ? "login-error" : undefined}
                     className="min-h-[48px] pr-12"
                   />
                   <button
@@ -242,8 +261,9 @@ export function LoginPage() {
                 </div>
               </div>
 
-              <Button type="submit" size="lg" className="w-full" isLoading={isSubmitting} disabled={isSubmitting}>
-                {isSubmitting ? uk.auth.submittingButton : uk.auth.submitButton}
+              <Button type="submit" size="lg" className="w-full" isLoading={pending === "password"} disabled={isSubmitting}>
+                {pending === "password" ? uk.auth.submittingButton : uk.auth.submitButton}
+                {!isSubmitting && <ArrowRight aria-hidden="true" className="h-5 w-5" />}
               </Button>
             </form>
 
@@ -255,13 +275,16 @@ export function LoginPage() {
                   <span aria-hidden="true" className="h-px flex-1 bg-border" />
                 </p>
                 <Button type="button" variant="outline" size="lg" className="w-full" onClick={handlePasskey} disabled={isSubmitting}>
-                  <Fingerprint className="mr-2 h-5 w-5" aria-hidden="true" />
-                  {isSubmitting ? uk.auth.passkeyBusy : uk.auth.passkeyButton}
+                  <Fingerprint className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {pending === "passkey" ? uk.auth.passkeyBusy : uk.auth.passkeyButton}
                 </Button>
               </div>
             )}
 
-            <p className="mt-6 border-t border-border pt-4 text-sm leading-6 text-text-muted">{uk.auth.dataPrivacyNote}</p>
+            <p className="mt-7 flex items-center justify-center gap-2 text-sm text-text-muted">
+              <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+              {uk.auth.dataPrivacyNote}
+            </p>
           </div>
         </main>
       </section>

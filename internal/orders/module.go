@@ -1,0 +1,129 @@
+// Package orders is the order desk (DEV, registered only in the dev build, see config.Dev): the client's order with its general
+// fields, goods and services, drafts with autosave, the order's history, the preparation list and the rituals scheme.
+// It owns no cars or places: it reserves them through core.Services.Bookings, which the transport module provides,
+// and reads products through core.Services.Catalog, which the reports module provides. It imports core only.
+package orders
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"legkyi/internal/core"
+)
+
+const (
+	// Create lets a desk take client orders for its division: drafts, holds, «Готово», «Коригування».
+	Create = "orders.create"
+	// View lets someone read the division's orders, the preparation list and the rituals scheme.
+	View = "orders.view"
+	// ViewAll is View for every division.
+	ViewAll = "orders.view_all"
+	// Prepare lets someone tick goods lines as prepared.
+	Prepare = "orders.prepare"
+)
+
+// No DefaultGrants while the module is a dev: an administrator grants the codes by hand, so turning the dev off
+// leaves no built-in role changed.
+var Module = core.Module{
+	Name:  "orders",
+	Title: "Замовлення (dev)",
+	Permissions: []core.Permission{
+		{Code: Create, Label: "Оформлення замовлень (dev)", Scope: "organisation",
+			Description: "Приймати замовлення клієнтів свого підрозділу: чернетки, бронювання місця й авто на 20 хвилин, оформлення та коригування."},
+		{Code: View, Label: "Перегляд замовлень підрозділу (dev)", Scope: "organisation",
+			Description: "Бачити замовлення свого підрозділу, список підготовки та графік обрядів."},
+		{Code: ViewAll, Label: "Перегляд усіх замовлень (dev)", Scope: "platform",
+			Description: "Бачити замовлення, підготовку та обряди всіх підрозділів."},
+		{Code: Prepare, Label: "Підготовка товарів до замовлень (dev)", Scope: "organisation",
+			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
+	},
+	AuditActions: []string{
+		"створено чернетку замовлення", "видалено чернетку замовлення", "оформлено замовлення",
+		"скориговано замовлення", "скасовано замовлення",
+	},
+	Routes:            routes,
+	OrganisationUsage: usage,
+	Startup:           ensureDevRole,
+}
+
+var anyCode = []string{Create, View, ViewAll, Prepare}
+
+type catalogItemDTO struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	PriceCents *int64 `json:"price_cents"`
+}
+
+type catalogDTO struct {
+	Goods    []catalogItemDTO `json:"goods"`
+	Services []catalogItemDTO `json:"services"`
+	// Bookings says whether a module that books cars and places is installed (the pickers need it).
+	Bookings bool `json:"bookings"`
+}
+
+func routes(s core.Services) []core.Route {
+	a := &api{s}
+	create := []string{Create}
+	prepare := []string{Prepare}
+	return []core.Route{
+		{Method: "GET", Path: "/orders", Codes: anyCode, Handler: a.listPlaced},
+		{Method: "GET", Path: "/orders/catalog", Codes: anyCode, Handler: func(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
+			out := catalogDTO{Goods: []catalogItemDTO{}, Services: []catalogItemDTO{}, Bookings: s.Bookings != nil}
+			if s.Catalog != nil {
+				list, err := s.Catalog(r.Context(), s.Read)
+				if err != nil {
+					return err
+				}
+				for _, p := range list {
+					item := catalogItemDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents}
+					if p.Kind == core.ProductService {
+						out.Services = append(out.Services, item)
+					} else {
+						out.Goods = append(out.Goods, item)
+					}
+				}
+			}
+			core.WriteJSON(w, http.StatusOK, out)
+			return nil
+		}},
+		{Method: "GET", Path: "/orders/drafts", Codes: create, Member: true, Handler: a.listDrafts},
+		{Method: "POST", Path: "/orders/drafts", Codes: create, Member: true, Handler: a.createDraft},
+		{Method: "GET", Path: "/orders/availability", Codes: create, Member: true, Handler: a.availability},
+		{Method: "GET", Path: "/orders/preparation", Codes: anyCode, Handler: a.preparation},
+		{Method: "GET", Path: "/orders/rituals", Codes: anyCode, Handler: a.rituals},
+		{Method: "GET", Path: "/orders/{oid}", Codes: anyCode, Handler: a.getOrder},
+		{Method: "PUT", Path: "/orders/{oid}/draft", Codes: create, Member: true, Handler: a.saveDraft},
+		{Method: "POST", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.hold},
+		{Method: "DELETE", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.release},
+		{Method: "POST", Path: "/orders/{oid}/complete", Codes: create, Member: true, Handler: a.complete},
+		{Method: "DELETE", Path: "/orders/{oid}", Codes: create, Member: true, Handler: a.deleteDraft},
+		{Method: "POST", Path: "/orders/{oid}/correction", Codes: create, Member: true, Handler: a.correct},
+		{Method: "POST", Path: "/orders/{oid}/cancel", Codes: create, Member: true, Handler: a.cancel},
+		{Method: "PUT", Path: "/orders/{oid}/items/{iid}/prepared", Codes: prepare, Member: true, Handler: a.setPrepared},
+	}
+}
+
+// usage counts the orders per organisation: an organisation with orders is archived instead of deleted.
+func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, "SELECT organisation_id, COUNT(*) FROM orders GROUP BY organisation_id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+var (
+	jsonMarshal   = json.Marshal
+	jsonUnmarshal = json.Unmarshal
+)

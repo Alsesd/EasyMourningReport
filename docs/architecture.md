@@ -51,6 +51,7 @@ frontend/src/
 | `DayClose` | A job the scheduler runs after every midnight in `APP_TIMEZONE` (and at start); idempotent, catches up after a downtime (reports: closes the ended days, marks the ones not submitted, tells the reviewers) |
 | `Startup` | Runs once at start-up after the schema and the demo seed, in one write transaction; idempotent and insert-only (transport backfills the fleet from old orders) |
 | `Catalog` | Products other modules may offer for ordering (reports supplies its active catalogue with the latest price); the shell hands the first provider to every module as `core.Services.Catalog`, so transport reads products without importing reports |
+| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport will provide it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back |
 | `Routes` | The module's HTTP endpoints (see below) |
 
 A module lists its endpoints in `core.Module.Routes` (`internal/<module>/http.go`: `core.Route{Method, Path, Codes, Member, Handler}`); `internal/web/modules.go` registers each one behind `a.authed(codes, ...)` / `a.member(codes, ...)`, so a module cannot add an unprotected route. Handlers receive a `core.Caller` and `core.Services` (the shell builds both: read and write transactions, clock, client IP, audit, notifications, snapshot, organisation lookup, dashboard, catalogue). Errors are `core.HTTPError{Status, Detail, Code}` (sent as `{"detail", "code"}`; `Code` is an optional machine-readable reason such as `car_required`), `core.FormError` and validation errors with field paths. The module is listed in `internal/registry/registry.go`.
@@ -63,6 +64,10 @@ A module lists its endpoints in `core.Module.Routes` (`internal/<module>/http.go
 - `landing` pages with priorities.
 
 Every entry lists the permission codes that unlock it. The shell builds routing, navigation, the «Адміністрування» hub (`/admin/manage`, one URL per section: `/admin/manage/<id>`) and the post-login redirect from these lists. The hub's menu item appears for anyone who can open at least one section. Sections receive a `notify(text, kind)` prop for the hub's shared status message.
+
+**Calendar.** The server includes the configured IANA `time_zone` in the session. A single `BusinessDayProvider` supplies `useToday()` to the report register, dashboard, order desk, transport and date pickers. It checks the date every minute and when the page returns to the foreground. A device that cannot resolve the zone uses its local calendar. Explicitly selected dates take priority. Day locks and submissions remain server decisions.
+
+**Report queries.** The overview and dashboard share the same monthly counts. A summary loads the division calculation settings before opening the item cursor so it works with one available reader. The aggregation keeps regular and calculation quantities together for each product, price and division. Only regular quantities contribute to revenue.
 
 **Boundaries:**
 

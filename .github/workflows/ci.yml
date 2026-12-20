@@ -56,10 +56,17 @@ jobs:
       - name: Bundled build tests
         run: go test -tags bundle ./internal/tunnelbin
 
-      - name: Smoke test (with the tunnel process)
-        run: |
-          go run ./cmd/smoke -exe dist/legkyi
-          go run ./cmd/smoke -exe dist/legkyi -tunnel
+      - name: Local smoke test
+        run: go run ./cmd/smoke -exe dist/legkyi
+
+      # The beta hostname is routed by the VPS tunnel. The beta binary must never start a second one.
+      - name: Smoke test (beta origin behind external tunnel)
+        if: ${{ (github.base_ref || github.ref_name) == 'dev' }}
+        run: go run ./cmd/smoke -exe dist/legkyi -external-tunnel
+
+      - name: Smoke test (bundled tunnel process)
+        if: ${{ (github.base_ref || github.ref_name) != 'dev' }}
+        run: go run ./cmd/smoke -exe dist/legkyi -tunnel
 
       - name: Browser end-to-end test
         env:

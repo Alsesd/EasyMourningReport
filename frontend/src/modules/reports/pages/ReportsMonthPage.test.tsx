@@ -65,13 +65,17 @@ describe("ReportsMonthPage", () => {
     renderPage();
     expect(screen.getByRole("heading", { level: 1, name: "Жовтень 2026" })).toBeDefined();
     expect(await screen.findByText("Надіслано 1 з 3, без звіту: 1")).toBeDefined();
+    const progress = screen.getByRole("progressbar", { name: "Надіслано 1 з 3" }) as HTMLProgressElement;
+    expect(progress.value).toBe(1);
+    expect(progress.max).toBe(3);
+    expect(screen.getByText("33%")).toBeDefined();
   });
 
   it("lists every store with its state and links to existing reports", async () => {
     renderPage();
     const stores = screen.getByRole("region", { name: "Підрозділи" });
     await within(stores).findAllByText("Магазин Центр");
-    expect(within(stores).getAllByText("Чернетка").length).toBeGreaterThan(0);
+    expect(within(stores).getByRole("link", { name: /Магазин Центр.*Чернетка/ })).toBeDefined();
     expect(within(stores).getAllByText("Немає звіту").length).toBeGreaterThan(0);
     const links = within(stores).getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(links).toEqual(["/admin/reports/101", "/admin/reports/102"]);
@@ -82,6 +86,20 @@ describe("ReportsMonthPage", () => {
     const products = await screen.findByRole("region", { name: "Товари за місяць" });
     expect((await within(products).findAllByText("Свічка поминальна")).length).toBeGreaterThan(0);
     expect(within(products).getAllByText("Загальний підсумок").length).toBeGreaterThan(0);
+  });
+
+  it("keeps notes, calculation labels and each store’s totals in the phone breakdown", async () => {
+    renderPage();
+    const products = await screen.findByRole("region", { name: "Товари за місяць" });
+    await within(products).findAllByText("Свічка поминальна");
+    const [first, second, totals] = products.querySelectorAll("details");
+    expect(first.textContent).toContain("по розрахунку: 3");
+    expect(second.textContent).toContain("акція");
+    fireEvent.click(within(totals).getByText("Загальний підсумок"));
+    expect(totals.open).toBe(true);
+    expect(totals.textContent).toContain("Кількість: 17");
+    expect(within(totals).getByText("Магазин Центр").nextElementSibling?.textContent).toContain("350,00");
+    expect(within(totals).getByText("Магазин Вокзал").nextElementSibling?.textContent).toContain("125,00");
   });
 
   it("links the Excel export to the month and the submitted-only filter", async () => {

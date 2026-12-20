@@ -296,6 +296,7 @@ export const uk = {
       notInFleet: "немає в автопарку",
       military: "військове",
       done: "виконано",
+      hold: "Резерв (чернетка замовлення)",
       detailEmpty: "Цього дня записів немає.",
       freeLine: (spans: string) => `Вільно: ${spans}`,
       noFree: "Вільного часу в межах дня немає.",

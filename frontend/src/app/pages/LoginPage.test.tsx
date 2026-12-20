@@ -47,6 +47,20 @@ describe("LoginPage", () => {
     expect(screen.getByRole("button", { name: /Увійти/i })).toBeDefined();
   });
 
+  it("focuses the missing credential and clears feedback when it is corrected", async () => {
+    renderLoginPage();
+    const username = await screen.findByLabelText(/Логін/i);
+    const password = screen.getByLabelText("Пароль");
+    fireEvent.change(username, { target: { value: "admin" } });
+    fireEvent.click(screen.getByRole("button", { name: /Увійти/i }));
+    expect(document.activeElement).toBe(password);
+    expect(password.getAttribute("aria-invalid")).toBe("true");
+    expect(username.hasAttribute("aria-invalid")).toBe(false);
+    expect(password.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id);
+    fireEvent.change(password, { target: { value: "a" } });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("allows the user to reveal and re-mask the password", async () => {
     renderLoginPage();
     const passwordField = await screen.findByLabelText("Пароль") as HTMLInputElement;
