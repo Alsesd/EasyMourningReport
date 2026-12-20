@@ -511,3 +511,90 @@ func TestTransportV3PlacesAndOrderColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		t.Fatal("an unknown kind must be refused")
 	}
 }
+
+// The order desk on production databases: a database from before the order desk (base tables only) gets its tables
+// and every later column, and one whose orders table came from the first order-desk release (no details, no
+// later columns) keeps its rows and gets the new columns with their defaults. Nothing is rebuilt.
+func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
+	cols := func(s *Store, table string) map[string]bool {
+		rows, err := s.R.Query("SELECT name FROM pragma_table_info(?)", table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		out := map[string]bool{}
+		for rows.Next() {
+			var n string
+			rows.Scan(&n)
+			out[n] = true
+		}
+		return out
+	}
+	want := map[string][]string{
+		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details"},
+		"order_items":      {"id", "order_id", "position", "kind", "product_id", "name", "unit_price_cents", "quantity", "ready_by", "prepared_at", "prepared_by_name"},
+		"order_events":     {"id", "order_id", "at", "user_id", "user_name", "kind", "note", "lines"},
+		"transport_holds":  {"id", "ref", "organisation_id", "service_date", "part", "car_id", "place_id", "start_at", "end_at", "until"},
+		"products":         {"kind"},
+		"transport_orders": {"source_ref"},
+	}
+	check := func(s *Store, label string) {
+		for table, names := range want {
+			have := cols(s, table)
+			for _, c := range names {
+				if !have[c] {
+					t.Fatalf("%s: %s.%s missing", label, table, c)
+				}
+			}
+		}
+	}
+
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`INSERT INTO products (name, price_cents, active, archived) VALUES ('Труна', 150000, 1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	check(s, "before the order desk")
+	var kind string
+	if err := s.R.QueryRow("SELECT kind FROM products").Scan(&kind); err != nil || kind != "goods" {
+		t.Fatalf("an older product is goods: %q %v", kind, err)
+	}
+
+	s = openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`INSERT INTO organisations (name, archived) VALUES ('Філія', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	// The orders table as the first order-desk release created it.
+	if _, err := s.W.Exec(`CREATE TABLE orders (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, organisation_id INTEGER NOT NULL REFERENCES organisations (id), status TEXT NOT NULL,
+		service_date TEXT NOT NULL, deceased TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', military INTEGER NOT NULL DEFAULT 0,
+		booking TEXT NOT NULL DEFAULT '{}', hold_until INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0, created_by_id INTEGER,
+		created_by_name TEXT NOT NULL DEFAULT '', updated_by_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL, placed_at INTEGER NOT NULL DEFAULT 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.W.Exec(`INSERT INTO orders (organisation_id, status, service_date, deceased, revision, created_at, updated_at)
+		VALUES (1, 'placed', '2026-11-06', 'Старий запис', 3, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	check(s, "first order-desk release")
+	var deceased, details string
+	var rev int
+	if err := s.R.QueryRow("SELECT deceased, revision, details FROM orders").Scan(&deceased, &rev, &details); err != nil {
+		t.Fatal(err)
+	}
+	if deceased != "Старий запис" || rev != 3 || details != "{}" {
+		t.Fatalf("old order row: %q %d %q", deceased, rev, details)
+	}
+}
