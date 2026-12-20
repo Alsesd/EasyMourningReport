@@ -186,3 +186,43 @@ func toStrings(v any) []string {
 	}
 	return out
 }
+
+// «Коригування» of goods only does not touch transport: it works when the car is already on the road, and a
+// dispatcher's later change stays. A transport change on the road is still refused.
+func TestGoodsOnlyCorrectionLeavesTransportAlone(t *testing.T) {
+	f := newOrdersFixture(t)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	// The dispatcher moved the ritual and sent the car on its way.
+	if _, err := f.e.st.W.Exec("UPDATE transport_orders SET ritual_time = '10:30', status = 'in_progress' WHERE source_ref = ?", "orders:"+id); err != nil {
+		t.Fatal(err)
+	}
+	var events int
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_order_events e JOIN transport_orders o ON o.id = e.order_id WHERE o.source_ref = ?", "orders:"+id).Scan(&events)
+	items := d["items"].([]any)
+	body := f.draftBody(d["revision"], "10:00")
+	body["items"] = []map[string]any{{"id": num(items[0].(map[string]any)["id"]), "product_id": f.coffin, "quantity": 2},
+		{"id": num(items[1].(map[string]any)["id"]), "product_id": f.cross, "quantity": 1}}
+	body["reason"] = "ще одна труна"
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+	hist := d["history"].([]any)
+	lines := strings.Join(toStrings(hist[len(hist)-1].(map[string]any)["lines"]), "|")
+	if !strings.Contains(lines, "×1 → ×2") || strings.Contains(lines, "Транспорт") || strings.Contains(lines, "10:00") {
+		t.Fatalf("goods-only correction lines: %s", lines)
+	}
+	var ritual, status string
+	var after int
+	f.e.st.R.QueryRow("SELECT ritual_time, status FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&ritual, &status)
+	f.e.st.R.QueryRow("SELECT COUNT(*) FROM transport_order_events e JOIN transport_orders o ON o.id = e.order_id WHERE o.source_ref = ?", "orders:"+id).Scan(&after)
+	if ritual != "10:30" || status != "in_progress" || after != events {
+		t.Fatalf("transport touched: ritual %s status %s events %d→%d", ritual, status, events, after)
+	}
+	moved := f.draftBody(d["revision"], "12:00")
+	moved["items"] = body["items"]
+	moved["reason"] = "інший час"
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", moved); w.Code != 409 || !strings.Contains(w.Body.String(), "в дорозі") {
+		t.Fatalf("transport change on the road: %d %s", w.Code, w.Body)
+	}
+}

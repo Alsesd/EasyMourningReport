@@ -749,6 +749,9 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
+		case !transportChanged(o, n):
+			// Goods, services or contract fields only: transport is not asked, so a dispatcher's later changes
+			// (another car, a moved time) stay as they are, and an order already on the road can still be corrected.
 		case a.Bookings == nil:
 			return errNoBook
 		case o.Booking.Empty():
@@ -783,6 +786,12 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		return err
 	}
 	return a.one(r.Context(), w, http.StatusOK, id, c, nil)
+}
+
+// transportChanged reports whether a correction changes anything the transport booking carries (see request).
+func transportChanged(old, n Order) bool {
+	return !sameBooking(old.Booking, n.Booking) || old.ServiceDate != n.ServiceDate || old.Deceased != n.Deceased ||
+		old.Notes != n.Notes || old.Military != n.Military
 }
 
 func (a *api) cancel(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
