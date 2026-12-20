@@ -557,9 +557,17 @@ func (a *api) updateAdminDayStatus(w http.ResponseWriter, r *http.Request, p *co
 	if err := body.Err(); err != nil {
 		return err
 	}
+	return a.reviewDay(w, r, p, target)
+}
+
+func (a *api) clearMissed(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
+	return a.reviewDay(w, r, p, "clear-missed")
+}
+
+func (a *api) reviewDay(w http.ResponseWriter, r *http.Request, p *core.Caller, target string) error {
 	ip := a.ClientIP(r)
 	var dto dayReportDTO
-	err = a.Write(r.Context(), func(tx *sql.Tx) error {
+	err := a.Write(r.Context(), func(tx *sql.Tx) error {
 		ctx := r.Context()
 		rep, org, err := a.reportAndOrg(ctx, tx, r)
 		if err != nil {
@@ -576,7 +584,18 @@ func (a *api) updateAdminDayStatus(w http.ResponseWriter, r *http.Request, p *co
 		if cur == nil {
 			return core.HTTPError{Status: 404, Detail: "Звіту за " + formatDay(day) + " немає."}
 		}
-		if cur.Status != target {
+		if target == "clear-missed" {
+			// Independent of quantities and signatures. A reviewer clearing a flag
+			// must not invalidate an in-progress store edit on a reopened day.
+			if cur.Missed {
+				if _, err := tx.ExecContext(ctx, "UPDATE report_days SET missed = 0 WHERE report_id = ? AND day = ?", rep.ID, day); err != nil {
+					return err
+				}
+				if err := a.Audit(tx, ip, p, "знято позначку пропуску", core.JoinNames(org.Name, formatDay(day))); err != nil {
+					return err
+				}
+			}
+		} else if cur.Status != target {
 			if err := SetDayStatus(ctx, tx, rep.ID, day, target); err != nil {
 				return err
 			}

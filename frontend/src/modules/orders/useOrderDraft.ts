@@ -101,7 +101,8 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
           dirty.current = false;
           setNotice({ text: `${(err as Error).message}`, kind: "warn" });
           setState("saved");
-          return fresh;
+          // The caller has not reviewed this revision. Stop the pending hold or completion.
+          return null;
         }
       }
       dirty.current = true;
@@ -116,13 +117,15 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
 
   const flush = useCallback(async (): Promise<Order | null> => {
     clearTimeout(timer.current);
-    while (inFlight.current) await inFlight.current;
+    while (inFlight.current) {
+      if (!(await inFlight.current)) return null;
+    }
     if (stopped.current || !dirty.current) return serverRef.current;
     const p = saveOnce();
     inFlight.current = p;
     try {
       const out = await p;
-      if (!out && !stopped.current) timer.current = setTimeout(() => void flush(), RETRY_MS);
+      if (!out && dirty.current && !stopped.current) timer.current = setTimeout(() => void flush(), RETRY_MS);
       return out;
     } finally {
       inFlight.current = null;

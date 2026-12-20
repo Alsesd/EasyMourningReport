@@ -224,6 +224,7 @@ func routes(s core.Services) []core.Route {
 		{Method: "GET", Path: "/admin/reports/{rid}/days", Codes: rv, Handler: a.readAdminDays},
 		{Method: "GET", Path: "/admin/reports/{rid}/days/{day}", Codes: rv, Handler: a.readAdminDay},
 		{Method: "PATCH", Path: "/admin/reports/{rid}/days/{day}", Codes: rv, Handler: a.updateAdminDayStatus},
+		{Method: "POST", Path: "/admin/reports/{rid}/days/{day}/clear-missed", Codes: rv, Handler: a.clearMissed},
 		{Method: "GET", Path: "/admin/daily-reports", Codes: rv, Handler: a.listDailyReports},
 		{Method: "GET", Path: "/admin/missed-days", Codes: rv, Handler: a.listMissedDays},
 		{Method: "GET", Path: "/admin/summary", Codes: rv, Handler: a.readSummary},

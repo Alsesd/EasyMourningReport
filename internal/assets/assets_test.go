@@ -7,7 +7,7 @@ import (
 )
 
 func TestEmbeddedTreeServesTheStaticFiles(t *testing.T) {
-	for _, p := range []string{"static/sw.js", "static/manifest.webmanifest", "static/offline.html", "static/icon-dev.svg", "static/favicon.svg"} {
+	for _, p := range []string{"static/sw.js", "static/manifest.webmanifest", "static/offline.html", "static/icon.svg", "static/favicon.svg"} {
 		if _, err := fs.Stat(FS(), p); err != nil {
 			t.Errorf("%s: %v", p, err)
 		}

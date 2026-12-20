@@ -3,6 +3,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DevBar } from "./DevBar";
 
+vi.mock("./dev", () => ({ DEV: true }));
+
 describe("DevBar", () => {
   afterEach(() => vi.unstubAllGlobals());
 

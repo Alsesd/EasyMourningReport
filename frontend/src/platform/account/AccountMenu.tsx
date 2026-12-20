@@ -92,10 +92,6 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
               <LogOut className="h-4 w-4" aria-hidden="true" />
               {uk.auth.logoutButton}
             </DropdownMenu.Item>
-            <DropdownMenu.Separator className="my-1 h-px bg-border" />
-            <p lang="en" className="px-3 py-1.5 text-xs text-text-muted">
-              made by <span className="font-serif font-semibold italic text-primary">Alsesd</span>
-            </p>
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
