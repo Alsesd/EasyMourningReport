@@ -306,7 +306,13 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	if err := p.a.Audit(tx, req.IP, by, "змінено замовлення транспорту", core.JoinNames(in.Deceased, in.ServiceDate, "коригування: "+reason)); err != nil {
 		return nil, err
 	}
-	if full.Status == Accepted { // the dispatcher already planned it: tell them
+	switch full.Status {
+	case Bumped: // sent again after the car was taken: the dispatchers should look again (like updateTransportOrder)
+		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", "Замовлення надіслано знову",
+			orderLine(full.OrganisationName, in), "/admin/transport"); err != nil {
+			return nil, err
+		}
+	case Accepted: // the dispatcher already planned it: tell them
 		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.changed", "Замовлення скориговано",
 			core.JoinNames(full.OrganisationName, in.Deceased, reason), "/admin/transport"); err != nil {
 			return nil, err
@@ -354,6 +360,31 @@ func hhmm(day, t time.Time) string {
 // placeholders is "?, ?, …" for n arguments.
 func placeholders(n int) string {
 	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+}
+
+// eventLabels are the kinds of an order's history lines as the desks read them. Every kind this package writes with
+// addEvent must be here (TestEveryEventKindHasALabel).
+var eventLabels = map[string]string{
+	"created":    "створено",
+	"edited":     "змінено замовлення",
+	"status":     "змінено статус",
+	"bumped":     "авто знято",
+	"override":   "змінено вручну",
+	"assignment": "змінено призначення",
+	"bearers":    "змінено носіїв",
+	"cargo":      "змінено вантаж",
+	"correction": "скориговано",
+}
+
+// eventLabel names an event: a status change by its new status, anything else by its kind.
+func eventLabel(e Event) string {
+	if e.Kind == "status" && statusNames[e.Status] != "" {
+		return statusNames[e.Status]
+	}
+	if l := eventLabels[e.Kind]; l != "" {
+		return l
+	}
+	return "змінено замовлення"
 }
 
 // State reads all refs at once (three queries whatever their number): the rituals scheme and the preparation list
@@ -463,19 +494,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
 				continue // the desk's own steps are in the client order's history already
 			}
-			line := e.UserName + ": "
-			switch e.Kind {
-			case "status":
-				line += statusNames[e.Status]
-			case "bumped":
-				line += "авто знято"
-			case "override":
-				line += "змінено вручну"
-			case "assigned":
-				line += "змінено призначення"
-			default:
-				line += e.Kind
-			}
+			line := e.UserName + ": " + eventLabel(e)
 			if n := strings.TrimSpace(e.Note); n != "" {
 				line += " — " + strings.ReplaceAll(n, "\n", "; ")
 			}

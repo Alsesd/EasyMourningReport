@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -78,4 +79,73 @@ func TestReservedUntilIsShownInTheBusinessZone(t *testing.T) {
 	if w := f.post(f.boss, "POST", "/api/v1/transport/runs", run); w.Code != 409 || !strings.Contains(w.Body.String(), want) {
 		t.Errorf("goods run over a held car: %d %s", w.Code, w.Body)
 	}
+}
+
+func TestDispatcherChangesOfAClientOrderReadInUkrainian(t *testing.T) {
+	f := newBookingsFixture(t)
+	f.confirm(f.req("orders:7", "10:00"))
+	id := itoa(int(f.transportID("orders:7")))
+	f.call(f.boss, "PATCH", "/api/v1/transport/orders/"+id+"/assignment", map[string]any{"carriers": map[string]any{"car_id": f.car, "stops": []string{"Церква"}}}, 200)
+	f.call(f.boss, "PUT", "/api/v1/transport/orders/"+id+"/bearers", map[string]any{"names": []string{"Іван", "Петро"}}, 200)
+	st, err := f.b.State(context.Background(), f.e.st.R, []core.BookingRef{"orders:7"}, f.e.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(st["orders:7"].Changes, "|")
+	if !strings.Contains(got, ": змінено призначення") || !strings.Contains(got, ": змінено носіїв — Іван, Петро") ||
+		strings.Contains(got, "assignment") || strings.Contains(got, "bearers") {
+		t.Fatalf("changes: %s", got)
+	}
+}
+
+func TestCanEditIsWhatAnEditAllows(t *testing.T) {
+	f := newBookingsFixture(t)
+	// A dispatcher who also belongs to a desk sees every division's orders but edits only their own.
+	f.e.addUser("both", "", "Both-pass12", &f.orgB, "platform", "transport.orders.create", "transport.orders.view_all")
+	both := sessionCookie(f.e.login("both", "Both-pass12"))
+	own := f.call(f.desks.a, "POST", "/api/v1/transport/orders", ritualOrder("Свій", "АА 1001 АА", "08:00", testHall, "09:00"), 200)
+	f.confirm(f.req("orders:7", "12:00"))
+	ownID, clientID := itoa(int(num(own["id"]))), itoa(int(f.transportID("orders:7")))
+	for _, c := range []struct {
+		name, id string
+		who      *http.Cookie
+		want     bool
+	}{
+		{"own division", ownID, f.desks.a, true},
+		{"another division", ownID, both, false},
+		{"booked from a client order", clientID, f.desks.a, false},
+	} {
+		if got := f.call(c.who, "GET", "/api/v1/transport/orders/"+c.id, nil, 200)["can_edit"]; got != c.want {
+			t.Errorf("%s: can_edit %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCorrectingABumpedClientOrderTellsTheDispatchers(t *testing.T) {
+	f := newBookingsFixture(t)
+	f.confirm(f.req("orders:7", "10:00"))
+	f.e.exec("UPDATE transport_orders SET status = 'bumped' WHERE source_ref = 'orders:7'")
+	if err := f.write(func(tx *sql.Tx) error {
+		_, err := f.b.Amend(context.Background(), tx, f.req("orders:7", "12:00"), "інший час", f.e.now)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	f.e.st.R.QueryRow("SELECT status FROM transport_orders WHERE source_ref = 'orders:7'").Scan(&status)
+	if status != "submitted" {
+		t.Fatalf("status %q", status)
+	}
+	if n := count(f.e, "SELECT COUNT(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.login = 'boss' AND n.title = 'Замовлення надіслано знову'"); n != 1 {
+		t.Fatalf("notifications to the dispatcher: %d", n)
+	}
+}
+
+func (f *bookingsFixture) transportID(ref string) int64 {
+	f.e.t.Helper()
+	var id int64
+	if err := f.e.st.R.QueryRow("SELECT id FROM transport_orders WHERE source_ref = ?", ref).Scan(&id); err != nil {
+		f.e.t.Fatal(err)
+	}
+	return id
 }

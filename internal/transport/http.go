@@ -181,13 +181,19 @@ func viewScope(p *core.Caller, asked *int64) (int64, error) {
 // seesHistory: the order history is for staff.
 func seesHistory(p *core.Caller) bool { return seesAll(p) }
 
+// canEdit reports whether the caller may edit or cancel the order in transport (the checks of updateTransportOrder):
+// an order of their own division that the dispatcher has not answered and that was not booked from a client order.
+func canEdit(o Order, p *core.Caller) bool {
+	return p.Org != nil && p.Org.ID == o.OrganisationID && o.SourceRef == "" && (o.Status == Submitted || o.Status == Bumped) && p.Can(Create)
+}
+
 func (a *api) orderDTO(o Order, p *core.Caller, events []Event) transportOrderDTO {
 	d := transportOrderDTO{
 		ID: o.ID, Kind: "deceased", Organisation: orgRefDTO{o.OrganisationID, o.OrganisationName},
 		ServiceDate: o.ServiceDate, Deceased: o.Deceased, Notes: o.Notes, SameCar: o.SameCar(), Military: o.Military, Status: o.Status, ReplyNote: o.ReplyNote,
 		SortTime: o.SortTime(), SubmittedBy: o.SubmittedByName,
 		CreatedAt: core.ServedTime(time.Unix(o.CreatedAt, 0)), UpdatedAt: core.ServedTime(time.Unix(o.UpdatedAt, 0)),
-		CanEdit:      p.Org != nil && (o.Status == Submitted || o.Status == Bumped) && p.Can(Create),
+		CanEdit:      canEdit(o, p),
 		NextStatuses: []string{}, Events: []orderEventDTO{},
 		Cargo: []manifestEntryDTO{{OrganisationID: o.OrganisationID, OrganisationName: o.OrganisationName, Place: o.OrganisationName, Lines: cargoDTOs(o.Cargo)}},
 	}
