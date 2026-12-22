@@ -3,7 +3,7 @@ name: verify
 description: Run the full EasyMourningReport verification gate (Go vet and tests, frontend lint, typecheck, vitest, build, browser smoke test). Use before committing, after any backend or frontend change, or when asked to "check everything".
 ---
 
-This repo has no CI, so this is the gate. Run from the repository root:
+CI (`.github/workflows/ci.yml`) runs these checks on every pull request and push to `main`; run them here before committing, so a push does not come back red. From the repository root:
 
 1. `cd frontend && npm run lint && npm run typecheck && npm test && npm run build` (the build writes `internal/assets/static/app/`, which the Go binary embeds)
 2. `go vet ./cmd/... ./internal/... && go test ./cmd/... ./internal/...` (use these package paths, not `./...`, which descends into `frontend/node_modules`)

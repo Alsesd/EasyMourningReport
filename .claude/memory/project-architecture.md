@@ -10,8 +10,8 @@ Python; ALL Python compatibility was removed 2026-11-08 before launch (owner: "p
 this time") — from now on treat existing databases as production data again. Authoritative docs: `CLAUDE.md`, `docs/architecture.md`, `docs/modules/*.md`.
 
 **Packages (`internal/`)**: `core` (contracts: Module, Notifier, SeedTools, text helpers), `store` (open, schema,
-backups), `platform` (users, roles, permissions, principal, bootstrap, audit, notifications), `reports`, `transport`
-(feature slices), `registry` (installed modules), `web` (router, sessions, CSRF, handlers, scheduler), `system`
+backups), `platform` (users, roles, permissions, principal, bootstrap, audit, notifications), `reports`, `transport`,
+`orders`, `management` (feature slices), `devtest` (test data of the dev build only), `registry` (installed modules), `web` (router, sessions, CSRF, handlers, scheduler), `system`
 (tunnel, health), `update` (self-update), `config`, `assets`, `tunnelbin`. `cmd/server` wires; `cmd/smoke` is the
 binary smoke test.
 
@@ -23,7 +23,7 @@ binary smoke test.
 - Schema: `fresh.sql` = base tables; later tables in `goOwned` in `store/schema.go` (+ `GoOwnedTables`); columns added
   later via `goOwnedColumns` (idempotent ALTER), tested on an older DB via `baseOnly` in `store_test.go`.
 - Frozen fixtures in `testdata/` change only on purpose, with the reason in the commit.
-- Verify gate (no CI): `go vet`+`go test ./cmd/... ./internal/...` (never `./...`), frontend lint/typecheck/test/build,
+- Verify gate (CI runs it on pull requests and pushes to `main`; run it before committing too): `go vet`+`go test ./cmd/... ./internal/...` (never `./...`), frontend lint/typecheck/test/build,
   and for UI work `scripts/build_go.sh` + `go run ./cmd/smoke -exe dist/legkyi -tunnel` + `scripts/e2e_test.py`.
-- Work style: commit + push each finished feature on branch `claude/go-migration-umm1ck` (stop hook insists), run the
-  `verify` skill first; update `docs/API.md`, `schema.d.ts` (hand-maintained), module docs with every API change.
+- Work style: work on a branch (`feat/...`, `fix/...`), `main` changes only through a pull request with green CI
+  (docs/deployment.md); run the `verify` skill first; update `docs/API.md`, `schema.d.ts` (hand-maintained), module docs with every API change.
