@@ -177,7 +177,7 @@ func (a *api) prepareRun(r *http.Request, tx *sql.Tx, in *RunInput, carID, exclu
 		return err
 	}
 	if len(conflicts) > 0 {
-		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0])}
+		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0], a.zone())}
 	}
 	return nil
 }

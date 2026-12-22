@@ -204,7 +204,7 @@ func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest
 	}
 	sort.SliceStable(conflicts, func(i, j int) bool { return conflicts[i].Place && !conflicts[j].Place })
 	if len(conflicts) > 0 {
-		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0])}
+		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0], p.a.zone())}
 	}
 	until := now.Add(core.HoldLength)
 	return until, writeHolds(ctx, tx, string(req.Ref), req.By.Org.ID, req.By.DisplayName(), in.ServiceDate, blocks, until)

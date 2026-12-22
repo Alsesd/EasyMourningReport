@@ -264,7 +264,10 @@ func (a *api) sendOrder(w http.ResponseWriter, r *http.Request, p *core.Caller, 
 	return nil
 }
 
-func (a *api) today() string { return a.Now().In(core.ZoneOf(a.Services)).Format("2006-01-02") }
+// zone is the business time zone (APP_TIMEZONE), whatever the machine runs in.
+func (a *api) zone() *time.Location { return core.ZoneOf(a.Services) }
+
+func (a *api) today() string { return a.Now().In(a.zone()).Format("2006-01-02") }
 
 var errBadDate = core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
 
@@ -843,20 +846,20 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 	}
 	for _, c := range conflicts {
 		if c.Place {
-			return core.HTTPError{Status: 409, Detail: placeBusyText(c)}
+			return core.HTTPError{Status: 409, Detail: placeBusyText(c, a.zone())}
 		}
 	}
 	if !in.Military {
-		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0])}
+		return core.HTTPError{Status: 409, Detail: busyText(conflicts[0], a.zone())}
 	}
 	for _, c := range conflicts {
 		if c.Hold { // a reservation is not an order: there is nothing to bump, the desk must wait or choose another car
-			return core.HTTPError{Status: 409, Detail: busyText(c)}
+			return core.HTTPError{Status: 409, Detail: busyText(c, a.zone())}
 		}
 	}
 	for _, c := range conflicts {
 		if c.RunID != 0 { // a goods run has no "bumped" state: the army cannot take its car
-			return core.HTTPError{Status: 409, Detail: busyText(c)}
+			return core.HTTPError{Status: 409, Detail: busyText(c, a.zone())}
 		}
 		if c.Military {
 			return core.HTTPError{Status: 409, Detail: "Авто " + c.Car + " уже зайняте іншим військовим замовленням: " + c.Span() + "."}
