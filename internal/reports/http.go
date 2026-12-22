@@ -702,6 +702,9 @@ func (a *api) listAdminReports(w http.ResponseWriter, r *http.Request, p *core.C
 		byStore[sid] = x
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	dayCounts := map[int64][2]int{}
 	drows, err := a.Read.QueryContext(ctx, `SELECT d.report_id, COUNT(*), COALESCE(SUM(`+submittedByStore+`), 0)
 		FROM report_days d JOIN reports r ON r.id = d.report_id WHERE r.period = ? GROUP BY d.report_id`, selected)
@@ -718,6 +721,9 @@ func (a *api) listAdminReports(w http.ResponseWriter, r *http.Request, p *core.C
 		dayCounts[id] = [2]int{n, sub}
 	}
 	drows.Close()
+	if err := drows.Err(); err != nil {
+		return err
+	}
 	orgs, err := a.Read.QueryContext(ctx, "SELECT id, name, archived FROM organisations ORDER BY name")
 	if err != nil {
 		return err
@@ -745,8 +751,11 @@ func (a *api) listAdminReports(w http.ResponseWriter, r *http.Request, p *core.C
 		}
 		out = append(out, d)
 	}
+	if err := orgs.Err(); err != nil {
+		return err
+	}
 	core.WriteJSON(w, http.StatusOK, out)
-	return orgs.Err()
+	return nil
 }
 
 func (a *api) adminReportHeader(ctx context.Context, q core.Querier, rep *Report) (adminReportDTO, []Item, error) {

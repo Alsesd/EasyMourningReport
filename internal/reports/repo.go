@@ -125,6 +125,9 @@ func SaveHistory(ctx context.Context, tx *sql.Tx, pid int64, wanted History) err
 		have[p] = true
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil { // a cut-off read would insert periods that are already stored
+		return err
+	}
 	want := map[string]int64{}
 	for _, w := range wanted {
 		want[w.Period] = w.Cents
