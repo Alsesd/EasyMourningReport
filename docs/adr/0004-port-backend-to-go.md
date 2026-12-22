@@ -6,6 +6,8 @@ Accepted and implemented (release tag `Soup.V5`). Supersedes the Python-specific
 
 **Update 2026-11-08:** before the first production launch every compatibility path with the Python releases was removed: the migration-id check, the Python database snapshots and equivalence tests, the old password-hash format, the «Адміністратор підрозділу» built-in role and the working notes. The points below describe the port as it was done.
 
+**Update 2026-12-22:** `fresh.sql` is now closed: a table added later goes into `goOwned` and a column into `goOwnedColumns` in `internal/store/schema.go`, which also reach existing databases (see [architecture](../architecture.md)). This replaces the last point under Consequences.
+
 ## Context
 
 The application ran as a FastAPI + SQLModel process with a React front end, in one Docker container. We wanted one self-contained binary (including a Windows `.exe` with data next to it), a small runtime image and no interpreter or dependency environment to maintain.
