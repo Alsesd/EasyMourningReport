@@ -135,7 +135,7 @@ Go-owned tables (`internal/store/schema.go`, `goOwned`): `transport_orders` (plu
 
 `DEMO=1` seeds the fleet (АА 1234 ВВ «Катафалк Mercedes», ВС 5678 АА «Катафалк Ford», КА 0101 КК «Вантажний Renault», nonstandard ЗСУ1234 «Військовий (демо)»), the places (mourning houses «Зал прощання «Світлиця»», «Зал прощання на Лук’янівці»; morgues «Морг №1 (вул. Оранжерейна)», «Морг №2 (вул. Пирогова)»; cemeteries «Байкове кладовище», «Берковецьке кладовище», «Лісове кладовище»), two orders for today linked to those cars (one with both parts, a ritual in «Світлиця» and the final point «Байкове кладовище») for the demo divisions, and lets the demo desk role place orders and requests. The catalogue is the reports module's demo products, which carry prices.
 
-## Bookings for the order desk (dev branch only)
+## Bookings for the order desk
 
 Transport provides `core.Bookings` to the orders module (`internal/transport/provider.go`); the order desk never reads
 transport's tables.

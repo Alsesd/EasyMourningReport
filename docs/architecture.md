@@ -10,9 +10,11 @@ internal/
 ├── core/                  # the Module contract (permissions, audit actions, grants, seed, overview)
 ├── platform/              # accounts rules, principal and permissions, bootstrap (roles, first admin), passwords
 ├── reports/               # feature module: catalogue, price history, money, XLSX import/export, seed
-├── transport/             # transport orders (also a template for new modules)
+├── transport/             # feature module: transport orders, fleet, places, product requests, runs (also a template)
+├── orders/                # feature module: the order desk (client orders, goods, preparation, rituals)
 ├── tunnelbin/             # the pinned cloudflared embedded into bundled builds (-tags bundle)
 ├── management/            # management dashboard: no data of its own, one view-only permission
+├── devtest/               # test data and passwordless test sign-in, only in a dev build (docs/modules/orders.md)
 ├── system/                # cloudflared supervisor, database health and metrics, the error-log ring
 ├── update/                # self-update from GitHub Releases (check, verify, swap, restart)
 ├── registry/              # platform + installed modules (with cmd/server, the only code that imports modules)
@@ -27,9 +29,10 @@ frontend/src/
 │                          # update, backups), device/ (notification and install prompts), notifications/, offline/
 ├── ui/                    # design-system primitives
 └── modules/
-    ├── index.ts           # installedModules = [reportsModule, transportModule, managementModule]
+    ├── index.ts           # installedModules = [reportsModule, ordersModule, transportModule, managementModule]
     ├── reports/           # module.tsx, api.ts, permissions.ts, i18n.ts, pages/, settings/, components/
-    ├── transport/         # transport orders
+    ├── transport/         # transport orders, time sheet, product requests, runs, fleet, places
+    ├── orders/            # the order desk and the printed contract
     └── management/        # management dashboard (view-only, no data of its own)
 ```
 
@@ -51,7 +54,7 @@ frontend/src/
 | `DayClose` | A job the scheduler runs after every midnight in `APP_TIMEZONE` (and at start); idempotent, catches up after a downtime (reports: closes the ended days, marks the ones not submitted, tells the reviewers) |
 | `Startup` | Runs once at start-up after the schema and the demo seed, in one write transaction; idempotent and insert-only (transport backfills the fleet from old orders) |
 | `Catalog` | Products other modules may offer for ordering (reports supplies its active catalogue with the latest price); the shell hands the first provider to every module as `core.Services.Catalog`, so transport reads products without importing reports |
-| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport will provide it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back |
+| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport provides it (`internal/transport/provider.go`), the order desk uses it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back ([ADR 0005](adr/0005-booking-contract-between-modules.md)) |
 | `Routes` | The module's HTTP endpoints (see below) |
 
 A module lists its endpoints in `core.Module.Routes` (`internal/<module>/http.go`: `core.Route{Method, Path, Codes, Member, Handler}`); `internal/web/modules.go` registers each one behind `a.authed(codes, ...)` / `a.member(codes, ...)`, so a module cannot add an unprotected route. Handlers receive a `core.Caller` and `core.Services` (the shell builds both: read and write transactions, clock, client IP, audit, notifications, snapshot, organisation lookup, dashboard, catalogue). Errors are `core.HTTPError{Status, Detail, Code}` (sent as `{"detail", "code"}`; `Code` is an optional machine-readable reason such as `car_required`), `core.FormError` and validation errors with field paths. The module is listed in `internal/registry/registry.go`.
@@ -108,6 +111,11 @@ Every entry lists the permission codes that unlock it. The shell builds routing,
 | `transport.orders.create` | organisation | Place transport orders and product requests for the own division, edit or cancel them until something happened, see the runs carrying them and the fleet list |
 | `transport.orders.view_all` | platform | Read-only: all orders, requests, runs, cargo, the fleet and the history |
 | `transport.orders.manage` | platform | Handle orders and requests: statuses, car assignment, cargo, goods runs, rejecting requests, the fleet |
+| `transport.orders.override` | platform | See every order and rewrite any of them in any status without the occupancy, time-order and status checks, with a reason (logged). In no default role |
+| `orders.create` | organisation | The division's client orders: drafts, 20-minute holds, «Готово», «Коригування», cancelling; books halls and cars through transport |
+| `orders.view` | organisation | Read the division's placed orders, preparation list and rituals |
+| `orders.view_all` | platform | The same for every division |
+| `orders.prepare` | organisation | Tick goods of the division's placed orders as prepared |
 
 ## Persistence and schema
 

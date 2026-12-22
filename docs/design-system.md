@@ -19,12 +19,12 @@ typography:
   interface:
     fontFamily: "Manrope Variable, system-ui, sans-serif"
 rounded:
-  card: "16px"
-  control: "10px"
+  card: "20px"
+  control: "12px"
 components:
   button:
     minHeight: "44px"
-    radius: "10px"
+    radius: "12px"
   navigation:
     desktopRailWidth: "clamp(240px, 17rem, 30vw)"
     mobileBottomBar: "enabled"
@@ -54,7 +54,7 @@ Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platfo
 
 The sign-in panel and desktop rail use the fixed navy and mint palette in `.brand-surface`. The mark pairs a periwinkle with a diamond from woven ornament. The production artwork is evergreen and ivory. DEV uses burgundy and a permanent DEV label. Keep the application, browser, Apple touch, manifest and notification assets consistent. Keep the red development warning visible in development builds.
 
-Use 16px corners for work areas and 10px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
+Use 20px corners for work areas and 12px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
 
 ## Type and controls
 
