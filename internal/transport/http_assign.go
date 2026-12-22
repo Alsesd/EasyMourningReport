@@ -260,7 +260,7 @@ func (a *api) putOrderCargo(w http.ResponseWriter, r *http.Request, p *core.Call
 			return nil
 		}
 		return a.NotifyHolders(r.Context(), tx, p.ID, o.OrganisationID, []string{Create}, "transport.cargo", "Продукцію додано до замовлення транспорту",
-			core.JoinNames(o.Deceased, o.ServiceDate, summary), "/admin/transport")
+			core.JoinNames(o.Deceased, o.ServiceDate, summary), orderLink(id))
 	})
 	if err != nil {
 		return err

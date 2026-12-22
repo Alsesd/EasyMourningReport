@@ -69,9 +69,11 @@ type Module struct {
 	Name, Title string
 	// Routes returns the module's /api/v1 endpoints. The shell registers each behind the permission check its
 	// Route declares, so a module never registers an unprotected route (see http.go).
-	Routes        func(s Services) []Route
-	Permissions   []Permission
-	AuditActions  []string
+	Routes       func(s Services) []Route
+	Permissions  []Permission
+	AuditActions []string
+	// UrgentKinds are the notification kinds a sleeping phone should show at once (Web Push "Urgency: high").
+	UrgentKinds   []string
 	DefaultGrants map[string][]string // built-in role key -> permission codes
 	// OrganisationUsage counts the records the module holds per organisation id. An organisation
 	// with records is archived instead of deleted.

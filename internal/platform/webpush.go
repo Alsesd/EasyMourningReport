@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -183,6 +184,25 @@ type PushSubscription struct {
 // ErrSubscriptionGone: the push service says the subscription no longer exists (404/410); delete it.
 var ErrSubscriptionGone = errors.New("push subscription is gone")
 
+// PushStatusError is a refusal by the push service other than "gone".
+type PushStatusError struct {
+	Status     int
+	RetryAfter time.Duration // what the service asked for in seconds, 0 when it did not say
+}
+
+func (e *PushStatusError) Error() string { return fmt.Sprintf("push service answered %d", e.Status) }
+
+// Temporary: the service is busy or broken (429, 5xx), so the same message may go through later.
+func (e *PushStatusError) Temporary() bool {
+	return e.Status == http.StatusTooManyRequests || e.Status >= 500
+}
+
+// Urgency of a message (RFC 8030 section 5.3): a phone saving its battery may hold back a normal one.
+const (
+	UrgencyNormal = "normal"
+	UrgencyHigh   = "high"
+)
+
 // PushSender delivers encrypted messages. Allow vets an endpoint before anything is sent to it.
 type PushSender struct {
 	Key     *ecdsa.PrivateKey
@@ -193,7 +213,7 @@ type PushSender struct {
 }
 
 // Send encrypts payload for sub and posts it. ErrSubscriptionGone tells the caller to forget the subscription.
-func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []byte) error {
+func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []byte, urgency string) error {
 	ep, err := url.Parse(sub.Endpoint)
 	if err != nil {
 		return err
@@ -240,7 +260,7 @@ func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []b
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("TTL", "86400")
-	req.Header.Set("Urgency", "normal")
+	req.Header.Set("Urgency", urgency)
 	req.Header.Set("Authorization", authz)
 	client := s.Client
 	if client == nil {
@@ -256,7 +276,8 @@ func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []b
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return ErrSubscriptionGone
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return fmt.Errorf("push service answered %d", resp.StatusCode)
+		secs, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
+		return &PushStatusError{Status: resp.StatusCode, RetryAfter: time.Duration(max(0, min(secs, 86400))) * time.Second}
 	}
 	return nil
 }
