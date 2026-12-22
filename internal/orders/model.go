@@ -340,7 +340,12 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	if r := b.Ritual; r != nil && !optTime(r.Start) {
 		errs.add("Час має мати вигляд 09:30", "booking", "ritual", "start")
 	}
-	for name, t := range map[string]*TripPick{"delivery": b.Delivery, "carriers": b.Carriers} {
+	// In the form's order, never over a map: the first error is the one the desk is shown.
+	for _, part := range []struct {
+		name string
+		trip *TripPick
+	}{{"delivery", b.Delivery}, {"carriers", b.Carriers}} {
+		name, t := part.name, part.trip
 		if t == nil {
 			continue
 		}
@@ -366,6 +371,7 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	for _, it := range old.Items {
 		byID[it.ID] = it
 	}
+	used := map[int64]bool{}
 	n.Items = nil
 	for i, li := range in.Items {
 		if li.Quantity < 1 || li.Quantity > 100000 {
@@ -379,6 +385,11 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 			errs.add("Такої позиції немає в замовленні", "items", i, "id")
 			continue
 		}
+		if had && used[li.ID] { // both would be written to one row, and the first one lost
+			errs.add("Позиція повторюється", "items", i, "id")
+			continue
+		}
+		used[li.ID] = true
 		it := Item{ID: li.ID, ProductID: li.ProductID, Quantity: li.Quantity, ReadyBy: li.ReadyBy}
 		p, inCatalog := catalog[li.ProductID]
 		switch {

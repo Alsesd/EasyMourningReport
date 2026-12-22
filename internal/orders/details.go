@@ -66,12 +66,17 @@ func (d Details) clean(errs *fieldErrs) Details {
 	text("marker", &d.Marker, 1000)
 	text("other", &d.Other, 1000)
 	text("receipt_no", &d.ReceiptNo, 50)
-	for name, t := range map[string]*string{"burial_time": &d.BurialTime, "goods_time": &d.GoodsTime, "body_time": &d.BodyTime, "service_time": &d.ServiceTime} {
+	// In the form's order, never over a map: the first error is the one the desk is shown.
+	clock := func(name string, t *string) {
 		*t = strings.TrimSpace(*t)
 		if !optTime(*t) {
 			errs.add("Час має мати вигляд 09:30", "details", name)
 		}
 	}
+	clock("burial_time", &d.BurialTime)
+	clock("goods_time", &d.GoodsTime)
+	clock("body_time", &d.BodyTime)
+	clock("service_time", &d.ServiceTime)
 	d.ReceiptDate = strings.TrimSpace(d.ReceiptDate)
 	if d.ReceiptDate != "" && !validDate(d.ReceiptDate) {
 		errs.add("Дата має мати вигляд 2026-10-31", "details", "receipt_date")
