@@ -16,7 +16,8 @@ describe("touch targets keep 44px at every interface scale", () => {
         <PeriodPicker value="2026-12" onChange={() => undefined} labels={{ previous: "−", next: "+", month: "Місяць" }} />
       </>,
     );
-    for (const name of ["Поле", "День", "Місяць"]) expect(screen.getByRole("combobox", { name }).className).toContain("min-h-touch");
+    for (const name of ["Поле", "Місяць"]) expect(screen.getByRole("combobox", { name }).className).toContain("min-h-touch");
+    expect(screen.getByRole("button", { name: /^День: / }).className).toContain("min-h-touch");
   });
 
   it("icon buttons of the combobox and the anchored panel", () => {

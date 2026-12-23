@@ -1,7 +1,7 @@
 /**
  * The order form's sections, shared by a draft (autosaved) and «Коригування» (saved in one step):
- * the contract's general fields (ContractFields), «Обряд і транспорт» with the hold slot, «Товари»,
- * «Послуги».
+ * who (ContractFields), the date and the carrying-out, «Послуги», «Товари», and last what a contract is valid without:
+ * «Зал і транспорт» with the hold slot, the grave, the inscriptions, the payment.
  */
 
 import type { ReactNode } from "react";
@@ -46,20 +46,35 @@ export function OrderFields({
   return (
     <div className="flex flex-col gap-6">
       <div className={pane(0)}>
-        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} nextNumber={catalog?.next_number} disabled={disabled} />
       </div>
 
       <div className={pane(1)}>
-        <Section id="booking" title={t.ritualSection}>
+        <Section id="burial" title={t.burialSection}>
           {/* The funeral date comes first: it decides which hall times and cars are free below. */}
           <div id="field-service_date">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{t.funeralDate}</span>
             {disabled ? (
               <p className="min-h-touch py-2.5 text-text-main">{formatDayReadable(form.service_date)}</p>
             ) : (
-              <DayPicker value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
+              <DayPicker strip value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
             )}
           </div>
+          <ContractFields part="burial" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+        </Section>
+      </div>
+
+      <div className={pane(2)}>
+        <Section id="services" title={t.services}>
+          <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
+        </Section>
+        <Section id="goods" title={t.goods}>
+          <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
+        </Section>
+      </div>
+
+      <div className={pane(3)}>
+        <Section id="booking" title={t.ritualSection} hint={disabled ? undefined : t.transportLater}>
           {catalog && !catalog.bookings ? (
             <p className="text-sm text-text-muted">{t.noTransport}</p>
           ) : (
@@ -68,18 +83,6 @@ export function OrderFields({
             </BookingSection>
           )}
         </Section>
-      </div>
-
-      <div className={pane(2)}>
-        <Section id="goods" title={t.goods}>
-          <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
-        </Section>
-        <Section id="services" title={t.services}>
-          <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
-        </Section>
-      </div>
-
-      <div className={pane(3)}>
         <ContractFields part="paper" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
       </div>
     </div>

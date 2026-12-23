@@ -124,6 +124,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
@@ -165,6 +166,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
@@ -364,6 +366,14 @@
             "module": "orders",
             "module_title": "Замовлення",
             "scope": "organisation"
+          },
+          {
+            "code": "orders.settings.manage",
+            "description": "Вести список приватних ритуальних служб і нумерацію договорів підрозділів.",
+            "label": "Налаштування замовлень",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "platform"
           }
         ]
       }
@@ -385,6 +395,7 @@
             "organisation_name": null,
             "permissions": [
               "management.dashboard.view",
+              "orders.settings.manage",
               "orders.view_all",
               "platform.audit.view",
               "platform.organisations.manage",
@@ -1912,7 +1923,11 @@
           "оформлено замовлення",
           "скориговано замовлення",
           "скасовано замовлення",
-          "внесено оплату замовлення"
+          "внесено оплату замовлення",
+          "заброньовано час наперед",
+          "знято нагадування замовлення",
+          "змінено нумерацію договорів",
+          "змінено приватні служби"
         ]
       }
     },

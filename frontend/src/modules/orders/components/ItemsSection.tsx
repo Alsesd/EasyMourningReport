@@ -4,7 +4,7 @@
  */
 
 import { useMemo } from "react";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { createProductSearch } from "@/platform/search/productSearch";
 import { Button } from "@/ui/Button";
 import { Combobox } from "@/ui/Combobox";
@@ -13,12 +13,15 @@ import { TimeField } from "@/ui/TimeField";
 import { cn } from "@/ui/utils";
 import { addProduct, problemFor, type OrderForm } from "../draft";
 import { formatCurrency, uk } from "../i18n";
+import { suggest } from "../suggest";
 import type { CatalogEntry, Problem, ProductKind } from "../types";
 
 const t = uk.orders;
 
 /** Suggestions shown while typing (owner: the 3 closest). */
 export const SUGGESTIONS = 3;
+/** What is usually added next, one press each. */
+const USUAL = 5;
 
 type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => void;
 
@@ -40,6 +43,7 @@ export function ItemsSection({
   const index = useMemo(() => createProductSearch(catalog, (p) => p.name), [catalog]);
   const lines = form.lines.map((l, i) => ({ l, i })).filter(({ l }) => (kind === "service" ? l.kind === "service" : l.kind !== "service"));
   const goods = kind !== "service";
+  const usual = disabled ? [] : suggest(kind, catalog, lines.map(({ l }) => l), USUAL);
 
   return (
     <div className="space-y-3">
@@ -56,6 +60,22 @@ export function ItemsSection({
           search={(q) => index.search(q, SUGGESTIONS)}
           limit={SUGGESTIONS}
         />
+      )}
+      {usual.length > 0 && (
+        <div role="group" aria-label={goods ? t.usualGoods : t.usualServices} className="flex flex-wrap gap-2">
+          {usual.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => update((f) => addProduct(f, p, kind))}
+              className="inline-flex min-h-touch items-center gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 text-left text-sm text-text-main transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Plus className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>{p.name}</span>
+              <span className="figure whitespace-nowrap text-text-muted">{p.price_cents == null ? t.noPrice : formatCurrency(p.price_cents)}</span>
+            </button>
+          ))}
+        </div>
       )}
       {lines.length === 0 ? (
         <p className="text-sm text-text-muted">{goods ? t.noGoods : t.noServices}</p>

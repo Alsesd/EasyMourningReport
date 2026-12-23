@@ -13,7 +13,9 @@ fixes are under way in parallel, so re-check an item before starting it.
 - **Two ways to book a car**: a desk with both `orders.create` and `transport.orders.create` can enter one funeral in
   «Транспорт» and in «Замовлення». The order-desk plan was to hide the transport form for roles with `orders.create`
   once the desk works; it is still shown.
-- **Old-style transport orders in «Обряди»**: not shown (no goods, no sum). Default accepted for the dev test only.
+- **Contract numbers** are per division (built 2026-12-23 on an assumption): one company-wide sequence instead?
+- **Slots booked ahead** hold the hall to the end of the day with no expiry and no limit; the names of the four private
+  providers are to be entered by the administrator.
 - **Holds** can be extended without limit (each press is logged). Accepted as a default for the dev test only.
 - **Default grants**: no built-in role gets `transport.orders.create` or any `orders.*`; an administrator must edit roles
   on a fresh install. Document as intended or add grants?

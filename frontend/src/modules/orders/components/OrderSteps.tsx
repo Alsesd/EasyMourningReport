@@ -1,6 +1,6 @@
 /**
  * The phone's four-step order form: which step a problem belongs to, and the indicator on top
- * («Крок 2 з 4 · Обряд і транспорт» with four tappable segments). On wider screens the form is one page.
+ * («Крок 2 з 4 · Дата й винос» with four tappable segments). On wider screens the form is one page.
  */
 
 import { cn } from "@/ui/utils";
@@ -11,11 +11,12 @@ const t = uk.orders;
 
 export const STEP_COUNT = 4;
 
-/** The step that holds a problem's field: 0 Хто, 1 Обряд і транспорт, 2 Товари й послуги, 3 Договір і оплата. */
+/** The step that holds a problem's field: 0 Хто (the parties, the number, the signer), 1 Дата й винос, 2 Послуги й товари, 3 Транспорт і додаткове: nothing there is needed to sign. */
 export function stepOfField(field: string): number {
-  if (field.startsWith("booking") || field === "service_date") return 1;
+  if (field.startsWith("booking")) return 3;
+  if (["service_date", "details.cemetery_id", "details.burial_time", "details.service_address", "details.service_time"].includes(field)) return 1;
   if (field.startsWith("items")) return 2;
-  if (field === "details.customer" || !field.startsWith("details")) return 0;
+  if (["details.customer", "details.contact", "details.contact_reserve", "details.address", "details.death_cause", "details.certificate_issuer", "details.contract_no", "details.provider_id", "details.certificate", "details.signer"].includes(field) || !field.startsWith("details")) return 0;
   return 3;
 }
 

@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
 import { Select } from "@/ui/Select";
+import { TimeGrid } from "@/ui/TimeGrid";
 import { cn } from "@/ui/utils";
 import { emptyTrip, fromMinutes, nearest, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
 import { uk } from "../i18n";
@@ -178,7 +179,7 @@ export function BookingSection({
               <option value="">{t.ritualPick}</option>
               {ritualPlaces.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name}
+                  {p.name} — {t.freeCount(p.free_starts.length)}
                 </option>
               ))}
             </Select>
@@ -193,27 +194,13 @@ export function BookingSection({
               {chosenPlace.free_starts.length === 0 ? (
                 <p className="text-sm text-text-muted">{t.noFreeStarts}</p>
               ) : (
-                <div role="radiogroup" aria-labelledby="ritual-starts" className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5">
-                  {chosenPlace.free_starts.map((s) => {
-                    const on = b.ritual?.start === s;
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        disabled={disabled}
-                        onClick={() => setBooking(update, (x) => ({ ...x, ritual: { place_id: x.ritual?.place_id ?? 0, start: s } }))}
-                        className={cn(
-                          "figure min-h-touch rounded-control border px-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
-                          on ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/50",
-                        )}
-                      >
-                        {s}
-                      </button>
-                    );
-                  })}
-                </div>
+                <TimeGrid
+                  labelledBy="ritual-starts"
+                  times={chosenPlace.free_starts}
+                  value={b.ritual.start}
+                  disabled={disabled}
+                  onChange={(start) => pickRitual({ start })}
+                />
               )}
               {startTaken && <p className="mt-1 text-sm text-destructive">{t.busy(b.ritual.start, fromMinutes(toMinutes(b.ritual.start) + ritualMinutes))}</p>}
               {startTaken && !disabled && (

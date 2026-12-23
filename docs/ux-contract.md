@@ -32,6 +32,7 @@
 | Dialogs | `frontend/src/ui/Dialog.tsx` | action-specific confirmation copy | confirm/cancel | keyboard + action tests |
 | Navigation | `frontend/src/app/layouts/AdminLayout.tsx` | route map in `App.tsx` | desktop rail/mobile bottom bar | route + narrow viewport review |
 | Date/period | `frontend/src/ui/PeriodPicker.tsx` (Ukrainian month list with previous/next) + period helpers | `YYYY-MM`, report API | month selector | period tests |
+| Day and time | `frontend/src/ui/DayPicker.tsx`, `Calendar.tsx`, `TimeField.tsx`, `TimeGrid.tsx` | `YYYY-MM-DD`, `HH:MM` | press, type or arrow keys | `DayPicker.test.tsx` |
 | On/off settings | `frontend/src/ui/Switch.tsx` (native checkbox, `role="switch"`, state text follows state) | API DTOs | per-row toggles | page tests |
 | Scrollbar | global stylesheet | `design-system.md` | standard; native overflow for data tables | computed CSS + keyboard scroll |
 | CRUD and persistence | report module API + TanStack Query mutations | `docs/API.md` | draft, submit, archive/restore, lock/unlock | API and page tests |

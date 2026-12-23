@@ -24,6 +24,7 @@ import { useOrderDraft } from "../useOrderDraft";
 import { HoldBar } from "./HoldBar";
 import { OrderFields } from "./OrderFields";
 import { ProblemList } from "./ProblemList";
+import { ProviderRow } from "./Provider";
 import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
@@ -93,15 +94,15 @@ export function DraftEditor({
     if (refused && refused.length > 0) alertRef.current?.scrollIntoView?.({ block: "center" });
   }, [refused]);
 
-  const hold = async () => {
+  const keep = async (how: (id: number) => Promise<Order>, text?: string) => {
     setHoldError(null);
     setRefused(null);
     setHoldBusy(true);
     try {
       const saved = await d.flush();
       if (!saved) return;
-      d.applyServer(await ordersApi.hold(saved.id));
-      d.setNotice({ text: t.held, kind: "ok" });
+      d.applyServer(await how(saved.id));
+      if (text) d.setNotice({ text, kind: "ok" });
     } catch (err) {
       const ps = problemsOf(err, form.booking.same_car);
       if (ps.length > 0) setRefused(ps);
@@ -111,6 +112,9 @@ export function DraftEditor({
       void availability.refetch();
     }
   };
+
+  const hold = () => keep(ordersApi.hold, t.held);
+  const reserve = () => keep(ordersApi.reserve);
 
   const release = async () => {
     if (!server) return;
@@ -132,10 +136,6 @@ export function DraftEditor({
     try {
       const saved = await d.flush();
       if (!saved) return;
-      if (saved.problems.length > 0) {
-        setRefused(saved.problems);
-        return;
-      }
       const placed = await ordersApi.complete(saved.id, saved.revision);
       d.stop();
       onPlaced(placed);
@@ -186,25 +186,43 @@ export function DraftEditor({
       </span>
     ) : null;
 
+  const kept = server?.reserved
+    ? { what: server.reservation ? `${server.reservation.start}–${server.reservation.end}, ${server.reservation.name}` : `${server.booking.ritual?.start ?? ""}, ${t.noHall.toLowerCase()}`, hall: server.reservation !== null }
+    : null;
+  const change: typeof d.update = (edit, mode) => {
+    setRefused(null);
+    setHoldError(null);
+    d.update(edit, mode);
+  };
+  const holdBar = (
+    <HoldBar
+      holdUntil={server?.hold_until ?? null}
+      holdable={holdable(form.booking)}
+      busy={holdBusy}
+      error={holdError}
+      onHold={hold}
+      onRelease={release}
+      reserved={kept}
+      onReserve={form.booking.ritual?.start ? reserve : undefined}
+    />
+  );
+  // How much the contract still needs, as of the last save: a count, not a list of mistakes. A hall or a car may follow.
+  const left = (server?.problems ?? []).filter((p) => !p.later).length + (server && !form.details.contract_no && !catalog?.next_number ? 1 : 0);
+  const readiness = server && catalog && (
+    <span className={cn("whitespace-nowrap", left === 0 && "text-primary")}>{left === 0 ? t.readyToSign : t.leftToSign(left)}</span>
+  );
+  const doneButton = (extra?: string) => (
+    <Button type="button" size="lg" className={extra} onClick={() => void done()} isLoading={placing} title={t.doneHint}>
+      {t.done}
+    </Button>
+  );
+
   return (
     <div className={cn("space-y-6", phone ? "pb-36" : "pb-28")}>
       <Notice message={d.notice} onDismiss={() => d.setNotice(null)} dismissLabel={uk.common.close} />
-      <StepIndicator step={step} flagged={flagged} onGo={goStep} />
-      <OrderFields
-        step={phone ? step : undefined}
-        form={form}
-        update={(change, mode) => {
-          setRefused(null);
-          setHoldError(null);
-          d.update(change, mode);
-        }}
-        catalog={catalog}
-        availability={availability.data}
-        problems={problems}
-        holdSlot={
-          <HoldBar holdUntil={server?.hold_until ?? null} holdable={holdable(form.booking)} busy={holdBusy} error={holdError} onHold={hold} onRelease={release} />
-        }
-      />
+      <ProviderRow form={form} update={change} providers={catalog?.providers ?? []} tagOnly={phone && step > 0} />
+      {phone && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
+      <OrderFields step={phone ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
 
       <ProblemList ref={alertRef} problems={refused ?? []} title={t.problemsTitle} phone={phone} onStep={goStep} />
 
@@ -233,8 +251,9 @@ export function DraftEditor({
               <p className="figure whitespace-nowrap font-semibold text-text-main">
                 {t.total}: {formatCurrency(total.total)}
               </p>
-              <p className="min-w-0 truncate text-xs text-text-muted" aria-live="polite">
-                {saveText}
+              <p className="flex min-w-0 items-center justify-end gap-2 text-xs text-text-muted" aria-live="polite">
+                {readiness}
+                <span className="truncate whitespace-nowrap">{saveText}</span>
               </p>
             </div>
             <div className="mt-1 flex gap-2">
@@ -243,15 +262,13 @@ export function DraftEditor({
                   {t.prev}
                 </Button>
               )}
-              {step < STEP_COUNT - 1 ? (
-                <Button type="button" size="lg" className="flex-2" onClick={() => goStep(step + 1)}>
+              {step < STEP_COUNT - 1 && (
+                <Button type="button" size="lg" variant={left === 0 && server ? "outline" : "primary"} className="flex-1" onClick={() => goStep(step + 1)}>
                   {t.next}
                 </Button>
-              ) : (
-                <Button type="button" size="lg" className="flex-2" onClick={done} isLoading={placing} title={t.doneHint}>
-                  {t.done}
-                </Button>
               )}
+              {/* The last step is optional: once the contract can be signed, «Готово» is at hand on every step. */}
+              {(step === STEP_COUNT - 1 || (server && left === 0)) && doneButton("flex-1")}
             </div>
           </div>
         </>
@@ -265,7 +282,8 @@ export function DraftEditor({
                   {t.total}: {formatCurrency(total.total)}
                 </span>
               </p>
-              <p className="text-text-muted" aria-live="polite">
+              <p className="flex flex-wrap gap-x-3 text-text-muted" aria-live="polite">
+                {readiness}
                 {saveText}
               </p>
             </div>
@@ -285,9 +303,7 @@ export function DraftEditor({
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t.deleteDraft}
             </Button>
-            <Button type="button" size="lg" onClick={done} isLoading={placing} title={t.doneHint}>
-              {t.done}
-            </Button>
+            {doneButton()}
           </div>
         </div>
       )}

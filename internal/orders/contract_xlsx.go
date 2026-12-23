@@ -65,6 +65,8 @@ func (a *api) facts(d orderDTO) contractFacts {
 			f.serviceTime = tr.Ritual.Start
 		case b.Ritual != nil:
 			f.serviceTime = b.Ritual.Start
+		case f.serviceAddress != "":
+			f.serviceTime = det.BurialTime
 		}
 	}
 	dateIf := func(addr, at string) string {
@@ -125,6 +127,9 @@ func (a *api) contractXLSX(d orderDTO) ([]byte, error) {
 		b.text("A1:D1", "Замовлення в програмі № "+strconv.FormatInt(d.ID, 10), b.style(styleOpts{size: 8, color: "808080"}))
 	}
 	b.text("M1", "Стіл замовлень", b.style(styleOpts{align: "right"}))
+	if det.Provider != "" { // whose order it is, above everything else
+		b.text("E1:L1", det.Provider, b.style(styleOpts{size: 12, bold: true, align: "right"}))
+	}
 	b.text("A2:I2", "ДОГОВІР-ЗАМОВЛЕННЯ №", b.style(styleOpts{size: 12, bold: true, align: "right"}))
 	b.text("J2:L2", det.ContractNo, b.style(styleOpts{size: 12, bold: true, line: true}))
 	b.text("A3:N3", "на організацію та проведення поховання", b.style(styleOpts{size: 12, bold: true, align: "center"}))
@@ -139,7 +144,7 @@ func (a *api) contractXLSX(d orderDTO) ([]byte, error) {
 	b.text("A8:N8", "        Предметом укладання договору-замовлення є: організація та проведення поховання померлого", plain)
 	b.text("A9:N9", d.Deceased, field)
 	b.text("A10:N10", "(прізвище, ім’я та по батькові)", hint)
-	b.text("A11:N11", det.Certificate, field)
+	b.text("A11:N11", certificateText(det), field)
 	b.text("A12:N12", "(номер та дата видачі свідоцтва про смерть, ким видано)", hint)
 	b.text("A13:B13", "на кладовищі №", plain)
 	b.text("C13:N13", f.cemetery, field)

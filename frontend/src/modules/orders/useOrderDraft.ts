@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorCode, ordersApi } from "./api";
-import { emptyForm, formFromOrder, mergeSaved, toInput, type OrderForm } from "./draft";
+import { emptyDetails, emptyForm, formFromOrder, mergeSaved, toInput, type OrderForm } from "./draft";
 import { uk } from "./i18n";
 import type { Order } from "./types";
 
@@ -43,7 +43,9 @@ function readLocal(id: number): LocalCopy | null {
   try {
     const raw = localStorage.getItem(localKey(id));
     const copy = raw ? (JSON.parse(raw) as Partial<LocalCopy>) : null;
-    return copy && copy.form && typeof copy.owner === "string" && copy.order === id && typeof copy.base === "number" ? (copy as LocalCopy) : null;
+    if (!copy?.form || typeof copy.owner !== "string" || copy.order !== id || typeof copy.base !== "number") return null;
+    // A copy written by an older build may lack fields added since.
+    return { ...(copy as LocalCopy), form: { ...copy.form, details: { ...emptyDetails(), ...copy.form.details } } };
   } catch {
     return null;
   }
@@ -66,7 +68,7 @@ function clearLocal(id: number | "new") {
 }
 
 /** A key naming a new draft on this device (crypto.randomUUID needs a secure context, so build it by hand). */
-function newClientKey(): string {
+export function newClientKey(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -143,6 +145,7 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
       if (srv) clearLocal(srv.id);
       // After the page was left, a new draft only saves: it must not take the user back to it.
       if (!srv && !unmounted.current) onCreatedRef.current(saved);
+      if (saved.reserve_note) setNotice({ text: saved.reserve_note, kind: "warn" });
       if (saved.hold_dropped) setNotice({ text: t.holdDropped, kind: "warn" });
       setSavedAt(Date.now());
       setState(dirty.current ? "pending" : "saved");

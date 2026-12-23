@@ -322,6 +322,19 @@ var goOwned = []string{
 		lines TEXT NOT NULL DEFAULT '[]'
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_order_events_order ON order_events (order_id)`,
+	// Order desk settings. Private ritual providers whose name tags an order (the order keeps id and name); a retired one
+	// is archived. Contract numbers of a division: prefix + next, given at «Готово» while auto = 1 (no row = off).
+	`CREATE TABLE IF NOT EXISTS order_providers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		archived INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE IF NOT EXISTS order_numbering (
+		organisation_id INTEGER PRIMARY KEY REFERENCES organisations (id) ON DELETE CASCADE,
+		auto INTEGER NOT NULL DEFAULT 0,
+		prefix TEXT NOT NULL DEFAULT '',
+		next INTEGER NOT NULL DEFAULT 1
+	)`,
 }
 
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
@@ -337,6 +350,10 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	// The order desk's key of a new draft, chosen by the device that creates it ('' for older drafts): a retried
 	// create returns the draft it already made.
 	{"orders", "client_key", "TEXT NOT NULL DEFAULT ''"},
+	// reserved: the hall and the slot are booked ahead, to the end of the service date (hold_until), not for 20 minutes.
+	// short: placed, its hall or cars still to choose; the desk is reminded until they are, or until it says nothing is needed.
+	{"orders", "reserved", "INTEGER NOT NULL DEFAULT 0"},
+	{"orders", "short", "INTEGER NOT NULL DEFAULT 0"},
 	// A role's start page: an internal app path ("/admin/reports"); '' = the automatic choice.
 	{"roles", "home_page", "TEXT NOT NULL DEFAULT ''"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
@@ -400,7 +417,7 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 // GoOwnedTables are the table names created from goOwned.
 var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
 	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
-	"transport_places", "transport_holds", "orders", "order_items", "order_events"}
+	"transport_places", "transport_holds", "orders", "order_items", "order_events", "order_providers", "order_numbering"}
 
 type object struct {
 	kind, name, table, sql string

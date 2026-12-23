@@ -14,6 +14,7 @@ import { formatCurrency, uk } from "../i18n";
 import type { Availability, Catalog, Problem } from "../types";
 import { OrderFields } from "./OrderFields";
 import { ProblemList } from "./ProblemList";
+import { ProviderRow } from "./Provider";
 import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
@@ -24,7 +25,8 @@ type Props = {
   catalog: Catalog | undefined;
   availability: Availability | undefined;
   problems: Problem[];
-  reason: string;
+  /** Why the order changes; null when only what is missing is added. */
+  reason: string | null;
   notice: NoticeMessage | null;
   onDismiss: () => void;
   busy: boolean;
@@ -43,13 +45,15 @@ export function CorrectionEditor({ form, update, catalog, availability, problems
     window.scrollTo?.({ top: 0 });
   };
   const total = sums(form.lines);
+  const save = reason === null ? uk.common.save : t.saveCorrection;
 
   return (
     <div className={cn("space-y-6", phone ? "pb-36" : "pb-28")}>
       <div role="status" className="rounded-card border border-attention/40 bg-attention-soft p-4 text-sm font-medium text-attention">
-        {t.correctionBanner(reason)}
+        {reason === null ? t.fillBanner : t.correctionBanner(reason)}
       </div>
       <Notice message={notice} onDismiss={onDismiss} dismissLabel={uk.common.close} />
+      <ProviderRow form={form} update={update} providers={catalog?.providers ?? []} tagOnly={phone && step > 0} />
       <StepIndicator step={step} flagged={stepsWithProblems(problems)} onGo={goStep} />
       <OrderFields step={phone ? step : undefined} form={form} update={update} catalog={catalog} availability={availability} problems={problems} />
 
@@ -78,7 +82,7 @@ export function CorrectionEditor({ form, update, catalog, availability, problems
                 </Button>
               ) : (
                 <Button type="button" size="lg" className="flex-2" onClick={onSave} isLoading={busy}>
-                  {t.saveCorrection}
+                  {save}
                 </Button>
               )}
             </div>
@@ -93,7 +97,7 @@ export function CorrectionEditor({ form, update, catalog, availability, problems
             {t.cancelCorrection}
           </Button>
           <Button type="button" size="lg" onClick={onSave} isLoading={busy}>
-            {t.saveCorrection}
+            {save}
           </Button>
         </div>
       )}

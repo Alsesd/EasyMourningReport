@@ -1,7 +1,7 @@
 /** Order-desk API owned by this module (all under /api/v1/orders). */
 
 import { api } from "@/platform/api/client";
-import type { Availability, Catalog, Order, OrderInput, Ranged, Ritual } from "./types";
+import type { Availability, Catalog, Order, OrderInput, OrderSettings, Ranged, Ritual } from "./types";
 
 const base = "/api/v1/orders";
 
@@ -12,7 +12,11 @@ export const ordersApi = {
   saveDraft: (id: number, input: OrderInput) => api.put<Order>(`${base}/${id}/draft`, input),
   hold: (id: number) => api.post<Order>(`${base}/${id}/hold`, {}),
   release: (id: number) => api.delete<Order>(`${base}/${id}/hold`),
+  /** Books the draft's slot to the end of its service date. */
+  reserve: (id: number) => api.post<Order>(`${base}/${id}/reserve`, {}),
   complete: (id: number, revision: number) => api.post<Order>(`${base}/${id}/complete`, { revision }),
+  /** Nothing more is needed on an order without a hall or cars. */
+  settle: (id: number) => api.post<Order>(`${base}/${id}/settle`, {}),
   remove: (id: number) => api.delete<{ message: string }>(`${base}/${id}`),
   order: (id: number) => api.get<Order>(`${base}/${id}`),
   /** The contract as an Excel file in the layout of the paper form (a plain link: the browser downloads it). */
@@ -26,6 +30,15 @@ export const ordersApi = {
     api.get<Ranged<Order>>(`${base}/preparation`, { params: { from: params.from, days: params.days, unready: params.unready ? 1 : undefined } }),
   rituals: (params: { from?: string; days?: number }) => api.get<Ranged<Ritual>>(`${base}/rituals`, { params: { ...params } }),
   availability: (date: string, order?: number) => api.get<Availability>(`${base}/availability`, { params: { date, order } }),
+};
+
+const settings = "/api/v1/order-settings";
+
+export const orderSettingsApi = {
+  get: () => api.get<OrderSettings>(settings),
+  setNumbering: (org: number, n: { auto: boolean; prefix: string; next: number }) => api.put<OrderSettings>(`${settings}/numbering/${org}`, n),
+  addProvider: (name: string) => api.post<OrderSettings>(`${settings}/providers`, { name }),
+  setProvider: (id: number, p: { name: string; archived: boolean }) => api.put<OrderSettings>(`${settings}/providers/${id}`, p),
 };
 
 /** The machine-readable reason of a refused request ("revision_conflict", "busy_ritual", …), if the server sent one. */
