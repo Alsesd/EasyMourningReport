@@ -108,6 +108,7 @@ func routes(s core.Services) []core.Route {
 		{Method: "GET", Path: "/orders/preparation", Codes: anyCode, Handler: a.preparation},
 		{Method: "GET", Path: "/orders/rituals", Codes: anyCode, Handler: a.rituals},
 		{Method: "GET", Path: "/orders/{oid}", Codes: anyCode, Handler: a.getOrder},
+		{Method: "GET", Path: "/orders/{oid}/contract.xlsx", Codes: anyCode, Handler: a.exportContract},
 		{Method: "PUT", Path: "/orders/{oid}/draft", Codes: create, Member: true, Handler: a.saveDraft},
 		{Method: "POST", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.hold},
 		{Method: "DELETE", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.release},

@@ -44,12 +44,13 @@ division (`Member`): a platform account without a division cannot take orders.
 
 The order page (`/admin/orders/:id`, `new` for an empty form):
 
-- **Draft**, top to bottom: customer and deceased (with the death certificate, date, military, notes), «Обряд і
+- **Draft**, top to bottom: the contract's number on the paper form, customer and deceased (with the death certificate, date, military, notes), «Обряд і
   транспорт», «Товари», «Послуги», then the contract's paperwork: the grave (a registered cemetery chosen from
   transport's places — the server checks it and keeps its name and address on the order; choosing it also fills the
-  carrying-out's cemetery while that is empty —, street, row, sector, plot, burial time), пп. 3–5 (folded away: the
+  carrying-out's cemetery while that is empty —, street, row, sector, plot, burial time, grave size and kind of burial — empty prints the form's «стандартний» and
+  «закопування в могилі труни з тілом померлого»), пп. 3–5 (folded away: the
   booking fills them on print), marker text, wreath ribbons, other obligations, payment (cash with the receipt number
-  and date, or cashless). The contract fields live in `orders.details` (JSON); a customer is required for «Готово».
+  and date, or cashless) and who signs for the executor (names typed before on the same device are offered). The contract fields live in `orders.details` (JSON); a customer is required for «Готово».
   In more detail, «Обряд і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
@@ -65,7 +66,10 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   change in one step; «Скасувати замовлення» asks for a reason too.
 - **Print** (`/print/order/:id`, no menu; «Друкувати договір» on the card, «Переглянути договір» on a draft, which
   prints with a «ЧЕРНЕТКА» mark): the owner's form «Договір-замовлення на організацію та проведення поховання» filled
-  from the order, every line in the services table (ПДВ «—»), the total in words, blanks left to fill by hand. Empty
+  from the order: its number, every line in the services table (ПДВ «—») then numbered empty lines up to five, «Всього:»,
+  the total in words, the executor's signer, blanks left to fill by hand. «Завантажити Excel» gives the same contract
+  as an `.xlsx` in the grid of the owner's own workbook (20 numbered lines, more when the order has more; dates as
+  «17 числа 10 місяця»). Empty
   addresses and times of пп. 4–5 come from the booking (the delivery's pickup, the ritual hall), the cemetery from the
   carrying-out. The «пеня» amount stays a blank.
 

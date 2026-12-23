@@ -52,6 +52,7 @@ export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
 
 export function emptyDetails(): Details {
   return {
+    contract_no: "",
     customer: "",
     certificate: "",
     cemetery_id: 0,
@@ -62,6 +63,8 @@ export function emptyDetails(): Details {
     sector: "",
     plot: "",
     burial_time: "",
+    grave_size: "",
+    burial_kind: "",
     goods_address: "",
     goods_time: "",
     body_address: "",
@@ -74,6 +77,7 @@ export function emptyDetails(): Details {
     payment: "",
     receipt_no: "",
     receipt_date: "",
+    signer: "",
   };
 }
 

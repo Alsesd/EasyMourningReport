@@ -330,6 +330,25 @@ describe("the contract", () => {
     expect(within(doc).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Від дружини", "Від дітей"]);
     expect(text).not.toContain("ЧЕРНЕТКА");
     expect(screen.getByRole("button", { name: "Друкувати" })).toBeDefined();
+    expect(text).toContain("Розмір могили: стандартний.");
+    expect(text).toContain("Всього:");
+  });
+
+  it("prints the contract number, the grave, the signer and offers the Excel file", async () => {
+    const placed = order({
+      status: "placed",
+      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько" },
+    });
+    renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
+    const doc = await screen.findByRole("article");
+    const text = doc.textContent ?? "";
+    expect(within(doc).getByRole("heading").textContent).toContain("№ 1335");
+    expect(text).toContain("Розмір могили: дитячий.");
+    expect(text).toContain("Вид поховання: закопування урни з прахом.");
+    expect(text).toContain("Т.П.Люлько");
+    // Empty numbered lines of the services table to fill by hand.
+    expect(within(doc).getAllByRole("row").map((r) => r.firstElementChild?.textContent)).toEqual(["№ з/п", "1", "2", "3", "4", "5", "Всього:"]);
+    expect(screen.getByRole("link", { name: "Завантажити Excel" }).getAttribute("href")).toBe("/api/v1/orders/5/contract.xlsx");
   });
 
   it("offers printing on the order card", async () => {
