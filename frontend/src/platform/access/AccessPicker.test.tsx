@@ -55,7 +55,8 @@ describe("AccessPicker", () => {
     fireEvent.change(select("Замовлення свого підрозділу"), { target: { value: "full" } });
     expect(chosen("Звіт свого підрозділу")).toBe("Заповнення");
     expect(chosen("Транспорт усіх підрозділів")).toBe("Немає доступу");
-    expect(await savedCodes(update)).toEqual(["reports.submit", "transport.orders.override", "orders.create", "orders.prepare"]);
+    // «Перегляд» was held and the new level covers it, so it stays
+    expect(await savedCodes(update)).toEqual(["reports.submit", "orders.view", "transport.orders.override", "orders.create", "orders.prepare"]);
   });
 
   it("shows a partial set as special with its permissions, and saves it unchanged", async () => {
