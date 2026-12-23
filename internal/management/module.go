@@ -23,6 +23,11 @@ var Module = core.Module{
 		{Code: View, Label: "Показники для керівництва", Scope: "platform",
 			Description: "Дивитися бізнес-показники: виручку, звіти підрозділів, замовлення транспорту. Лише перегляд: змінювати дані це право не дозволяє."},
 	},
+	AccessAreas: []core.AccessArea{
+		{Key: "management.dashboard", Label: "Показники", Description: "Бізнес-показники для керівництва.",
+			Levels: []core.AccessLevel{{Key: "view", Label: "Перегляд", Codes: []string{View},
+				Description: "Дивитися виручку, звіти підрозділів і замовлення транспорту. Лише перегляд."}}},
+	},
 	Routes: routes,
 }
 

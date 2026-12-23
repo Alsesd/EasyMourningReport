@@ -37,6 +37,22 @@ var Module = core.Module{
 		{Code: Prepare, Label: "Підготовка товарів до замовлень", Scope: "organisation",
 			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
 	},
+	AccessAreas: []core.AccessArea{
+		{Key: "orders.own", Label: "Замовлення свого підрозділу", Description: "Замовлення клієнтів, підготовка товарів та обряди.",
+			Levels: []core.AccessLevel{
+				{Key: "view", Label: "Перегляд", Codes: []string{View},
+					Description: "Бачити замовлення свого підрозділу, список підготовки та графік обрядів."},
+				{Key: "prepare", Label: "Підготовка", Codes: []string{View, Prepare},
+					Description: "Бачити замовлення й позначати товари як підготовлені."},
+				{Key: "create", Label: "Оформлення", Codes: []string{Create}, Covers: []string{View},
+					Description: "Бачити, приймати, оформлювати й коригувати замовлення, бронювати місце й авто."},
+				{Key: "full", Label: "Оформлення й підготовка", Codes: []string{Create, Prepare}, Covers: []string{View},
+					Description: "Оформлювати замовлення й позначати товари як підготовлені."},
+			}},
+		{Key: "orders.all", Label: "Замовлення всіх підрозділів", Description: "Замовлення, підготовка та обряди всіх підрозділів.",
+			Levels: []core.AccessLevel{{Key: "view", Label: "Перегляд", Codes: []string{ViewAll},
+				Description: "Бачити замовлення, підготовку та обряди всіх підрозділів. Лише перегляд."}}},
+	},
 	AuditActions: []string{
 		"створено чернетку замовлення", "видалено чернетку замовлення", "оформлено замовлення",
 		"скориговано замовлення", "скасовано замовлення",

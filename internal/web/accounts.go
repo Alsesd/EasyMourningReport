@@ -90,6 +90,7 @@ type roleDTO struct {
 func (a *App) mountAccounts(rt *Router) {
 	all := append([]string{platform.RolesManage}, anyAccountManager...)
 	rt.Handle("GET", "/permissions", a.authed(all, a.listPermissions))
+	rt.Handle("GET", "/access-areas", a.authed(all, a.listAccessAreas))
 
 	rt.Handle("GET", "/organisations", a.authed([]string{platform.OrganisationsManage, platform.UsersManage, platform.RolesManage}, a.listOrganisations))
 	om := []string{platform.OrganisationsManage}
