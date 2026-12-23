@@ -10,6 +10,7 @@ import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
 import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 import { problemFor, type OrderForm } from "../draft";
 import { uk } from "../i18n";
@@ -159,11 +160,10 @@ export function ContractFields({
             {disabled ? (
               <p className="min-h-[44px] py-2.5 text-text-main">{d.cemetery || "—"}</p>
             ) : (
-              <select
+              <Select
                 value={d.cemetery_id || ""}
                 onChange={(e) => chooseCemetery(Number(e.target.value) || 0)}
                 aria-invalid={Boolean(problemFor(problems, "details.cemetery_id"))}
-                className="min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main"
               >
                 <option value="">{t.cemeteryNone}</option>
                 {d.cemetery_id > 0 && !cemeteries.some((p) => p.id === d.cemetery_id) && <option value={d.cemetery_id}>{d.cemetery}</option>}
@@ -172,7 +172,7 @@ export function ContractFields({
                     {p.address ? `${p.name} — ${p.address}` : p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </Field>
           <Field label={t.street} hint={d.cemetery_address ? t.streetFromCemetery(d.cemetery_address) : undefined} className="col-span-3 sm:col-span-2">

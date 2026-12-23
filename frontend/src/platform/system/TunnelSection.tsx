@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { systemApi } from "@/platform/system/api";
+import { systemApi, tunnelQuery } from "@/platform/system/api";
+import { tunnelTone } from "@/platform/system/healthStatus";
 import { ukPlatform as uk } from "@/platform/i18n";
 import type { AdminSectionProps } from "@/platform/modules";
 import type { TunnelStatusDTO } from "@/platform/api/types";
@@ -16,24 +17,16 @@ import { QueryError } from "@/ui/QueryError";
 const ACTIVE = new Set(["starting", "running"]);
 const t = uk.system.tunnel;
 
-export function tunnelTone(state: string): "ok" | "busy" | "error" | "idle" {
-  if (state === "running") return "ok";
-  if (state === "starting") return "busy";
-  if (state === "error") return "error";
-  return "idle";
-}
-
 export default function TunnelSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
   const [token, setToken] = useState("");
   const [confirmPublic, setConfirmPublic] = useState(false);
 
   const { data: tunnel, isError, error, refetch } = useQuery({
-    queryKey: ["adminTunnel"],
-    queryFn: () => systemApi.tunnel(),
+    ...tunnelQuery,
     refetchInterval: (query) => (query.state.data?.state === "starting" ? 1500 : 5000),
   });
-  const update = (next: TunnelStatusDTO) => queryClient.setQueryData(["adminTunnel"], next);
+  const update = (next: TunnelStatusDTO) => queryClient.setQueryData(tunnelQuery.queryKey, next);
   const onError = (err: Error) => notify(err.message, "err");
 
   const start = useMutation({

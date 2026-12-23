@@ -32,7 +32,6 @@ export const uk = {
     noPlaced: "За ці дні замовлень немає.",
     showCancelled: "Показати скасовані",
     from: "З дня",
-    week: "7 днів",
     updated: (by: string, at: string) => `Змінено: ${by} · ${at}`,
     heldUntil: (t: string) => `Бронь до ${t}`,
     status: {
@@ -48,7 +47,6 @@ export const uk = {
 
     // The form
     general: "Загальні відомості",
-    generalHint: "Тимчасова форма: повний бланк замовлення додамо, коли власник його надішле.",
     deceased: "ПІБ померлого",
     serviceDate: "Дата обряду",
     notes: "Примітки",
@@ -131,7 +129,7 @@ export const uk = {
     saved: (t: string) => `Збережено о ${t}`,
     unsaved: "Є незбережені зміни",
     saveFailed: "Не вдалося зберегти. Спробуємо ще раз за кілька секунд; зміни збережено на цьому пристрої.",
-    conflict: "Чернетку змінили з іншого пристрою. Показано їхню версію.",
+    saveRefused: "Не збережено. Спробуємо ще раз після наступної зміни.",
     done: "Готово",
     doneHint: "Оформлює замовлення: бронює місце й авто і передає замовлення диспетчеру.",
     problemsTitle: "Щоб оформити, виправте:",
@@ -142,7 +140,6 @@ export const uk = {
     stepHasProblems: "є що виправити",
     next: "Далі",
     prev: "Назад",
-    placedOk: "Замовлення оформлено.",
     deleteDraft: "Видалити чернетку",
     deleteTitle: "Видалити чернетку?",
     deleteText: "Це не можна скасувати. Бронь, якщо вона є, буде знято.",
@@ -194,7 +191,6 @@ export const uk = {
     noPreparation: "Товарів до підготовки на ці дні немає.",
     readyOf: (done: number, all: number) => `${done}/${all} готово`,
     overdueCount: (n: number) => `прострочено: ${n}`,
-    expand: (name: string) => `Показати товари: ${name}`,
 
     // Rituals
     noRituals: "Обрядів на цей день немає.",

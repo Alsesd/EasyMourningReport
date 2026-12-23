@@ -17,6 +17,7 @@ import { OrderForm } from "@/modules/transport/components/OrderForm";
 import { BearersForm } from "@/modules/transport/components/BearersForm";
 import { StatusForm } from "@/modules/transport/components/StatusDialog";
 import { uk, formatDateTime, formatDayReadable, shiftDay } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import type { TransportOrderDTO } from "@/platform/api/types";
@@ -27,6 +28,7 @@ import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialo
 import { QueryError } from "@/ui/QueryError";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { Select } from "@/ui/Select";
 import { OrderStatus } from "@/modules/transport/components/StatusPill";
 import { dayTiming, isOpen } from "@/modules/transport/timing";
 import type { TransportDayDTO } from "@/platform/api/types";
@@ -119,7 +121,7 @@ export function OrdersPanel() {
   const [history, setHistory] = useState<TransportOrderDTO | null>(null);
   const [assigning, setAssigning] = useState<TransportOrderDTO | null>(null);
   const [assignCar, setAssignCar] = useState<TransportOrderDTO | null>(null);
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), enabled: manage, staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), enabled: manage, staleTime: 60_000 });
 
   const single = status !== "" && status !== "open" && status !== "closed" && status !== "military";
   const query: OrderQuery = mode === "day" ? { date: day } : { from, to, ...(single ? { status } : {}) };
@@ -246,11 +248,11 @@ export function OrdersPanel() {
             </label>
           </>
         )}
-        <select
+        <Select
           aria-label={t.statusFilter}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main sm:w-auto"
+          className="sm:w-auto"
         >
           <option value="">{t.allStatuses}</option>
           <option value="open">{t.groupOpen}</option>
@@ -263,7 +265,7 @@ export function OrdersPanel() {
               </option>
             ))}
           </optgroup>
-        </select>
+        </Select>
       </div>
 
       {mode === "day" && <DateStrip start={start} onStart={setStart} value={day} onChange={setDay} today={today} counts={stripCounts} />}

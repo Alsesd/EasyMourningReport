@@ -3,13 +3,14 @@
  * placed orders) — «Нове замовлення» is in the page header, on every tab — and «Підготовка» (goods to prepare). A tab is offered only to those allowed.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { buttonClass } from "@/ui/Button";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { PageHeader } from "@/ui/PageHeader";
+import { ViewTabs } from "@/ui/ViewTabs";
 import { OrdersPanel } from "../components/OrdersPanel";
 import { PreparationPanel } from "../components/PreparationPanel";
 import { RitualsPanel } from "../components/RitualsPanel";
@@ -32,24 +33,12 @@ export default function OrdersPage() {
   const location = useLocation();
   const allowed = TABS.filter((tab) => can(...tab.permissions));
   const current = allowed.find((tab) => tab.id === params.get("tab")) ?? allowed[0];
-  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
 
   useEffect(() => {
     const text = (location.state as { notice?: string } | null)?.notice;
     if (text) setNotice({ kind: "ok", text });
   }, [location.state]);
-
-  const open = (id: TabId) => setParams({ tab: id }, { replace: true });
-  const onKey = (e: React.KeyboardEvent, index: number) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    const edge = e.key === "Home" ? 0 : e.key === "End" ? allowed.length - 1 : null;
-    const next = edge ?? (step ? (index + step + allowed.length) % allowed.length : null);
-    if (next === null) return;
-    e.preventDefault();
-    open(allowed[next].id);
-    refs.current[allowed[next].id]?.focus();
-  };
 
   return (
     <div className="mx-auto max-w-[1180px] space-y-4 sm:space-y-5">
@@ -66,29 +55,13 @@ export default function OrdersPage() {
         }
       />
       <Notice message={notice} onDismiss={() => setNotice(null)} dismissLabel={uk.common.close} />
-      <div role="tablist" aria-label={t.tabsLabel} className="view-tabs">
-        {allowed.map((tab, i) => {
-          const selected = tab.id === current?.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(el) => {
-                refs.current[tab.id] = el;
-              }}
-              type="button"
-              role="tab"
-              id={`orders-tab-${tab.id}`}
-              aria-selected={selected}
-              aria-controls={`orders-panel-${tab.id}`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => open(tab.id)}
-              onKeyDown={(e) => onKey(e, i)}
-            >
-              {t.tabs[tab.id]}
-            </button>
-          );
-        })}
-      </div>
+      <ViewTabs
+        idPrefix="orders"
+        label={t.tabsLabel}
+        tabs={allowed.map(({ id }) => ({ id, label: t.tabs[id] }))}
+        active={current?.id}
+        onChange={(id) => setParams({ tab: id }, { replace: true })}
+      />
       {current && (
         <div role="tabpanel" id={`orders-panel-${current.id}`} aria-labelledby={`orders-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-none">
           {current.id === "rituals" && <RitualsPanel />}

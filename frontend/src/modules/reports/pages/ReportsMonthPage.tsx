@@ -3,7 +3,7 @@
  * the Excel export mirrors. Replaces the former separate summary and reports-list pages.
  */
 
-import { TabHighlight } from "@/ui/TabHighlight";
+import { ViewTabs } from "@/ui/ViewTabs";
 import { useToday } from "@/platform/businessDay";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { Fragment } from "react";
@@ -22,6 +22,7 @@ import { LedgerSection } from "@/ui/LedgerSection";
 import { PageHeader } from "@/ui/PageHeader";
 import { PeriodPicker } from "@/ui/PeriodPicker";
 import { Switch } from "@/ui/Switch";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 const m = uk.month;
@@ -79,8 +80,15 @@ export default function ReportsMonthPage() {
         }
       />
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <ReviewTabs
-          tab={tab}
+        <ViewTabs
+          idPrefix="reports"
+          panelId="reports-panel"
+          label={uk.daily.tabsLabel}
+          tabs={[
+            { id: "day", label: uk.daily.tabDay },
+            { id: "month", label: uk.daily.tabMonth },
+          ]}
+          active={tab}
           onChange={(next) =>
             update((n) => {
               if (next === "month") n.set("tab", "month");
@@ -99,11 +107,11 @@ export default function ReportsMonthPage() {
           labels={{ previous: uk.store.previousMonth, next: uk.store.nextMonth, month: uk.store.monthLabel }}
         />
         {tab === "day" && monthDays.length > 0 && (
-          <select
+          <Select
             value={day}
             onChange={(e) => update((n) => n.set("day", e.target.value))}
             aria-label={uk.daily.pickDay}
-            className="min-h-[44px] min-w-0 flex-auto rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50 sm:min-w-[11rem] sm:flex-initial"
+            className="w-auto min-w-0 flex-auto font-medium sm:min-w-[11rem] sm:flex-initial"
           >
             {[...monthDays].reverse().map((d) => (
               <option key={d} value={d}>
@@ -111,7 +119,7 @@ export default function ReportsMonthPage() {
                 {d === today ? ` · ${uk.daily.today}` : ""}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
 
@@ -199,44 +207,6 @@ function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-/** The review page's two tabs; arrow keys move between them (WAI-ARIA tabs). */
-function ReviewTabs({ tab, onChange }: { tab: "day" | "month"; onChange: (tab: "day" | "month") => void }) {
-  const tabs = [
-    { id: "day" as const, label: uk.daily.tabDay },
-    { id: "month" as const, label: uk.daily.tabMonth },
-  ];
-  const onKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const next = e.key === "Home" ? "day" : e.key === "End" ? "month" : tab === "day" ? "month" : "day";
-    onChange(next);
-    document.getElementById(`reports-tab-${next}`)?.focus();
-  };
-  return (
-    <div role="tablist" aria-label={uk.daily.tabsLabel} className="view-tabs">
-      <TabHighlight active={tab} />
-      {tabs.map((t) => {
-        const selected = t.id === tab;
-        return (
-          <button
-            key={t.id}
-            id={`reports-tab-${t.id}`}
-            type="button"
-            role="tab"
-            aria-controls="reports-panel"
-            aria-selected={selected}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(t.id)}
-            onKeyDown={onKey}
-          >
-            {t.label}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 
