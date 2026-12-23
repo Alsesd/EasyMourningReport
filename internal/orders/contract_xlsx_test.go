@@ -136,3 +136,32 @@ func TestContractXLSXArrivalWithoutAHall(t *testing.T) {
 		t.Fatalf("arrival: %q %q %q %q", cell("B16"), cell("A51"), cell("B52"), cell("E52"))
 	}
 }
+
+// The paper has one line for the certificate and who issued it, and no place for what only the desk needs.
+func TestContractXLSXKeepsTheDesksOwnFieldsOut(t *testing.T) {
+	d := exampleOrder()
+	d.Details.CertificateIssuer = "Перший ВДРАЦС"
+	d.Details.DeathCause, d.Details.Contact, d.Details.ContactReserve, d.Details.Address = "таємна причина", "067 000", "050 000", "вул. Таємна, 1"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if got := cell("A11"); got != "1-СР №000000, Перший ВДРАЦС" {
+		t.Fatalf("certificate: %q", got)
+	}
+	rows, err := f.GetRows("Договір")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		for _, v := range r {
+			for _, secret := range []string{"таємна причина", "067 000", "050 000", "Таємна, 1"} {
+				if strings.Contains(v, secret) {
+					t.Errorf("printed: %q", v)
+				}
+			}
+		}
+	}
+}

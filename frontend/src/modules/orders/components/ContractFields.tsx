@@ -120,10 +120,7 @@ export function ContractFields({
   const people = (
     <Section id="general" title={t.parties}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t.contractNo} required={!nextNumber} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
-          <Input id="field-contract_no" {...text("contract_no", 20)} />
-        </Field>
-        <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
+        <Field label={t.customer} required error={problemFor(problems, "details.customer")} className="sm:col-span-2">
           <Input id="field-customer" {...text("customer", 200)} aria-required="true" />
         </Field>
         <Field label={o.deceased} required error={problemFor(problems, "deceased")} className="sm:col-span-2">
@@ -140,6 +137,28 @@ export function ContractFields({
         <Field label={t.certificate} required hint={t.certificateHint} error={problemFor(problems, "details.certificate")}>
           <Input id="field-certificate" {...text("certificate", 300)} aria-required="true" />
         </Field>
+        <Field label={t.certificateIssuer}>
+          <Input {...text("certificate_issuer", 200)} />
+        </Field>
+        <fieldset className="grid gap-4 border-t border-border pt-4 sm:col-span-2 sm:grid-cols-2">
+          <legend className="float-left mb-1 w-full text-sm text-text-muted sm:col-span-2">{t.deskOnly}</legend>
+          <Field label={t.deathCause} className="sm:col-span-2">
+            <Input {...text("death_cause", 300)} />
+          </Field>
+          <Field label={t.contact}>
+            <Input {...text("contact", 100)} autoComplete="off" />
+          </Field>
+          <Field label={t.contactReserve} hint={t.contactReserveHint}>
+            <Input {...text("contact_reserve", 100)} autoComplete="off" />
+          </Field>
+          <Field label={t.address} className="sm:col-span-2">
+            <Input {...text("address", 300)} autoComplete="off" />
+          </Field>
+        </fieldset>
+        <hr className="border-border sm:col-span-2" />
+        <Field label={t.contractNo} required={!nextNumber} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
+          <Input id="field-contract_no" {...text("contract_no", 20)} />
+        </Field>
         <Field label={t.signer} required hint={t.signerHint} error={problemFor(problems, "details.signer")}>
           <Input id="field-signer" {...text("signer", 100, { list: "orders-signers", onBlur: () => rememberSigner(d.signer) })} aria-required="true" />
           <datalist id="orders-signers">
@@ -147,9 +166,6 @@ export function ContractFields({
               <option key={v} value={v} />
             ))}
           </datalist>
-        </Field>
-        <Field label={t.contact} className="sm:col-span-2">
-          <Input {...text("contact", 100)} />
         </Field>
         <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
           <input

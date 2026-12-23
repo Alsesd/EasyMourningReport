@@ -192,12 +192,13 @@ Body       {revision, service_date, deceased, notes, military, booking: Booking,
             // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
 Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
 Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
-Details    {contract_no, provider_id (0: the division's own order), contact, customer, certificate, cemetery_id, street, row, sector, plot, burial_time, grave_size,
+Details    {contract_no, provider_id (0: the division's own order), customer, certificate, certificate_issuer,
+            death_cause, contact, contact_reserve, address, cemetery_id, street, row, sector, plot, burial_time, grave_size,
             burial_kind, goods_address, goods_time, body_address, body_time, service_address, service_time, marker,
             ribbons: string[] (up to 10), other, payment: "cash"|"cashless"|"", receipt_no, receipt_date, signer}
             // contract_no ≤ 20, grave_size ≤ 100, burial_kind ≤ 200, signer ≤ 100 characters; an empty grave_size or
             // burial_kind prints the form's own wording («стандартний», «закопування в могилі труни з тілом померлого»)
-            // contact ≤ 100 characters; answers add cemetery, cemetery_address and provider: the server's snapshot of the
+            // death_cause, contact, contact_reserve and address are for the desk: no contract prints them; answers add cemetery, cemetery_address and provider: the server's snapshot of the
             // chosen place and private provider, kept when they are renamed or archived later
 Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisation_name, service_date, deceased, notes,
             military, booking, details, items: Item[], goods_sum_cents, services_sum_cents, sum_cents, goods_count,

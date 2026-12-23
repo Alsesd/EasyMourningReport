@@ -97,7 +97,7 @@ export function Contract({ order }: { order: Order }) {
       </P>
       <P>
         Предметом укладання договору-замовлення є: організація та проведення поховання померлого <Blank value={order.deceased} width="24rem" /> (прізвище, ім’я
-        та по батькові), свідоцтво про смерть: <Blank value={d.certificate} width="24rem" /> (номер та дата видачі, ким видано)
+        та по батькові), свідоцтво про смерть: <Blank value={[d.certificate, d.certificate_issuer].filter(Boolean).join(", ")} width="24rem" /> (номер та дата видачі, ким видано)
       </P>
       <P>
         на кладовищі <Blank value={cemetery} width="22rem" /> (назва населеного пункту) на вул. <Blank value={d.street || d.cemetery_address} width="8rem" />,

@@ -51,8 +51,8 @@ division (`Member`): a platform account without a division cannot take orders.
 
 The order page (`/admin/orders/:id`, `new` for an empty form):
 
-- **Draft**, top to bottom: the contract's number on the paper form, customer and deceased (with the death certificate, the signer, military, notes), «Дата й
-  місце» (date, cemetery, burial time, п. 5), «Зал і транспорт», «Товари», «Послуги», then the contract's paperwork: the grave (the cemetery above is a registered one chosen from
+- **Draft**, top to bottom: customer, deceased, death certificate and who issued it (one line on paper), then what only the desk needs and no contract prints (cause of death, phone, reserve contact, address), the number, the signer, military, notes; «Дата,
+  час і винос» (date, cemetery, burial time, п. 5), «Послуги», «Товари», «Зал і транспорт» (optional), then the contract's paperwork: the grave (the cemetery above is a registered one chosen from
   transport's places — the server checks it and keeps its name and address on the order; choosing it also fills the
   carrying-out's cemetery while that is empty —, street, row, sector, plot, grave size and kind of burial — empty prints the form's «стандартний» and
   «закопування в могилі труни з тілом померлого»), пп. 3–4 (folded away: the
@@ -60,7 +60,7 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   and date, or cashless). Signers typed before on the same device are offered. The contract fields live in `orders.details` (JSON).
   In more detail, «Зал і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
-  same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
+  same car; car lists mark cars busy at that time), the hold button right under them, «Послуги» and «Товари» (the usual ones with one press, in the order of the owner's paper price list: `suggest.ts`; search
   with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
   Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; one save at a time, leaving
   the page included; the first change creates the draft under a key the device chooses (`client_key`), so a retried

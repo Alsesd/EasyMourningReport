@@ -34,6 +34,10 @@ export interface Details {
   provider: string;
   /** Whom to ask about the order (a phone number, a name). */
   contact: string;
+  contact_reserve: string;
+  address: string;
+  death_cause: string;
+  certificate_issuer: string;
   customer: string;
   certificate: string;
   /** A registered cemetery (transport places); name and address as they were when chosen (set by the server). */

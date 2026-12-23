@@ -158,8 +158,11 @@ function ContractSummary({ order }: { order: Order }) {
   const paid = d.payment === "cash" ? [c.paymentKinds.cash, d.receipt_no && `№${d.receipt_no}`].filter(Boolean).join(" ") : c.paymentKinds[d.payment || "none"];
   const rows: [string, string][] = [
     [c.customer, d.customer],
+    [c.certificate, [d.certificate, d.certificate_issuer].filter(Boolean).join(", ")],
+    [c.deathCause, d.death_cause],
     [c.contact, d.contact],
-    [c.certificate, d.certificate],
+    [c.contactReserve, d.contact_reserve],
+    [c.address, d.address],
     [c.cemetery, grave],
     [c.burial_time, d.burial_time],
     [c.arrival, [d.service_address, d.service_time].filter(Boolean).join(", ")],
@@ -362,7 +365,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           {editable && (
             <Button
               type="button"
-              onClick={() => edit(tr.status === "rejected" ? t.rebookRejected : t.rebookLostCar, 1, true)}
+              onClick={() => edit(tr.status === "rejected" ? t.rebookRejected : t.rebookLostCar, stepOfField("booking"), true)}
             >
               <CarFront className="h-4 w-4" aria-hidden="true" />
               {t.rebook}

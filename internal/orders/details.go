@@ -18,11 +18,17 @@ type Details struct {
 	// The private ritual provider the order comes from (order_providers), chosen by id; its name is kept as it was then.
 	ProviderID int64  `json:"provider_id"`
 	Provider   string `json:"provider"`
-	// Contact is a phone or a person to call: enough to book a slot ahead. Not printed.
-	Contact     string `json:"contact"`
-	ContractNo  string `json:"contract_no"` // the number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»)
-	Customer    string `json:"customer"`    // Замовник: ПІБ
-	Certificate string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі, ким видано
+	// For the desk only, never printed: whom to call (Contact alone is enough to book a slot ahead), a second person to
+	// call, the customer's address and the cause of death.
+	Contact        string `json:"contact"`
+	ContactReserve string `json:"contact_reserve"`
+	Address        string `json:"address"`
+	DeathCause     string `json:"death_cause"`
+	// CertificateIssuer is who issued the death certificate; printed after its number (certificateText).
+	CertificateIssuer string `json:"certificate_issuer"`
+	ContractNo        string `json:"contract_no"` // the number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»)
+	Customer          string `json:"customer"`    // Замовник: ПІБ
+	Certificate       string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі
 	// The cemetery: one of the registered places (transport), chosen by id. Its name and address are kept as they were
 	// when chosen (set by the server), so renaming or retiring the place does not change the order.
 	CemeteryID      int64    `json:"cemetery_id"`
@@ -67,12 +73,16 @@ func (d Details) clean(errs *fieldErrs) Details {
 		}
 	}
 	text("contract_no", &d.ContractNo, 20)
-	text("contact", &d.Contact, 100)
 	if d.ProviderID < 0 {
 		errs.add("Оберіть службу зі списку", "details", "provider_id")
 	}
 	text("customer", &d.Customer, 200)
 	text("certificate", &d.Certificate, 300)
+	text("certificate_issuer", &d.CertificateIssuer, 200)
+	text("death_cause", &d.DeathCause, 300)
+	text("contact", &d.Contact, 100)
+	text("contact_reserve", &d.ContactReserve, 100)
+	text("address", &d.Address, 300)
 	if d.CemeteryID < 0 {
 		errs.add("Оберіть кладовище зі списку", "details", "cemetery_id")
 	}
@@ -132,9 +142,13 @@ var detailLabels = []struct {
 }{
 	{"№ договору", func(d Details) string { return d.ContractNo }},
 	{"Приватна служба", func(d Details) string { return d.Provider }},
-	{"Контакт", func(d Details) string { return d.Contact }},
 	{"Замовник", func(d Details) string { return d.Customer }},
 	{"Свідоцтво про смерть", func(d Details) string { return d.Certificate }},
+	{"Ким видано", func(d Details) string { return d.CertificateIssuer }},
+	{"Причина смерті", func(d Details) string { return d.DeathCause }},
+	{"Телефон", func(d Details) string { return d.Contact }},
+	{"Запасний контакт", func(d Details) string { return d.ContactReserve }},
+	{"Адреса", func(d Details) string { return d.Address }},
 	{"Кладовище", func(d Details) string { return d.Cemetery }},
 	{"Вулиця", func(d Details) string { return d.Street }},
 	{"Ряд", func(d Details) string { return d.Row }},
@@ -151,6 +165,14 @@ var detailLabels = []struct {
 	{"Написи на стрічках", func(d Details) string { return strings.Join(d.Ribbons, " | ") }},
 	{"Інші зобов’язання", func(d Details) string { return d.Other }},
 	{"Оплата", func(d Details) string { return joinNonEmpty(payLabel(d.Payment), d.ReceiptNo, d.ReceiptDate) }},
+}
+
+// certificateText is the certificate as the paper form has it: «номер та дата видачі, ким видано» on one line.
+func certificateText(d Details) string {
+	if d.Certificate == "" || d.CertificateIssuer == "" {
+		return d.Certificate + d.CertificateIssuer
+	}
+	return d.Certificate + ", " + d.CertificateIssuer
 }
 
 func joinNonEmpty(parts ...string) string {

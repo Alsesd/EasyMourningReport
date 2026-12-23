@@ -212,14 +212,14 @@ describe("order desk", () => {
       expect(screen.queryByRole("button", { name: "Готово" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Далі" }));
-      expect(screen.getByText("Крок 2 з 4 · Дата й місце")).toBeTruthy();
-      fireEvent.click(screen.getByRole("button", { name: "Крок 3: Товари й послуги" }));
-      expect(screen.getByText("Крок 3 з 4 · Товари й послуги")).toBeTruthy();
+      expect(screen.getByText("Крок 2 з 4 · Дата й винос")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Крок 3: Послуги й товари" }));
+      expect(screen.getByText("Крок 3 з 4 · Послуги й товари")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Далі" }));
       fireEvent.click(screen.getByRole("button", { name: "Готово" }));
-      const jump = await screen.findByRole("button", { name: /Дата й місце: Оберіть кладовище/ });
+      const jump = await screen.findByRole("button", { name: /Дата й винос: Оберіть кладовище/ });
       fireEvent.click(jump);
-      expect(screen.getByText("Крок 2 з 4 · Дата й місце")).toBeTruthy();
+      expect(screen.getByText("Крок 2 з 4 · Дата й винос")).toBeTruthy();
     });
 
     it("offers «Готово» on any step once the contract can be signed", async () => {
@@ -382,11 +382,23 @@ describe("contracts without transport, slots booked ahead and providers", () => 
     expect(await screen.findByText(/Порожньо — буде № А-118/)).toBeDefined();
     // Whoever signed last on this device is filled in.
     expect((screen.getByRole("combobox", { name: /Підписує від виконавця/ }) as HTMLInputElement).value).toBe("Т.П.Люлько");
-    fireEvent.change(screen.getByRole("combobox", { name: /Куди прибути транспорту/ }), { target: { value: "МОРГ СМЕ" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /Звідки винос/ }), { target: { value: "МОРГ СМЕ" } });
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "Т.П.Люлько" } }));
     expect(await screen.findByText("Досить для підпису")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1 }));
+  });
+
+  it("asks in the desk's order and offers the usual services and goods with one press", async () => {
+    const calls = renderAt("/admin/orders/new", { "POST /api/v1/orders/drafts": [201, order()], "GET /api/v1/orders/5": order() });
+    await screen.findByRole("group", { name: "Часті послуги" });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(0, 5)).toEqual(["Замовник і померлий", "Дата, час і винос", "Послуги", "Товари", "Зал і транспорт"]);
+    fireEvent.change(screen.getByRole("textbox", { name: "Причина смерті" }), { target: { value: "хвороба" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Запасний контакт/ }), { target: { value: "050 000, Ірина" } });
+    fireEvent.click(within(screen.getByRole("group", { name: "Часті послуги" })).getByRole("button", { name: /Оформлення залу/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { death_cause: "хвороба", contact_reserve: "050 000, Ірина" }, items: [{ product_id: 20, quantity: 1 }] }));
+    // Added: no longer offered.
+    expect(screen.queryByRole("group", { name: "Часті послуги" })).toBeNull();
   });
 
   it("adds what is missing without a reason, and ends its reminders after a confirmation", async () => {

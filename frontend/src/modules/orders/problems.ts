@@ -35,7 +35,7 @@ const controls: Record<string, string> = {
   "details.cemetery_id": "field-cemetery",
   "details.burial_time": "field-burial_time",
   "details.service_address": "field-service_address",
-  items: "goods-title",
+  items: "services-title",
   booking: "booking-title",
   "booking.ritual.place_id": "ritual-place",
   "booking.ritual.start": "ritual-starts",

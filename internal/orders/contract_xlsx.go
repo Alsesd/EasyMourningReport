@@ -144,7 +144,7 @@ func (a *api) contractXLSX(d orderDTO) ([]byte, error) {
 	b.text("A8:N8", "        Предметом укладання договору-замовлення є: організація та проведення поховання померлого", plain)
 	b.text("A9:N9", d.Deceased, field)
 	b.text("A10:N10", "(прізвище, ім’я та по батькові)", hint)
-	b.text("A11:N11", det.Certificate, field)
+	b.text("A11:N11", certificateText(det), field)
 	b.text("A12:N12", "(номер та дата видачі свідоцтва про смерть, ким видано)", hint)
 	b.text("A13:B13", "на кладовищі №", plain)
 	b.text("C13:N13", f.cemetery, field)

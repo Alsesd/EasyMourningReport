@@ -38,6 +38,8 @@ an order settled with gaps be corrected.
 The owner rejected a separate short form (2026-12-23): one form, and «Готово» needs exactly what their example contract has
 filled in (number, customer, deceased, certificate, cemetery, burial time, п. 5 address, signer, one line).
 **How to apply:** do not add a second form or mode; a new field is optional or `Later` unless the owner's paper needs it.
+Order of the form (owner, 2026-12-23): who (certificate, issuer, cause of death, phone, reserve contact, address: desk only, never
+printed) → date, time, carrying-out → services, then goods, usual ones first (`suggest.ts`) → optional transport.
 Never commit the owner's example file: it has real names.
 Research behind it: `.claude/notes/order-desk-research.md`.
 

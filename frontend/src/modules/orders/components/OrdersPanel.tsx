@@ -106,7 +106,7 @@ export function OrdersPanel() {
     (o) =>
       (!division || String(o.organisation_id) === division) &&
       (!provider || o.details.provider === provider) &&
-      (!words || `${o.deceased} ${o.details.customer} ${o.details.contact} ${o.details.contract_no}`.toLocaleLowerCase("uk").includes(words)),
+      (!words || `${o.deceased} ${o.details.customer} ${o.details.contact} ${o.details.contact_reserve} ${o.details.contract_no}`.toLocaleLowerCase("uk").includes(words)),
   );
 
   return (

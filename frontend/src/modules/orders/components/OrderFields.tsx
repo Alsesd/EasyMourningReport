@@ -1,7 +1,7 @@
 /**
  * The order form's sections, shared by a draft (autosaved) and «Коригування» (saved in one step):
- * who (ContractFields), the date and place, «Зал і транспорт» with the hold slot, «Товари», «Послуги», and last the
- * parts a contract is valid without.
+ * who (ContractFields), the date and the carrying-out, «Послуги», «Товари», and last what a contract is valid without:
+ * «Зал і транспорт» with the hold slot, the grave, the inscriptions, the payment.
  */
 
 import type { ReactNode } from "react";
@@ -62,6 +62,18 @@ export function OrderFields({
           </div>
           <ContractFields part="burial" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
         </Section>
+      </div>
+
+      <div className={pane(2)}>
+        <Section id="services" title={t.services}>
+          <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
+        </Section>
+        <Section id="goods" title={t.goods}>
+          <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
+        </Section>
+      </div>
+
+      <div className={pane(3)}>
         <Section id="booking" title={t.ritualSection} hint={disabled ? undefined : t.transportLater}>
           {catalog && !catalog.bookings ? (
             <p className="text-sm text-text-muted">{t.noTransport}</p>
@@ -71,18 +83,6 @@ export function OrderFields({
             </BookingSection>
           )}
         </Section>
-      </div>
-
-      <div className={pane(2)}>
-        <Section id="goods" title={t.goods}>
-          <ItemsSection kind="goods" form={form} update={update} catalog={catalog?.goods ?? []} problems={problems} disabled={disabled} />
-        </Section>
-        <Section id="services" title={t.services}>
-          <ItemsSection kind="service" form={form} update={update} catalog={catalog?.services ?? []} problems={problems} disabled={disabled} />
-        </Section>
-      </div>
-
-      <div className={pane(3)}>
         <ContractFields part="paper" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
       </div>
     </div>
