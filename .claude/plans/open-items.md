@@ -89,8 +89,10 @@ Verdict: stay on SQLite (a remote Postgres such as Neon makes a day save about 6
 Reconsider with a second app server or over about 100 writes a second (ADR 0003). Fixed at once: a desk's correction undoing the
 dispatcher's change, the board reading every delivered request, products in orders deleted for good, two dashboard queries.
 
-- **Litestream to R2** (about a second of lost data instead of up to an hour): approved by the owner on 2026-12-23. Rehearse a
-  restore before it runs in production.
+- **Litestream to R2** (about a second of lost data instead of up to an hour): the owner said yes on 2026-12-23, then it turned
+  out that Litestream 0.5 has no client-side encryption (0.5.19 refuses an `age` block), while the restic copies are encrypted before
+  they leave the server. Replication and restore work with this app (tested locally; it adds two `_litestream_*` tables). Not
+  enabled: the owner must accept unencrypted names in R2, or take restic every few minutes instead (the database is under 1 MB).
 - A desk's transport order edit has no stale-form check (product requests have one through `updated_at`).
 - Month and day reads run several SELECTs without one read transaction: a total can differ from its days during a save.
 - The hourly backup hashes every row to see whether anything changed (`fingerprint()`): 26 s on a 1 GB database.
