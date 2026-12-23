@@ -186,7 +186,7 @@ func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 		if in.Military {
 			title = "Нове ВІЙСЬКОВЕ замовлення транспорту"
 		}
-		return a.NotifyHolders(r.Context(), tx, p.ID, 0, []string{Manage}, "transport.new", title, orderLine(p.Org.Name, in), "/admin/transport")
+		return a.NotifyHolders(r.Context(), tx, p.ID, 0, []string{Manage}, "transport.new", title, orderLine(p.Org.Name, in), orderLink(id))
 	})
 	if err != nil {
 		return err
@@ -237,7 +237,7 @@ func (a *api) updateTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 			return err
 		}
 		if o.Status == Bumped { // sent again after the car was taken: the dispatchers should look again
-			return a.NotifyHolders(r.Context(), tx, p.ID, 0, []string{Manage}, "transport.new", "Замовлення надіслано знову", orderLine(p.Org.Name, in), "/admin/transport")
+			return a.NotifyHolders(r.Context(), tx, p.ID, 0, []string{Manage}, "transport.new", "Замовлення надіслано знову", orderLine(p.Org.Name, in), orderLink(id))
 		}
 		return nil
 	})
@@ -272,7 +272,7 @@ func (a *api) cancelTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 			return err
 		}
 		return a.NotifyHolders(r.Context(), tx, p.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
-			core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate), "/admin/transport")
+			core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate), orderLink(id))
 	})
 	if err != nil {
 		return err
@@ -321,7 +321,7 @@ func (a *api) setTransportOrderStatus(w http.ResponseWriter, r *http.Request, p 
 			return nil
 		}
 		return a.Notify(tx, []int64{o.SubmittedByID}, "transport.status", "Замовлення «"+o.Deceased+"»: "+statusLabel(status),
-			core.JoinNames(note, o.ServiceDate), "/admin/transport")
+			core.JoinNames(note, o.ServiceDate), orderLink(id))
 	})
 	if err != nil {
 		return err

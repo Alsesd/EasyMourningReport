@@ -110,4 +110,54 @@ describe("NotificationBell", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/пристроїв з push: 2/));
     expect(test).toHaveBeenCalledTimes(2);
   });
+
+  it("does not repeat a message push has already shown", async () => {
+    const showNotification = vi.fn(() => Promise.resolve());
+    const registration = { showNotification, pushManager: { getSubscription: () => Promise.resolve({ endpoint: "x" }) } };
+    vi.stubGlobal("PushManager", function PushManager() {});
+    vi.stubGlobal("Notification", { permission: "granted" });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { ready: Promise.resolve(registration) } });
+    vi.spyOn(notificationsApi, "list").mockResolvedValueOnce({ unread: 1, items: [item(1)] }).mockResolvedValue({ unread: 2, items: [item(2), item(1)] });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderBell(client);
+    await screen.findByRole("button", { name: "Сповіщення, непрочитаних: 1" });
+    await client.invalidateQueries({ queryKey: ["notifications"] });
+    await screen.findByRole("button", { name: "Сповіщення, непрочитаних: 2" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(showNotification).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, "serviceWorker");
+  });
+
+  it("explains on an iPhone's Safari tab what to do instead of a dead switch", async () => {
+    vi.stubGlobal("Notification", undefined);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1");
+    vi.spyOn(notificationsApi, "list").mockResolvedValue({ unread: 0, items: [] });
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "Сповіщення" }));
+    expect(await screen.findByText(/На екран Додому/)).toBeDefined();
+    expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("explains where to allow notifications that were denied", async () => {
+    vi.stubGlobal("Notification", { permission: "denied" });
+    const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 15) Chrome/140");
+    vi.spyOn(notificationsApi, "list").mockResolvedValue({ unread: 0, items: [] });
+    const first = renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "Сповіщення" }));
+    expect(await screen.findByText(/налаштуваннях телефона/)).toBeDefined();
+    first.unmount();
+    agent.mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)");
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: "Сповіщення" }));
+    expect(await screen.findByText(/«Параметрах» iPhone/)).toBeDefined();
+  });
+
+  it("puts the unread count on the app icon", async () => {
+    const setAppBadge = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { setAppBadge });
+    vi.spyOn(notificationsApi, "list").mockResolvedValue({ unread: 3, items: [item(1)] });
+    renderBell();
+    await waitFor(() => expect(setAppBadge).toHaveBeenCalledWith(3));
+    Reflect.deleteProperty(navigator, "setAppBadge");
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { api } from "@/platform/api/client";
-import { dropPushSubscription, syncPushSubscription } from "./push";
+import { api, ApiError } from "@/platform/api/client";
+import { dropPushSubscription, pushDelivers, syncPushSubscription } from "./push";
 
 const KEY = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8";
 
@@ -49,5 +49,33 @@ describe("push registration", () => {
     vi.spyOn(api, "delete").mockImplementation(() => { order.push("delete"); return Promise.resolve({ message: "ok" }); });
     await dropPushSubscription();
     expect(order).toEqual(["delete", "unsubscribe"]);
+  });
+
+  const keyOf = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)).buffer;
+
+  it("replaces a subscription made with another server key", async () => {
+    const { sub } = fakeBrowser();
+    const old = { ...sub, endpoint: "https://fcm.googleapis.com/fcm/send/old", options: { applicationServerKey: new Uint8Array(65).buffer }, unsubscribe: vi.fn(() => Promise.resolve(true)) };
+    const { pushManager } = fakeBrowser(old);
+    vi.spyOn(api, "get").mockResolvedValue({ public_key: KEY });
+    const post = vi.spyOn(api, "post").mockResolvedValue({ message: "ok" });
+    const del = vi.spyOn(api, "delete").mockResolvedValue({ message: "ok" });
+    await syncPushSubscription();
+    expect(old.unsubscribe).toHaveBeenCalled();
+    expect(del.mock.calls[0][0]).toContain("old");
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith("/api/v1/push/subscriptions", expect.objectContaining({ endpoint: sub.endpoint }));
+  });
+
+  it("keeps a good subscription when the server cannot be reached", async () => {
+    const { sub } = fakeBrowser();
+    const good = { ...sub, options: { applicationServerKey: keyOf(KEY) }, unsubscribe: vi.fn() };
+    const { pushManager } = fakeBrowser(good);
+    vi.spyOn(api, "get").mockResolvedValue({ public_key: KEY });
+    vi.spyOn(api, "post").mockRejectedValue(new ApiError("offline", 0));
+    await expect(syncPushSubscription()).rejects.toThrow("offline");
+    expect(good.unsubscribe).not.toHaveBeenCalled();
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+    expect(await pushDelivers()).toBe(true);
   });
 });

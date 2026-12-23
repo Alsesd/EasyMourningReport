@@ -63,7 +63,7 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 			return err
 		}
 		if err := a.Notify(tx, []int64{o.SubmittedByID}, "transport.bumped", "Авто знято з вашого замовлення",
-			core.JoinNames(o.Deceased, o.ServiceDate, "авто "+c.Car+" передано військовому замовленню"), "/admin/transport"); err != nil {
+			core.JoinNames(o.Deceased, o.ServiceDate, "авто "+c.Car+" передано військовому замовленню"), orderLink(c.OrderID)); err != nil {
 			return err
 		}
 	}

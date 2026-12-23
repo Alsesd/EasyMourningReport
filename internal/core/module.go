@@ -90,8 +90,10 @@ type Module struct {
 	Routes      func(s Services) []Route
 	Permissions []Permission
 	// AccessAreas presents Permissions as levels in the role editor (see AccessArea).
-	AccessAreas   []AccessArea
-	AuditActions  []string
+	AccessAreas  []AccessArea
+	AuditActions []string
+	// UrgentKinds are the notification kinds a sleeping phone should show at once (Web Push "Urgency: high").
+	UrgentKinds   []string
 	DefaultGrants map[string][]string // built-in role key -> permission codes
 	// OrganisationUsage counts the records the module holds per organisation id. An organisation
 	// with records is archived instead of deleted.

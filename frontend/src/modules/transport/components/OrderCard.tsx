@@ -97,7 +97,9 @@ export function OrderCard({
   const carriersRoute = c ? routeText([carriersFollow ? undefined : c.departure, ...c.stops]) : "";
   return (
     <article
-      className={cn("grid gap-3 border-b border-border px-1 py-4 md:grid-cols-[5.5rem_1fr_16rem]", !open && "opacity-70")}
+      id={`transport-order-${order.id}`}
+      tabIndex={-1}
+      className={cn("grid gap-3 border-b border-border px-1 py-4 focus:outline-none focus:ring-2 focus:ring-primary md:grid-cols-[5.5rem_1fr_16rem]", !open && "opacity-70")}
       aria-label={`${order.deceased}, ${order.sort_time}`}
     >
       <div className="flex items-baseline gap-3 md:block">

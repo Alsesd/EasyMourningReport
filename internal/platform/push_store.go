@@ -34,10 +34,12 @@ func ForgetPushEndpoint(tx *sql.Tx, endpoint string) error {
 	return err
 }
 
-// PushTargets are the browsers of an active user.
+// PushTargets are the browsers of a user who may sign in: the same rule as User.CanSignIn, so neither a disabled
+// account nor the staff of an archived organisation receive anything.
 func PushTargets(ctx context.Context, q Querier, userID int64) ([]PushSubscription, error) {
 	rows, err := q.QueryContext(ctx, `SELECT s.endpoint, s.p256dh, s.auth FROM push_subscriptions s
-		JOIN users u ON u.id = s.user_id WHERE s.user_id = ? AND u.active != 0 ORDER BY s.id`, userID)
+		JOIN users u ON u.id = s.user_id LEFT JOIN organisations o ON o.id = u.organisation_id
+		WHERE s.user_id = ? AND u.active != 0 AND COALESCE(o.archived, 0) = 0 ORDER BY s.id`, userID)
 	if err != nil {
 		return nil, err
 	}

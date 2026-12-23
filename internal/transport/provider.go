@@ -253,7 +253,7 @@ func (p *provider) Confirm(ctx context.Context, tx *sql.Tx, req core.BookingRequ
 	if in.Military {
 		title = "Нове ВІЙСЬКОВЕ замовлення транспорту"
 	}
-	return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", title, orderLine(by.Org.Name, in), "/admin/transport")
+	return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", title, orderLine(by.Org.Name, in), orderLink(id))
 }
 
 var errOnTheRoad = core.HTTPError{Status: 409, Detail: "Авто вже в дорозі або замовлення виконано — змінити транспорт не можна."}
@@ -309,12 +309,12 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	switch full.Status {
 	case Bumped: // sent again after the car was taken: the dispatchers should look again (like updateTransportOrder)
 		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", "Замовлення надіслано знову",
-			orderLine(full.OrganisationName, in), "/admin/transport"); err != nil {
+			orderLine(full.OrganisationName, in), orderLink(o.ID)); err != nil {
 			return nil, err
 		}
 	case Accepted: // the dispatcher already planned it: tell them
 		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.changed", "Замовлення скориговано",
-			core.JoinNames(full.OrganisationName, in.Deceased, reason), "/admin/transport"); err != nil {
+			core.JoinNames(full.OrganisationName, in.Deceased, reason), orderLink(o.ID)); err != nil {
 			return nil, err
 		}
 	}
@@ -341,7 +341,7 @@ func (p *provider) Cancel(ctx context.Context, tx *sql.Tx, ref core.BookingRef, 
 	}
 	if o.Status == Accepted {
 		return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
-			core.JoinNames(o.OrganisationName, o.Deceased, reason), "/admin/transport")
+			core.JoinNames(o.OrganisationName, o.Deceased, reason), orderLink(o.ID))
 	}
 	return nil
 }

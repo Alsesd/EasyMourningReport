@@ -55,6 +55,8 @@ var Module = core.Module{
 		"створено заявку на продукцію", "змінено заявку на продукцію", "скасовано заявку на продукцію", "відхилено заявку на продукцію",
 		"створено рейс доставки продукції", "змінено рейс доставки продукції", "змінено статус рейсу доставки продукції",
 	},
+	// The car or the order itself is gone: whoever planned around it must know now.
+	UrgentKinds:       []string{"transport.cancelled", "transport.bumped"},
 	OrganisationUsage: usage,
 	Seed:              seed,
 	DailyReminder:     remindMissingOrders,
@@ -65,6 +67,9 @@ var Module = core.Module{
 	Bookings:          newBookings,
 	DayClose:          closeDay,
 }
+
+// orderLink opens one order on the transport page (OrdersPanel reads ?order=).
+func orderLink(id int64) string { return fmt.Sprintf("/admin/transport?tab=orders&order=%d", id) }
 
 func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT organisation_id, COUNT(*) FROM (
