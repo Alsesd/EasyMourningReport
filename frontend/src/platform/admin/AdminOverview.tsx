@@ -6,10 +6,11 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { systemApi } from "@/platform/system/api";
+import { tunnelTone } from "@/platform/system/healthStatus";
 import { formatDateTime, ukPlatform as uk } from "@/platform/i18n";
 import type { AdminSection } from "@/platform/modules";
 import { LedgerSection } from "@/ui/LedgerSection";
-import { Figures, StateRow, Stat, type StateTone } from "@/ui/Figures";
+import { Figures, StateRow, Stat } from "@/ui/Figures";
 import { sectionPath } from "./sections";
 
 export function AdminOverview({ sections }: { sections: AdminSection[] }) {
@@ -20,8 +21,6 @@ export function AdminOverview({ sections }: { sections: AdminSection[] }) {
   if (!data && error) return <QueryError error={error} onRetry={() => void refetch()} />;
   if (!data) return <SkeletonRows rows={4} />;
   const { accounts, health, tunnel, recent_activity: recent, modules = [] } = data;
-
-  const tunnelTone: StateTone = tunnel?.state === "running" ? "ok" : tunnel?.state === "starting" ? "busy" : tunnel?.state === "error" ? "error" : "idle";
 
   // A new installation holds only the administrator: say where to begin.
   const firstSteps = accounts && accounts.organisations === 0 && (can("organisations") || can("roles"));
@@ -100,7 +99,7 @@ export function AdminOverview({ sections }: { sections: AdminSection[] }) {
             {tunnel && (
               <StateRow
                 label={uk.hub.publicAccess}
-                tone={tunnelTone}
+                tone={tunnelTone(tunnel.state)}
                 state={uk.system.states[tunnel.state] ?? tunnel.state}
                 detail={tunnel.public_url || undefined}
                 to={link("tunnel")}

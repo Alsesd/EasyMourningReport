@@ -70,9 +70,9 @@ export function NewOrganisationForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: roles = [] } = useQuery({ queryKey: ["access", "roles", "all"], queryFn: () => accessApi.roles(), enabled: canManageUsers });
+  const { data: roles = [] } = useQuery({ queryKey: ["access", "roles"], queryFn: () => accessApi.roles(), enabled: canManageUsers });
   const { data: users = [] } = useQuery({
-    queryKey: ["access", "users", "all"],
+    queryKey: ["access", "users"],
     queryFn: () => accessApi.users(),
     enabled: canManageUsers && showExisting,
   });
