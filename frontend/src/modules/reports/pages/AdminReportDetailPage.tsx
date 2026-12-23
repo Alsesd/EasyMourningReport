@@ -251,7 +251,7 @@ export default function AdminReportDetailPage() {
                       {labelText && <span className="ml-2 text-xs font-normal text-attention">{labelText}</span>}
                     </p>
                     <p className="figure text-sm text-text-muted">
-                      {line.quantity} × {formatCurrency(line.price_cents)}
+                      {line.free_price ? uk.store.freeAmount : `${line.quantity} × ${formatCurrency(line.price_cents)}`}
                       {shown?.calculation_enabled && (
                         <span className="font-sans">
                           , {uk.store.calculationShort}: <span className="figure text-text-main">{line.quantity_calc || 0}</span>

@@ -17,7 +17,15 @@ type Product struct {
 	Active     bool
 	Archived   bool
 	Kind       string // core.ProductGoods or core.ProductService
+	FreePrice  bool   // no fixed price: the amount is typed each time
 }
+
+// FreeUnitCents is the price a free-price product keeps in the reports, where a line is quantity × price: 1 ₴, so its
+// quantity is the amount in whole hryvnias and every sum stays right.
+const FreeUnitCents int64 = 100
+
+// amountLine: the line's quantity is an amount of money, not a count (it is left out of the totals of pieces).
+func (p Product) amountLine(price int64) bool { return p.FreePrice && price == FreeUnitCents }
 
 // InForm: products that appear in new report forms.
 func (p Product) InForm() bool { return p.Active && !p.Archived }
@@ -39,7 +47,7 @@ type Item struct {
 
 // LoadProducts returns products ordered by name (SQL binary collation).
 func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any) ([]Product, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived, kind FROM products "+where+" ORDER BY name", args...)
+	rows, err := q.QueryContext(ctx, "SELECT id, name, price_cents, active, archived, kind, free_price FROM products "+where+" ORDER BY name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +56,7 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 	for rows.Next() {
 		var p Product
 		var a, ar int
-		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar, &p.Kind); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.PriceCents, &a, &ar, &p.Kind, &p.FreePrice); err != nil {
 			return nil, err
 		}
 		p.Active, p.Archived = a != 0, ar != 0
@@ -282,6 +290,7 @@ func ReportTotal(items []Item) int64 {
 type InputRow struct {
 	Price, Qty, QtyCalc int64
 	Label               string
+	Free                bool // the quantity is an amount in hryvnias (Product.amountLine)
 }
 
 type LineRow struct {
@@ -337,7 +346,7 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 			row := LineRow{ID: p.ID, Name: p.Name, Repriced: len(derived) > 1, Inputs: []InputRow{}}
 			for _, l := range LineLabels(derived, prices) {
 				qty := byPrice[l.Price]
-				in := InputRow{Price: l.Price, Qty: qty.regular, QtyCalc: qty.calc, Label: l.Label}
+				in := InputRow{Price: l.Price, Qty: qty.regular, QtyCalc: qty.calc, Label: l.Label, Free: p.amountLine(l.Price)}
 				row.Inputs = append(row.Inputs, in)
 				row.Sum += in.Price * in.Qty
 			}
@@ -382,6 +391,7 @@ type SummaryRow struct {
 	CalculationCells []int64
 	Qty, CalcQty     int64
 	Sum              int64
+	Free             bool // Qty is an amount in hryvnias (Product.amountLine)
 }
 
 type Summary struct {
@@ -486,7 +496,7 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		offered := OfferedPrices(HistoryOf(history, p), period)
 		saved := slices.Sorted(maps.Keys(dataPrices[p.ID]))
 		for _, line := range LineLabels(offered, saved) {
-			row := SummaryRow{Name: p.Name, Price: line.Price, Label: line.Label,
+			row := SummaryRow{Name: p.Name, Price: line.Price, Label: line.Label, Free: p.amountLine(line.Price),
 				Cells: make([]int64, len(sum.Stores)), CalculationCells: make([]int64, len(sum.Stores))}
 			for i, s := range sum.Stores {
 				cell := cells[cellKey{p.ID, line.Price, s.ID}]

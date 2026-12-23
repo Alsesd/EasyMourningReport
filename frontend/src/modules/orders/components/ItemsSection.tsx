@@ -1,6 +1,7 @@
 /**
  * Goods or services of an order: a search box with the 3 closest catalogue entries (name and price) and the lines.
- * Prices come from the catalogue only and cannot be typed; a line whose catalogue price changed offers «Оновити ціну».
+ * Prices come from the catalogue and cannot be typed; a line whose catalogue price changed offers «Оновити ціну». Only a
+ * product without a fixed price («Доплата») has a field for its amount.
  */
 
 import { useMemo } from "react";
@@ -8,6 +9,7 @@ import { Plus, X } from "lucide-react";
 import { createProductSearch } from "@/platform/search/productSearch";
 import { Button } from "@/ui/Button";
 import { Combobox } from "@/ui/Combobox";
+import { MoneyField } from "./MoneyField";
 import { QuantityStepper } from "@/ui/QuantityStepper";
 import { TimeField } from "@/ui/TimeField";
 import { cn } from "@/ui/utils";
@@ -22,6 +24,8 @@ const t = uk.orders;
 export const SUGGESTIONS = 3;
 /** What is usually added next, one press each. */
 const USUAL = 5;
+
+const priceText = (p: CatalogEntry) => (p.free_price ? t.freePrice : p.price_cents == null ? t.noPrice : formatCurrency(p.price_cents));
 
 type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => void;
 
@@ -56,7 +60,7 @@ export function ItemsSection({
           onChange={(p) => p && update((f) => addProduct(f, p, kind))}
           getKey={(p) => p.id}
           getLabel={(p) => p.name}
-          renderMeta={(p) => (p.price_cents == null ? t.noPrice : formatCurrency(p.price_cents))}
+          renderMeta={(p) => priceText(p)}
           search={(q) => index.search(q, SUGGESTIONS)}
           limit={SUGGESTIONS}
         />
@@ -72,7 +76,7 @@ export function ItemsSection({
             >
               <Plus className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span>{p.name}</span>
-              <span className="figure whitespace-nowrap text-text-muted">{p.price_cents == null ? t.noPrice : formatCurrency(p.price_cents)}</span>
+              <span className="figure whitespace-nowrap text-text-muted">{priceText(p)}</span>
             </button>
           ))}
         </div>
@@ -88,10 +92,18 @@ export function ItemsSection({
               <li key={l.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
                 <div className="min-w-0 grow basis-[calc(100%-4rem)] sm:min-w-48 sm:flex-1">
                   <p className="font-medium text-text-main">{l.name}</p>
-                  <p className={cn("figure text-sm", l.unit_price_cents > 0 ? "text-text-muted" : "text-destructive")}>
-                    {l.unit_price_cents > 0 ? formatCurrency(l.unit_price_cents) : t.noPrice}
-                    {l.refresh_price && <span className="ml-2 text-primary">· {t.priceWillRefresh}</span>}
-                  </p>
+                  {l.free_price && !disabled ? (
+                    <MoneyField
+                      label={t.amountOf(l.name)}
+                      cents={l.unit_price_cents}
+                      onChange={(cents) => update((f) => ({ ...f, lines: f.lines.map((x) => (x.key === l.key ? { ...x, unit_price_cents: cents } : x)) }), "text")}
+                    />
+                  ) : (
+                    <p className={cn("figure text-sm", l.unit_price_cents > 0 ? "text-text-muted" : "text-destructive")}>
+                      {l.unit_price_cents > 0 ? formatCurrency(l.unit_price_cents) : t.noPrice}
+                      {l.refresh_price && <span className="ml-2 text-primary">· {t.priceWillRefresh}</span>}
+                    </p>
+                  )}
                   {newPrice && (
                     <p className="flex flex-wrap items-center gap-2 text-sm text-attention">
                       {t.newPrice(formatCurrency(l.catalog_price_cents))}

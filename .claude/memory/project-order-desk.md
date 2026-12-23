@@ -48,3 +48,5 @@ Research behind it: `.claude/notes/order-desk-research.md`.
 is listed by `GET /orders?status=action` and in «Потрібна дія», and is sent again by a correction with `rebook` (a rejected one
 becomes a NEW transport order, so an order can have several `source_ref` rows: always read the newest).
 **Why:** before this a rejected booking could never be made again (404) and nobody was told.
+
+Free-price position (owner, December 2026: «Доплата» without a fixed price): `products.free_price`; the desk types the amount on the order line, any other price still comes only from the catalogue. In the reports it is kept at 1 ₴, so its quantity is the amount in whole hryvnias.

@@ -2,7 +2,7 @@
 
 import { ukPlatform } from "@/platform/i18n";
 
-export { formatCurrency, formatDayReadable, formatDayShort, shiftDay, todayIso } from "@/platform/i18n";
+export { formatCurrency, formatMoney, parseCents, formatDayReadable, formatDayShort, shiftDay, todayIso } from "@/platform/i18n";
 
 const positions = (n: number) => {
   const m10 = n % 10;
@@ -202,6 +202,8 @@ export const uk = {
     noGoods: "Товарів ще немає.",
     noServices: "Послуг ще немає.",
     noPrice: "Ціни немає",
+    freePrice: "вільна ціна",
+    amountOf: (name: string) => `Сума, грн: ${name}`,
     newPrice: (p: string) => `У каталозі тепер ${p}`,
     refreshPrice: "Оновити ціну",
     priceWillRefresh: "Ціну буде оновлено",

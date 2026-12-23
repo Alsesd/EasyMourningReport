@@ -166,7 +166,7 @@ func (a *api) readSummary(w http.ResponseWriter, r *http.Request, p *core.Caller
 		d.Stores = append(d.Stores, summaryStoreDTO{st.ID, st.Name, st.Archived, st.CalculationEnabled})
 	}
 	for _, row := range s.Rows {
-		d.Rows = append(d.Rows, summaryRowDTO{row.Name, row.Note, row.Price, row.Label, row.Cells, row.CalculationCells, row.Qty, row.CalcQty, row.Sum})
+		d.Rows = append(d.Rows, summaryRowDTO{row.Name, row.Note, row.Price, row.Label, row.Cells, row.CalculationCells, row.Qty, row.CalcQty, row.Sum, row.Free})
 	}
 	core.WriteJSON(w, http.StatusOK, d)
 	return nil

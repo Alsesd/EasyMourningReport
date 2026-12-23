@@ -60,7 +60,7 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   In more detail, «Зал і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Послуги» and «Товари» (the usual ones with one press, in the order of the owner's paper price list: `suggest.ts`; search
-  with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
+  with the 3 closest, catalogue price only except for a free-price product («Доплата»), whose amount is typed on the line, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
   Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; one save at a time, leaving
   the page included; the first change creates the draft under a key the device chooses (`client_key`), so a retried
   create returns the same draft; a revision conflict shows the colleague's version; a failed save of a draft keeps a

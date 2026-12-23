@@ -6,7 +6,7 @@ The web UI for administration and store reports uses a versioned, same-origin JS
 
 - Base path: `/api/v1`
 - Requests and responses use JSON except binary exports.
-- Prices and calculated amounts are integer **cents** in DTOs. Send editable price values as strings (for example `"12.50"`) so decimal parsing remains server-side and supports comma decimals.
+- Prices and calculated amounts are integer **cents** in DTOs. A product with `free_price: true` has no fixed price: (the field is left out for every other product) the order desk types the amount per line, and in the reports its `price_cents` is 100, so its quantity is the amount in whole hryvnias (left out of the totals of pieces). Send editable price values as strings (for example `"12.50"`) so decimal parsing remains server-side and supports comma decimals.
 - Product DTO `month_prices_cents` is the full in-month timeline: the price at the start of the month followed by every price change, including a return to an earlier amount. `price_history` contains every saved history event, in chronological/sequence order.
 - Every resource response is a DTO, not a database row. Password hashes and persistence-only fields are never exposed.
 - The browser uses the existing signed session cookie. Unauthenticated requests return `401`, missing permissions return `403`, missing resources return `404`, conflicting state returns `409`, and invalid payloads return `422`.
@@ -91,9 +91,9 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | GET | `/admin/summary?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary DTO and totals; `?day=YYYY-MM-DD` instead of `period` gives one day (`day` in the response) |
 | GET | `/admin/summary.xlsx?period=YYYY-MM&submitted_only=false` | `reports.review` | Summary as an Excel workbook; also takes `?day=` |
 | GET | `/admin/products?period=YYYY-MM` | `reports.catalog.manage` | Product DTOs, usage counts, the current-month price timeline, and full price history |
-| POST | `/admin/products` | `reports.catalog.manage` | Create product; optional `kind`: `goods` (default) or `service` |
+| POST | `/admin/products` | `reports.catalog.manage` | Create product; optional `kind`: `goods` (default) or `service`; `free_price: true` makes a product without a fixed price (`price` is then not needed) |
 | POST | `/admin/products/import` | `reports.catalog.manage` | Bounded `.xlsx` import (multipart) with a message DTO |
-| PUT | `/admin/products/{id}`, `/admin/products/{id}/price` | `reports.catalog.manage` | Update name/active state and optional `kind` (left out = unchanged; a change is named in the audit line); change price |
+| PUT | `/admin/products/{id}`, `/admin/products/{id}/price` | `reports.catalog.manage` | Update name/active state and optional `kind` (left out = unchanged; a change is named in the audit line) and `free_price` (likewise); change price (`409` for a free-price product) |
 | DELETE | `/admin/products/{id}` | `reports.catalog.manage` | Archive products with report history; otherwise delete |
 | POST | `/admin/products/{id}/restore` | `reports.catalog.manage` | Restore an archived product |
 | GET | `/reports/settings` | `reports.settings.manage` | Per-organisation report options and report counts |
@@ -192,9 +192,10 @@ membership of a division; a desk reaches only its own division's orders, anythin
 
 ```
 Body       {revision, service_date, deceased, notes, military, booking: Booking, details: Details,
-            items: [{id?, product_id, quantity, ready_by?, refresh_price?}]}
+            items: [{id?, product_id, quantity, ready_by?, refresh_price?, unit_price_cents?}]}
             // the whole content: a field left out is cleared, a line left out is removed. id = an existing line;
-            // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
+            // name, kind and price come from the catalogue (kept as they were unless refresh_price: true);
+            // unit_price_cents is taken only for a free_price product, ignored for any other
 Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
 Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
 Details    {contract_no, provider_id (0: the division's own order), customer, certificate, certificate_issuer,
@@ -217,7 +218,7 @@ Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisat
              needs_action, note}|null (the live booking; `needs_action`: rejected or lost its car, `note` says why),
             history?: [{at, user_name, kind, note, lines}], hold_dropped?, mine}
 Item       {id, kind: "goods"|"service", product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by,
-            sum_cents, catalog_price_cents|null, due, overdue}
+            sum_cents, catalog_price_cents|null, free_price?, due, overdue}
 ```
 
 Times of events (`updated_at`, `placed_at`, `hold_until`, `prepared_at`, history `at`) are Unix seconds, `0` = never.

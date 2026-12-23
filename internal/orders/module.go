@@ -77,6 +77,7 @@ type catalogItemDTO struct {
 	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	PriceCents *int64 `json:"price_cents"`
+	FreePrice  bool   `json:"free_price,omitempty"` // no fixed price: the desk types it
 }
 
 type catalogDTO struct {
@@ -104,7 +105,7 @@ func routes(s core.Services) []core.Route {
 					return err
 				}
 				for _, p := range list {
-					item := catalogItemDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents}
+					item := catalogItemDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, FreePrice: p.FreePrice}
 					if p.Kind == core.ProductService {
 						out.Services = append(out.Services, item)
 					} else {
