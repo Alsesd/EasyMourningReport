@@ -38,8 +38,9 @@ branch ──pull request──▶ main ──CI tags Soup.V7.0.N──▶ legky
    | `legkyi-deploy` | the checkout as it is (local work, marked `-dirty`) |
    | `legkyi-rollback [ID]` · `legkyi-builds` | back to the previous build (or ID) · list builds |
 
-   The Telegram bot can do the same for the owner's chat: 🚀 Deploy shows the newest tag and what changed since the
-   live version and waits for a confirmation; ↩️ Rollback the same.
+   The Telegram bot can do the same for the owner's chat. It keeps one pinned message (the card) with the live state and
+   edits it instead of posting new ones: 🚀 Release shows the newest tag and what changed since the live version, with
+   buttons to deploy it or roll back; both wait for a confirmation.
 
 ## What a deploy does
 
