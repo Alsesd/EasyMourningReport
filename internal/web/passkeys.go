@@ -342,6 +342,9 @@ func (a *App) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request, p *
 		}
 		exclude = append(exclude, map[string]string{"type": "public-key", "id": cid})
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	display := p.User.FullName
 	if display == "" {
 		display = p.User.Login
