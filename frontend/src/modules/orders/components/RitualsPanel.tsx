@@ -81,7 +81,7 @@ function EventCard({ ritual, onClose }: { ritual: Ritual | null; onClose: () => 
               <Button type="button" variant="ghost" onClick={onClose}>
                 {uk.common.close}
               </Button>
-              <Link to={`/admin/orders/${ritual.order_id}`} className="inline-flex min-h-[44px] items-center rounded-control bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover">
+              <Link to={`/admin/orders/${ritual.order_id}`} className="inline-flex min-h-touch items-center rounded-control bg-primary px-4 text-sm font-medium text-primary-fg hover:bg-primary-hover">
                 {t.openOrder}
               </Link>
             </div>
@@ -105,7 +105,7 @@ function Block({ r, onOpen, style }: { r: Ritual; onOpen: (r: Ritual) => void; s
       type="button"
       style={style}
       onClick={() => onOpen(r)}
-      className="absolute inset-y-1 overflow-hidden rounded-control border border-primary/40 bg-primary-soft px-2 text-left text-xs text-text-main transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="absolute inset-y-1 overflow-hidden rounded-control border border-primary/40 bg-primary-soft px-2 text-left text-xs text-text-main transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span className="figure block font-medium">
         {r.start}–{r.end}
@@ -164,7 +164,7 @@ export function RitualsPanel() {
           aria-expanded={picking}
           aria-label={t.pickDay}
           onClick={() => setPicking((v) => !v)}
-          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1 rounded-control border border-border bg-surface px-2 text-center font-semibold text-text-main hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="flex min-h-touch min-w-0 flex-1 items-center justify-center gap-1 rounded-control border border-border bg-surface px-2 text-center font-semibold text-text-main hover:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="figure">{count ? t.dayLine(formatDayShort(day), t.ritualsCount(count)) : formatDayShort(day)}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
@@ -175,7 +175,7 @@ export function RitualsPanel() {
       </div>
       {picking && <DayPicker compact value={day} onChange={(d) => { go(d); setPicking(false); }} labels={t.dayLabels} />}
       {day !== today && (
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => go(today)}>
+        <Button type="button" variant="ghost" className="min-h-touch" onClick={() => go(today)}>
           {t.dayLabels.today}
         </Button>
       )}
@@ -227,14 +227,14 @@ export function RitualsPanel() {
                 .map((r, i) => (
                   <li key={i}>
                     {r.hidden ? (
-                      <p className="flex min-h-[44px] items-center gap-3 text-sm text-text-muted">
+                      <p className="flex min-h-touch items-center gap-3 text-sm text-text-muted">
                         <span className="figure w-28 shrink-0 text-base font-semibold">
                           {r.start}–{r.end}
                         </span>
                         {t.busyOther}
                       </p>
                     ) : (
-                      <button type="button" onClick={() => setOpen(r)} className="flex min-h-[48px] w-full items-center gap-3 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                      <button type="button" onClick={() => setOpen(r)} className="flex min-h-[48px] w-full items-center gap-3 text-left text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary">
                         <span className="figure w-28 shrink-0 text-base font-semibold text-text-main">
                           {r.start}–{r.end}
                         </span>

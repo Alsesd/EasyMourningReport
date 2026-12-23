@@ -74,7 +74,7 @@ export function PaymentPanel({
             <label
               key={p || "none"}
               className={cn(
-                "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control border px-3 text-sm",
+                "inline-flex min-h-touch cursor-pointer items-center gap-2 rounded-control border px-3 text-sm",
                 payment === p
                   ? "border-primary bg-primary-soft text-text-main"
                   : "border-border bg-surface text-text-main",
@@ -83,7 +83,7 @@ export function PaymentPanel({
               <input
                 type="radio"
                 name="pay-kind"
-                className="accent-[var(--primary)]"
+                className="accent-(--primary)"
                 checked={payment === p}
                 onChange={() => setPayment(p)}
               />

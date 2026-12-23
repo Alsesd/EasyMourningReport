@@ -55,14 +55,14 @@ function OrganisationRow({ org, notify, onArchive }: { org: OrganisationDTO; not
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {changed && (
-          <Button size="sm" className="min-h-[44px]" disabled={rename.isPending} onClick={() => rename.mutate()}>
+          <Button size="sm" className="min-h-touch" disabled={rename.isPending} onClick={() => rename.mutate()}>
             {uk.common.save}
           </Button>
         )}
         <Button
           variant="ghost"
           size="icon"
-          className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+          className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
           aria-label={`${uk.access.archive} ${org.name}`}
           title={uk.access.archive}
           onClick={onArchive}
@@ -119,7 +119,7 @@ export default function OrganisationsSection({ notify }: AdminSectionProps) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button className="min-h-[44px]" onClick={() => setCreating(!creating)}>
+        <Button className="min-h-touch" onClick={() => setCreating(!creating)}>
           {creating ? <X className="mr-1.5 h-4 w-4" aria-hidden="true" /> : <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />}
           {creating ? uk.common.cancel : uk.access.addOrganisation}
         </Button>

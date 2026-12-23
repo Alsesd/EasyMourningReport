@@ -107,7 +107,7 @@ export function BrandLogo({ logo, children, to, className, slotClassName }: Bran
         <button
           ref={tile}
           type="button"
-          className="maker-tile select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          className="maker-tile select-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
           aria-label={face === "credit" ? `${uk.common.makerHideCredit} · made by Alsesd` : uk.common.makerRevealCredit}
           aria-expanded={face === "credit"}
           onClick={onTileClick}

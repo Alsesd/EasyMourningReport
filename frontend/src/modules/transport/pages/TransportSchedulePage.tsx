@@ -39,7 +39,7 @@ function CarryCard({ order: o }: { order: TransportOrderDTO }) {
       <div className="flex items-baseline gap-3">
         <span className="figure text-2xl font-semibold text-text-main">{c.time}</span>
         <span className="min-w-0">
-          <span className="block break-words font-medium text-text-main">{o.deceased}</span>
+          <span className="block wrap-break-word font-medium text-text-main">{o.deceased}</span>
           <span className="block text-sm text-text-muted">
             {o.organisation.name}
             {o.military && ` · ${t.militaryBadge}`}
@@ -52,7 +52,7 @@ function CarryCard({ order: o }: { order: TransportOrderDTO }) {
           .map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-text-muted">{k}</dt>
-              <dd className="min-w-0 break-words text-text-main">{v}</dd>
+              <dd className="min-w-0 wrap-break-word text-text-main">{v}</dd>
             </div>
           ))}
       </dl>
@@ -106,7 +106,7 @@ export default function TransportSchedulePage() {
           ))}
         </ul>
         <div className="hidden md:block print:block print:overflow-visible md:overflow-x-auto">
-          <table className="w-full min-w-[44rem] print:min-w-0 border-collapse text-left text-[0.9375rem] print:text-[12pt]">
+          <table className="w-full min-w-176 print:min-w-0 border-collapse text-left text-[0.9375rem] print:text-[12pt]">
             <thead>
               <tr className="border-b-2 border-ink text-sm">
                 <th className="sticky left-0 bg-page py-2 pr-3 font-semibold print:static">{t.scheduleTime}</th>

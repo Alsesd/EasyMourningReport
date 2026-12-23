@@ -20,7 +20,7 @@
 
 - **Design:** [`design-system.md`](design-system.md)
 - **Token ownership:** Existing CSS custom properties remain canonical; Tailwind semantic colors and shared components consume them.
-- **Runtime token source:** `frontend/src/app/index.css`, `frontend/tailwind.config.js`.
+- **Runtime token source:** `frontend/src/app/index.css` (`:root`/`.dark` and `@theme`).
 - **Themes:** Light, dark and system preference persisted by `ThemeContext`.
 
 ## Canonical UI map

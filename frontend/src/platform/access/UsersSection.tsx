@@ -142,7 +142,7 @@ function UserForm({
               return (
                 <label
                   key={role.id}
-                  className={`flex items-center gap-2 rounded-control border px-3 min-h-[44px] text-sm cursor-pointer ${
+                  className={`flex items-center gap-2 rounded-control border px-3 min-h-touch text-sm cursor-pointer ${
                     checked ? "border-primary bg-primary/10 text-text-main" : "border-border text-text-muted"
                   }`}
                 >
@@ -167,7 +167,7 @@ function UserForm({
         )}
       </fieldset>
 
-      <label className="flex items-center gap-2 text-sm text-text-main min-h-[44px] cursor-pointer">
+      <label className="flex items-center gap-2 text-sm text-text-main min-h-touch cursor-pointer">
         <input
           type="checkbox"
           className="h-4 w-4"
@@ -178,10 +178,10 @@ function UserForm({
       </label>
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="min-h-[44px]" disabled={pending}>
+        <Button type="submit" className="min-h-touch" disabled={pending}>
           {pending ? uk.common.loading : submitLabel}
         </Button>
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="min-h-touch" onClick={onCancel}>
           {uk.common.cancel}
         </Button>
       </div>
@@ -210,7 +210,7 @@ function PasswordReset({ user, notify }: { user: UserDTO; notify: AdminSectionPr
       <div className="flex-1">
         <PasswordField id={`reset-${user.id}`} label={uk.access.resetPassword} rule={PASSWORD_RULE} value={password} onChange={setPassword} minLength={MIN_PASSWORD_LENGTH} />
       </div>
-      <Button type="submit" variant="outline" className="min-h-[44px]" disabled={!isAcceptablePassword(password) || reset.isPending}>
+      <Button type="submit" variant="outline" className="min-h-touch" disabled={!isAcceptablePassword(password) || reset.isPending}>
         <KeyRound className="h-4 w-4 mr-1.5" />
         {uk.access.resetPasswordButton}
       </Button>
@@ -312,7 +312,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
         ) : (
           <p className="text-sm text-text-muted">{session?.organisation?.name}</p>
         )}
-        <Button className="min-h-[44px]" onClick={() => setCreating(!creating)}>
+        <Button className="min-h-touch" onClick={() => setCreating(!creating)}>
           <Plus className="h-4 w-4 mr-1.5" />
           {creating ? uk.common.cancel : uk.access.addUser}
         </Button>
@@ -383,7 +383,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         aria-expanded={editing}
                         onClick={() => setEditingId(editing ? null : user.id)}
                       >
@@ -394,7 +394,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                          className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                           aria-label={`${uk.access.deleteUser} ${user.login}`}
                           title={uk.access.deleteUser}
                           onClick={() =>

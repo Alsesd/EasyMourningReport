@@ -185,7 +185,7 @@ function RequestFormBody({
       </div>
 
       <div className={stickyActions}>
-        <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={save.isPending}>
+        <Button type="submit" className="min-h-touch w-full sm:w-auto" disabled={save.isPending}>
           {save.isPending ? t.saving : request ? t.saveChanges : t.save}
         </Button>
       </div>

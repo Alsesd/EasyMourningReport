@@ -392,7 +392,7 @@ export default function StoreReportPage() {
           <p role="status" className="flex items-start gap-2 border-l-2 border-attention bg-attention-soft px-3 py-2 text-sm text-attention">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1">{uk.daily.staleDraft}</span>
-            <button type="button" onClick={() => setStaleDraft(null)} aria-label={uk.common.close} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <button type="button" onClick={() => setStaleDraft(null)} aria-label={uk.common.close} className="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </p>
@@ -441,7 +441,7 @@ export default function StoreReportPage() {
                         const tag = priceTags[input.label] ?? "";
                         const label = `${row.name}, ${formatCurrency(input.price_cents)}`;
                         return (
-                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
+                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 wrap-anywhere sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
                             <div className="min-w-0">
                               {!multi && <p className="font-medium text-text-main">{row.name}</p>}
                               <p className="figure text-sm text-text-muted">
@@ -512,7 +512,7 @@ export default function StoreReportPage() {
       </div>
 
       {/* The day's total and the two actions stay in reach while the list scrolls, above the phone navigation. */}
-      <footer className="report-actions sticky bottom-[var(--bottom-nav-height)] z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
+      <footer className="report-actions sticky bottom-(--bottom-nav-height) z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
         <AnimatedCollapse open={Boolean(feedback)}>
           {feedback && (
             <div
@@ -541,7 +541,7 @@ export default function StoreReportPage() {
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label={uk.common.close}
-                className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

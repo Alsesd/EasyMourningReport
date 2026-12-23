@@ -70,7 +70,7 @@ export default function UpdateSection({ notify }: AdminSectionProps) {
       {status.error && (
         <div role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="break-words">{status.error}</span>
+          <span className="wrap-break-word">{status.error}</span>
         </div>
       )}
 
@@ -106,12 +106,12 @@ export default function UpdateSection({ notify }: AdminSectionProps) {
 
       {status.enabled && (
         <div className="flex flex-wrap gap-3">
-          <Button type="button" variant="secondary" className="min-h-[44px]" onClick={() => check.mutate()} disabled={check.isPending || apply.isPending}>
+          <Button type="button" variant="secondary" className="min-h-touch" onClick={() => check.mutate()} disabled={check.isPending || apply.isPending}>
             {check.isPending ? t.checking : t.check}
           </Button>
           <Button
             type="button"
-            className="min-h-[44px]"
+            className="min-h-touch"
             onClick={() => apply.mutate()}
             disabled={!status.available || !status.writable || apply.isPending || waiting}
           >

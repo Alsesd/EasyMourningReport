@@ -42,7 +42,7 @@ export function BearersForm({ order, onDone }: { order: TransportOrderDTO; onDon
           onChange={(e) => setNames(names.map((x, j) => (j === i ? e.target.value : x)))}
         />
       ))}
-      <Button type="submit" className="min-h-[44px]" disabled={save.isPending}>
+      <Button type="submit" className="min-h-touch" disabled={save.isPending}>
         {save.isPending ? uk.common.loading : uk.common.save}
       </Button>
     </form>

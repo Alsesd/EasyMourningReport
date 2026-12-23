@@ -217,7 +217,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
             <div className="flex items-center space-x-2 shrink-0">
               <Button
                 variant="primary"
-                className="min-h-[44px]"
+                className="min-h-touch"
                 onClick={() => setCreateProductOpen(!createProductOpen)}
               >
                 <Plus className="h-4 w-4 mr-1.5" />
@@ -286,7 +286,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
 
                     <Button
                       type="submit"
-                      className="min-h-[44px] shrink-0"
+                      className="min-h-touch shrink-0"
                       disabled={createProductMutation.isPending}
                     >
                       {createProductMutation.isPending ? t.adding : t.add}
@@ -316,7 +316,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                 className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
               >
                 {/* The native file control renders in the browser's language; this label replaces its look. */}
-                <label className="flex flex-1 min-h-[44px] cursor-pointer items-center gap-3 rounded-control border border-border bg-surface p-1 pr-3 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+                <label className="flex flex-1 min-h-touch cursor-pointer items-center gap-3 rounded-control border border-border bg-surface p-1 pr-3 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -334,7 +334,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                 <Button
                   type="submit"
                   variant="outline"
-                  className="min-h-[44px] shrink-0"
+                  className="min-h-touch shrink-0"
                   disabled={importProductsMutation.isPending}
                 >
                   {importProductsMutation.isPending ? t.importing : t.import}
@@ -389,14 +389,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             maxLength={100}
                           />
 
-                          <label className="flex items-center space-x-2 text-xs text-text-muted shrink-0 cursor-pointer min-h-[44px]">
+                          <label className="flex items-center space-x-2 text-xs text-text-muted shrink-0 cursor-pointer min-h-touch">
                             <input
                               type="checkbox"
                               checked={currentEditActive}
                               onChange={(e) =>
                                 setActiveInput((prev) => ({ ...prev, [p.id]: e.target.checked }))
                               }
-                              className="h-4 w-4 rounded border-border text-primary"
+                              className="h-4 w-4 rounded-sm border-border text-primary"
                             />
                             <span>{t.activeFlag}</span>
                           </label>
@@ -423,7 +423,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           <button
                             type="button"
                             onClick={() => setExpandedPriceId(isPriceOpen ? null : p.id)}
-                            className="flex min-h-[44px] w-[12.5rem] items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:border-text-muted/50"
+                            className="flex min-h-touch w-50 items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:border-text-muted/50"
                             aria-expanded={isPriceOpen}
                           >
                             <span className="figure flex-1 text-left font-semibold text-text-main">
@@ -443,7 +443,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             <Button
                               size="sm"
                               variant="primary"
-                              className="min-h-[44px] animate-scale-in"
+                              className="min-h-touch animate-scale-in"
                               disabled={updateProductMutation.isPending}
                               onClick={() =>
                                 updateProductMutation.mutate({
@@ -462,7 +462,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                            className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                             title={t.deleteOrArchive}
                             aria-label={`${t.deleteOrArchive}: ${p.name}`}
                             onClick={() => askDelete(p, true)}
@@ -583,7 +583,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         onClick={() =>
                           updateProductMutation.mutate({
                             id: p.id,
@@ -599,7 +599,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                        className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                         title={t.deleteOrArchive}
                         aria-label={`${t.deleteOrArchive}: ${p.name}`}
                         onClick={() => askDelete(p, false)}
@@ -627,7 +627,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-[44px]"
+                      className="min-h-touch"
                       onClick={() => restoreProductMutation.mutate(p.id)}
                     >
                       <RotateCcw className="h-4 w-4 mr-1.5" />

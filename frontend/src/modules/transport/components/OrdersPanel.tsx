@@ -68,7 +68,7 @@ function HistoryList({ id }: { id: number }) {
             <span className="font-medium">{e.kind === "status" ? <OrderStatus status={e.status} /> : t.events[e.kind]}</span>
             <span className="text-text-muted">{e.user_name}</span>
           </p>
-          {e.note && <p className="whitespace-pre-line break-words text-text-muted">{e.note}</p>}
+          {e.note && <p className="whitespace-pre-line wrap-break-word text-text-muted">{e.note}</p>}
         </li>
       ))}
     </ol>
@@ -236,7 +236,7 @@ export function OrdersPanel() {
               type="button"
               aria-pressed={mode === m}
               onClick={() => setMode(m)}
-              className={`min-h-[44px] px-3 text-sm font-semibold ${mode === m ? "bg-primary text-primary-fg" : "bg-surface text-text-main hover:bg-surface-raised"}`}
+              className={`min-h-touch px-3 text-sm font-semibold ${mode === m ? "bg-primary text-primary-fg" : "bg-surface text-text-main hover:bg-surface-raised"}`}
             >
               {m === "day" ? t.modeDay : t.modeHistory}
             </button>
@@ -263,7 +263,7 @@ export function OrdersPanel() {
           <>
             <DayPicker compact value={day} onChange={setDay} labels={{ ...dayLabels, day: t.jumpToDay }} className="w-full sm:w-auto sm:max-w-xs sm:flex-1" />
             {day !== today && (
-              <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => setDay(today)}>
+              <Button type="button" variant="outline" className="min-h-touch" onClick={() => setDay(today)}>
                 {t.today}
               </Button>
             )}
@@ -363,7 +363,7 @@ export function OrdersPanel() {
                     setMode("day");
                     setDay(d.date);
                   }}
-                  className={`flex min-h-[44px] items-center gap-2 rounded-control border px-3 text-left text-sm hover:bg-surface-raised ${d.date === day && mode === "day" ? "border-primary" : "border-border"}`}
+                  className={`flex min-h-touch items-center gap-2 rounded-control border px-3 text-left text-sm hover:bg-surface-raised ${d.date === day && mode === "day" ? "border-primary" : "border-border"}`}
                 >
                   <span className="font-medium text-text-main">{formatDayReadable(d.date)}</span>
                   <span className="text-text-muted">{dayTimingLabel(d.date, today)}</span>
@@ -386,7 +386,7 @@ export function OrdersPanel() {
           {editing === "new" && clientOrders && (
             <p role="note" className="mb-4 rounded-control border border-border bg-surface-raised px-3 py-2 text-sm text-text-main">
               {t.clientOrderHint}{" "}
-              <Link to={clientOrders.to} className="inline-flex min-h-[44px] items-center font-medium text-primary underline underline-offset-2">
+              <Link to={clientOrders.to} className="inline-flex min-h-touch items-center font-medium text-primary underline underline-offset-2">
                 {clientOrders.label}
               </Link>
             </p>

@@ -96,7 +96,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
       </div>
       <Button
         type="submit"
-        className="min-h-[44px]"
+        className="min-h-touch"
         disabled={
           !current || !isAcceptablePassword(password) || change.isPending
         }

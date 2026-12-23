@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 
 // The Go binary serves the production bundle from /static/app/; the dev server serves the app at /
@@ -20,7 +21,7 @@ const installed = (name: string): string => {
 };
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   base: command === "build" ? "/static/app/" : "/",
   define: {
     __APP_STACK__: JSON.stringify({ react: installed("react"), vite: installed("vite"), tailwind: installed("tailwindcss") }),
@@ -33,8 +34,8 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: "../internal/assets/static/app",
     emptyOutDir: true,
-    // Vite 8 would raise this to browsers of 2023; staff phones are older, so keep what Vite 6 built for.
-    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+    // What Tailwind 4 needs (cascade layers, @property, color-mix). Older browsers get the note in index.html.
+    target: ["chrome111", "edge111", "firefox128", "safari16.4"],
     rolldownOptions: {
       output: {
         codeSplitting: {

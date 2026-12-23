@@ -66,7 +66,7 @@ export function ItemsSection({
             const newPrice = l.catalog_price_cents != null && l.catalog_price_cents !== l.unit_price_cents && !l.refresh_price;
             return (
               <li key={l.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
-                <div className="w-full sm:w-auto sm:min-w-[12rem] sm:flex-1">
+                <div className="w-full sm:w-auto sm:min-w-48 sm:flex-1">
                   <p className="font-medium text-text-main">{l.name}</p>
                   <p className={cn("figure text-sm", l.unit_price_cents > 0 ? "text-text-muted" : "text-destructive")}>
                     {l.unit_price_cents > 0 ? formatCurrency(l.unit_price_cents) : t.noPrice}

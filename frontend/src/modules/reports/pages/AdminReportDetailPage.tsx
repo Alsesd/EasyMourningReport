@@ -98,7 +98,7 @@ export default function AdminReportDetailPage() {
     return (
       <Link
         to={{ pathname: "/admin/reports", search: state?.reviewSearch ?? fallback.toString() }}
-        className="inline-flex min-h-[44px] items-center gap-1 text-text-muted transition-colors hover:text-text-main"
+        className="inline-flex min-h-touch items-center gap-1 text-text-muted transition-colors hover:text-text-main"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         {period ? uk.detail.backToMonth(formatPeriodReadable(period)) : uk.detail.backToReports}

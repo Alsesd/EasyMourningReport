@@ -60,7 +60,7 @@ function LaneRow({
           <div className="flex min-w-0 items-baseline gap-3">
             <span className="figure text-xl font-semibold text-text-main">{entry.time}</span>
             <div className="min-w-0">
-              <p className="break-words text-base font-semibold text-text-main">{o.deceased}</p>
+              <p className="wrap-break-word text-base font-semibold text-text-main">{o.deceased}</p>
               <p className="text-sm text-text-muted">
                 {o.organisation.name} · {parts}
               </p>
@@ -97,7 +97,7 @@ function LaneRow({
               <Truck className="h-4 w-4 text-primary" aria-hidden="true" />
               {t.runGoods}
             </p>
-            <p className="flex items-start gap-1.5 break-words text-sm text-text-muted">
+            <p className="flex items-start gap-1.5 wrap-break-word text-sm text-text-muted">
               <Route className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               {[r.departure, ...[...r.stops].sort((a, b) => a.position - b.position).map((s) => s.place)].join(" → ")}
             </p>

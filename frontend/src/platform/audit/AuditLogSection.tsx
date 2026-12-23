@@ -175,11 +175,11 @@ export default function AuditLogSection() {
                     {entry.ip && <span className="block">{entry.ip}</span>}
                   </span>
                   <span className="col-start-1 row-start-1 min-w-0 md:col-start-auto md:row-start-auto">
-                    <span className="block font-medium text-text-main [overflow-wrap:anywhere]">{entry.login}</span>
+                    <span className="block font-medium text-text-main wrap-anywhere">{entry.login}</span>
                     <span className="block text-xs text-text-muted">{entry.role}</span>
                   </span>
                   <span className="col-span-2 font-medium text-text-main md:col-span-1">{entry.action}</span>
-                  <span className="col-span-2 break-words text-text-muted [overflow-wrap:anywhere] md:col-span-1">{entry.detail}</span>
+                  <span className="col-span-2 wrap-break-word text-text-muted wrap-anywhere md:col-span-1">{entry.detail}</span>
                 </li>
               ))}
             </ul>

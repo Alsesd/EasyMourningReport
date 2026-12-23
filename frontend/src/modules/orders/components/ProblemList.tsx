@@ -22,7 +22,7 @@ export function ProblemList({ problems, title, phone, onStep, ref }: { problems:
                 if (phone) onStep(stepOfField(p.field));
                 goToField(p.field);
               }}
-              className="min-h-[44px] text-left underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-touch text-left underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               {phone ? `${t.stepNames[stepOfField(p.field)]}: ${p.message}` : p.message}
             </button>

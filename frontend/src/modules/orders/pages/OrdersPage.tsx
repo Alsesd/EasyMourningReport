@@ -63,7 +63,7 @@ export default function OrdersPage() {
         onChange={(id) => setParams({ tab: id }, { replace: true })}
       />
       {current && (
-        <div role="tabpanel" id={`orders-panel-${current.id}`} aria-labelledby={`orders-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-none">
+        <div role="tabpanel" id={`orders-panel-${current.id}`} aria-labelledby={`orders-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-hidden">
           {current.id === "rituals" && <RitualsPanel />}
           {current.id === "orders" && <OrdersPanel />}
           {current.id === "preparation" && <PreparationPanel />}

@@ -43,14 +43,14 @@ export function PasswordField({
           aria-describedby={`${id}-rule`}
           className="h-11 min-w-0 flex-1"
         />
-        <Button type="button" variant="outline" size="icon" className="min-h-[44px] min-w-[44px]" aria-label={toggle} title={toggle} aria-pressed={show} onClick={() => setShow(!show)}>
+        <Button type="button" variant="outline" size="icon" className="min-h-touch min-w-touch" aria-label={toggle} title={toggle} aria-pressed={show} onClick={() => setShow(!show)}>
           {show ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
         </Button>
         <Button
           type="button"
           variant="outline"
           size="icon"
-          className="min-h-[44px] min-w-[44px]"
+          className="min-h-touch min-w-touch"
           aria-label={uk.access.generatePassword}
           title={uk.access.generatePassword}
           onClick={() => {

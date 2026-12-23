@@ -29,7 +29,7 @@ function Row({ o, draft }: { o: Order; draft?: boolean }) {
     <li>
       <Link
         to={`/admin/orders/${o.id}`}
-        className="flex min-h-[56px] items-center gap-3 px-1 py-2.5 transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="flex min-h-[56px] items-center gap-3 px-1 py-2.5 transition-colors hover:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
       >
         <span className="figure w-24 shrink-0 text-sm text-text-main">
           {formatDayShort(o.service_date)}

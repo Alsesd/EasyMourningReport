@@ -14,3 +14,7 @@ Tailwind colours via CSS-variable tokens; `schema.d.ts` edited by hand with ever
 (sidebar+mobile bar+bell); the store report `/report` renders INSIDE the shell (absolute path, pathless layout route
 in App.tsx; 2026-11-08 owner: the standalone page had no way back to other tabs). `layout: "standalone"` (no menu) is used
 by the printed contract `/print/order/:id` (orders).
+
+**Browser floor (owner, 2026-12-23):** new major versions (Tailwind 4 and others) are wanted; do not hold them back for old phones. The floor is
+Tailwind 4's: Chrome 111, Safari/iOS 16.4, Firefox 128. Tailwind is configured in `app/index.css` (`@theme`).
+**How to apply:** take Dependabot majors after a visual comparison of the old and new build (screenshots of both on the test data).

@@ -20,14 +20,14 @@ function Bar({ text, action, onAction, onClose }: { text: string; action: string
       className="fixed inset-x-3 bottom-[calc(var(--bottom-nav-height)+0.75rem)] z-30 mx-auto flex max-w-md items-center gap-2 rounded-control border border-border bg-surface py-1 pl-4 pr-1 text-sm text-text-main shadow-lg print:hidden lg:bottom-4 lg:left-auto lg:right-4 lg:mx-0"
     >
       <span className="min-w-0 flex-1">{text}</span>
-      <Button type="button" variant="primary" size="sm" className="min-h-[44px]" onClick={onAction}>
+      <Button type="button" variant="primary" size="sm" className="min-h-touch" onClick={onAction}>
         {action}
       </Button>
       <button
         type="button"
         aria-label={uk.common.close}
         onClick={onClose}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-text-muted hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-control text-text-muted hover:text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

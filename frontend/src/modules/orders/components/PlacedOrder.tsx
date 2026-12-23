@@ -79,7 +79,7 @@ function ReasonDialog({
                 setReason(e.target.value);
                 setError("");
               }}
-              className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             />
             {error && <span className="mt-1 block text-sm text-destructive">{error}</span>}
           </label>
@@ -115,10 +115,10 @@ export function PrepLine({ item, canTick, busy, onTick }: { item: OrderItem; can
   return (
     // Two rows on every width: the line with its tick, then its meta, so a phone never squeezes the name.
     <li className="py-1">
-      <label className={cn("flex min-h-[44px] items-center gap-3", canTick && "cursor-pointer")}>
+      <label className={cn("flex min-h-touch items-center gap-3", canTick && "cursor-pointer")}>
         <input
           type="checkbox"
-          className="h-5 w-5 shrink-0 accent-[var(--primary)]"
+          className="h-5 w-5 shrink-0 accent-(--primary)"
           checked={done}
           disabled={!canTick || busy}
           onChange={(e) => onTick(e.target.checked)}
@@ -172,7 +172,7 @@ function ContractSummary({ order }: { order: Order }) {
           .map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-text-muted">{k}</dt>
-              <dd className="whitespace-pre-line break-words text-text-main">{v}</dd>
+              <dd className="whitespace-pre-line wrap-break-word text-text-main">{v}</dd>
             </div>
           ))}
       </dl>
@@ -357,7 +357,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             .map(([k, v]) => (
               <div key={k} className="contents">
                 <dt className="text-text-muted">{k}</dt>
-                <dd className="min-w-0 break-words text-text-main">{v}</dd>
+                <dd className="min-w-0 wrap-break-word text-text-main">{v}</dd>
               </div>
             ))}
         </dl>
@@ -400,7 +400,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             {tr.delivery && (
               <>
                 <dt className="text-text-muted">{t.delivery}</dt>
-                <dd className="min-w-0 break-words text-text-main">
+                <dd className="min-w-0 wrap-break-word text-text-main">
                   <span className="figure">
                     {tr.delivery.start}–{tr.delivery.end}
                   </span>{" "}
@@ -411,7 +411,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             {tr.carriers && (
               <>
                 <dt className="text-text-muted">{t.carriers}</dt>
-                <dd className="min-w-0 break-words text-text-main">
+                <dd className="min-w-0 wrap-break-word text-text-main">
                   <span className="figure">
                     {tr.carriers.start}–{tr.carriers.end}
                   </span>{" "}
@@ -469,7 +469,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
               aria-expanded={historyOpen}
               aria-controls="history-body"
               onClick={() => setHistoryOpen((v) => !v)}
-              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left text-lg font-semibold text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="flex min-h-[48px] w-full items-center justify-between gap-3 rounded-card px-4 text-left text-lg font-semibold text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span>
                 {t.history} <span className="figure font-sans text-sm font-normal text-text-muted">{order.history.length}</span>

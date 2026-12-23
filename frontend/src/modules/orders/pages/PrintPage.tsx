@@ -261,7 +261,7 @@ export default function PrintPage() {
           <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
           {t.downloadXlsx}
         </a>
-        <Link to={`/admin/orders/${id}`} className="inline-flex min-h-[44px] items-center px-3 text-sm text-text-main hover:underline">
+        <Link to={`/admin/orders/${id}`} className="inline-flex min-h-touch items-center px-3 text-sm text-text-main hover:underline">
           {t.printBack}
         </Link>
         <p className="text-sm text-text-muted">{t.printHint}</p>

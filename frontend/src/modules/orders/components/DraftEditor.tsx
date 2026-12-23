@@ -244,11 +244,11 @@ export function DraftEditor({
                 </Button>
               )}
               {step < STEP_COUNT - 1 ? (
-                <Button type="button" size="lg" className="flex-[2]" onClick={() => goStep(step + 1)}>
+                <Button type="button" size="lg" className="flex-2" onClick={() => goStep(step + 1)}>
                   {t.next}
                 </Button>
               ) : (
-                <Button type="button" size="lg" className="flex-[2]" onClick={done} isLoading={placing} title={t.doneHint}>
+                <Button type="button" size="lg" className="flex-2" onClick={done} isLoading={placing} title={t.doneHint}>
                   {t.done}
                 </Button>
               )}

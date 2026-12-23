@@ -42,10 +42,10 @@ export function DateStrip({
   const list = useDayStrip<HTMLOListElement>(value, start);
   return (
     <div className="flex items-stretch gap-1.5">
-      <Button variant="outline" size="icon" className="h-auto min-h-[44px] w-11 shrink-0" onClick={() => onStart(shiftDay(start, -7))} aria-label={t.earlierDays}>
+      <Button variant="outline" size="icon" className="h-auto min-h-touch w-11 shrink-0" onClick={() => onStart(shiftDay(start, -7))} aria-label={t.earlierDays}>
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
       </Button>
-      <ol ref={list} aria-label={t.stripLabel} className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+      <ol ref={list} aria-label={t.stripLabel} className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
         {stripDays(start, STRIP_LENGTH).map((day) => {
           const p = parts(day);
           const c = counts.get(day);
@@ -60,7 +60,7 @@ export function DateStrip({
           // The strongest mark wins: a past day left open, then orders waiting for this person, then orders in work.
           const mark = past && open > 0 ? "overdue" : attention > 0 ? "attention" : open > 0 ? "open" : total > 0 ? "closed" : "none";
           return (
-            <li key={day} className="min-w-[3rem] flex-1">
+            <li key={day} className="min-w-12 flex-1">
               <button
                 type="button"
                 onClick={() => onChange(day)}
@@ -68,7 +68,7 @@ export function DateStrip({
                 aria-current={isToday ? "date" : undefined}
                 aria-label={t.dayCell(`${p.weekday}, ${p.day} ${p.month}${isToday ? `, ${t.today.toLowerCase()}` : ""}`, open, total, attention, military)}
                 className={cn(
-                  "relative flex min-h-[44px] w-full flex-col items-center rounded-control border px-1 py-1.5 text-center transition-colors",
+                  "relative flex min-h-touch w-full flex-col items-center rounded-control border px-1 py-1.5 text-center transition-colors",
                   selected ? "border-primary bg-primary text-primary-fg" : isToday ? "border-primary bg-surface text-text-main" : "border-border bg-surface text-text-main hover:bg-surface-raised",
                   past && !selected && "opacity-75",
                 )}
@@ -80,7 +80,7 @@ export function DateStrip({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "figure mt-1 inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1 text-xs font-semibold",
+                    "figure mt-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-semibold",
                     mark === "overdue" && "bg-destructive text-destructive-fg",
                     mark === "attention" && "bg-attention text-page",
                     mark === "open" && (selected ? "bg-primary-fg text-primary" : "bg-primary text-primary-fg"),
@@ -94,7 +94,7 @@ export function DateStrip({
           );
         })}
       </ol>
-      <Button variant="outline" size="icon" className="h-auto min-h-[44px] w-11 shrink-0" onClick={() => onStart(shiftDay(start, 7))} aria-label={t.laterDays}>
+      <Button variant="outline" size="icon" className="h-auto min-h-touch w-11 shrink-0" onClick={() => onStart(shiftDay(start, 7))} aria-label={t.laterDays}>
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
       </Button>
     </div>

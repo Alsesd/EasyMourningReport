@@ -73,7 +73,7 @@ function Alternatives({ label, options }: { label: string; options: { key: strin
           key={o.key}
           type="button"
           onClick={o.pick}
-          className="figure min-h-[44px] rounded-control border border-primary/40 bg-surface px-3 text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="figure min-h-touch rounded-control border border-primary/40 bg-surface px-3 text-primary transition-colors hover:bg-primary-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           {o.text}
         </button>
@@ -205,7 +205,7 @@ export function BookingSection({
                         disabled={disabled}
                         onClick={() => setBooking(update, (x) => ({ ...x, ritual: { place_id: x.ritual?.place_id ?? 0, start: s } }))}
                         className={cn(
-                          "figure min-h-[44px] min-w-[4.5rem] rounded-control border px-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          "figure min-h-touch min-w-18 rounded-control border px-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                           on ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/50",
                         )}
                       >
@@ -355,7 +355,7 @@ export function BookingSection({
                     disabled={disabled}
                     onClick={() => setTrip("carriers", { count: n })}
                     className={cn(
-                      "min-h-[44px] min-w-[3.5rem] rounded-control border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      "min-h-touch min-w-14 rounded-control border px-3 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                       b.carriers?.count === n ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main",
                     )}
                   >
@@ -414,10 +414,10 @@ export function BookingSection({
               </div>
             )}
             {b.delivery && (
-              <label className="flex min-h-[44px] items-center gap-2 text-sm text-text-main sm:col-span-2">
+              <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
                 <input
                   type="checkbox"
-                  className="h-5 w-5 accent-[var(--primary)]"
+                  className="h-5 w-5 accent-(--primary)"
                   checked={b.same_car}
                   disabled={disabled}
                   onChange={(e) => setBooking(update, (x) => ({ ...x, same_car: e.target.checked, carriers: x.carriers && e.target.checked ? { ...x.carriers, car_id: 0 } : x.carriers }))}

@@ -77,7 +77,7 @@ export default function ReportsMonthPage() {
             download
             title={uk.summary.downloadXlsx}
             aria-label={uk.summary.downloadXlsx}
-            className={cn(buttonClass("primary"), "min-w-[44px] max-sm:px-3")}
+            className={cn(buttonClass("primary"), "min-w-touch max-sm:px-3")}
           >
             <Download className="h-[18px] w-[18px]" aria-hidden="true" />
             <span className="hidden sm:inline">{uk.summary.downloadXlsx}</span>
@@ -120,7 +120,7 @@ export default function ReportsMonthPage() {
               value={day}
               onChange={(e) => openDay(e.target.value)}
               aria-label={uk.daily.pickDay}
-              className="w-auto min-w-0 flex-auto font-medium sm:min-w-[11rem] sm:flex-initial"
+              className="w-auto min-w-0 flex-auto font-medium sm:min-w-44 sm:flex-initial"
             >
               {[...monthDays].reverse().map((d) => (
                 <option key={d} value={d}>
@@ -205,7 +205,7 @@ function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
     <ul className="divide-y divide-border">
       {stores.map((s) => (
         <li key={s.store_id} className="flex flex-wrap items-baseline gap-x-4 gap-y-2 px-1 py-3">
-          <span className="min-w-[10rem] flex-1">
+          <span className="min-w-40 flex-1">
             <span className="block font-medium text-text-main">{s.store_name}</span>
             <span className="block text-sm text-destructive">{uk.daily.missedDays(s.days.length)}</span>
           </span>
@@ -218,7 +218,7 @@ function MissedList({ stores }: { stores: MissedStoreDTO[] }) {
                   state={{ reviewSearch: search }}
                   to={`/admin/reports/${s.report_id}?day=${d}`}
                   aria-label={`${s.store_name}, ${formatDayReadable(d)}: ${late ? uk.daily.missedLate : uk.daily.missed}`}
-                  className="inline-flex min-h-[44px] items-center gap-1 rounded-control border border-destructive/40 px-2.5 text-sm text-text-main transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="inline-flex min-h-touch items-center gap-1 rounded-control border border-destructive/40 px-2.5 text-sm text-text-main transition-colors hover:bg-destructive/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <span className="figure">{formatDayShort(d)}</span>
                   {late && <span className="text-xs text-text-muted">· {uk.daily.lateMark}</span>}
@@ -284,7 +284,7 @@ function StoreRegister({
         {reports.map((item) => {
           const row = (
             <>
-              <span className="col-span-2 flex min-w-0 items-center gap-3 [overflow-wrap:anywhere] sm:col-span-1">
+              <span className="col-span-2 flex min-w-0 items-center gap-3 wrap-anywhere sm:col-span-1">
                 <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-control bg-surface-raised text-text-muted sm:grid">
                   <Store className="h-5 w-5" aria-hidden="true" />
                 </span>
@@ -360,7 +360,7 @@ function ProductsMatrix({ query }: { query: ReportQuery & { data?: SummaryDTO } 
   const mobileRow = (row?: SummaryRowDTO) => (
     <details className={cn("group", !row && "total-row -mx-3 rounded-b-card border-t border-border px-3 sm:-mx-5 sm:px-5 md:hidden")}>
       <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 px-1 py-2.5 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="min-w-0 flex-1 wrap-anywhere">
           <span className="block font-medium text-text-main">{row ? row.name : uk.summary.grandTotal}</span>
           {row?.note && <span className="block text-xs text-text-muted">{row.note}</span>}
           <span className="block text-xs text-text-muted">
@@ -384,7 +384,7 @@ function ProductsMatrix({ query }: { query: ReportQuery & { data?: SummaryDTO } 
       <dl className="mb-3 ml-1 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2 border-l-2 border-border pl-3 text-sm">
         {stores.map((store, i) => (
           <Fragment key={store.id}>
-            <dt className="text-text-muted [overflow-wrap:anywhere]">{store.name}{store.archived && `, ${m.archived}`}</dt>
+            <dt className="text-text-muted wrap-anywhere">{store.name}{store.archived && `, ${m.archived}`}</dt>
             <dd className="text-right">
               <span className="figure">{row ? row.cells?.[i] ?? 0 : formatCurrency(storeTotals[i] ?? 0)}</span>
               {store.calculation_enabled && (

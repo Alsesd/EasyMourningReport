@@ -93,7 +93,7 @@ function RoleForm({
               id={`${idPrefix}-org`}
               value={value.organisation_id ?? ""}
               onChange={(e) => setValue({ ...value, organisation_id: e.target.value ? Number(e.target.value) : null })}
-              className="h-11 min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+              className="h-11 min-h-touch w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
             >
               <option value="">{uk.access.allOrganisations}</option>
               {organisations.filter((o) => !o.archived).map((o) => (
@@ -131,10 +131,10 @@ function RoleForm({
         idPrefix={idPrefix}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="min-h-[44px]" disabled={pending}>
+        <Button type="submit" className="min-h-touch" disabled={pending}>
           {pending ? uk.common.loading : submitLabel}
         </Button>
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="min-h-touch" onClick={onCancel}>
           {uk.common.cancel}
         </Button>
       </div>
@@ -187,7 +187,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button className="min-h-[44px]" onClick={() => setCreating(!creating)}>
+        <Button className="min-h-touch" onClick={() => setCreating(!creating)}>
           <Plus className="h-4 w-4 mr-1.5" />
           {creating ? uk.common.cancel : uk.access.addRole}
         </Button>
@@ -253,7 +253,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         aria-expanded={editing}
                         onClick={() => setEditingId(editing ? null : role.id)}
                       >
@@ -264,7 +264,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                          className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                           aria-label={`${uk.access.deleteRole} ${role.name}`}
                           title={uk.access.deleteRole}
                           onClick={() =>

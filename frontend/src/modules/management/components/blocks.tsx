@@ -18,7 +18,7 @@ export function Tiles({ tiles }: { tiles: Tile[] }) {
   return (
     <div className="grid sm:grid-cols-3">
       {tiles.map((t) => (
-        <div key={t.label} className="border-t border-border first:border-t-0 sm:[&:nth-child(-n+3)]:border-t-0 sm:border-l sm:[&:nth-child(3n+1)]:border-l-0">
+        <div key={t.label} className="border-t border-border first:border-t-0 sm:nth-[-n+3]:border-t-0 sm:border-l sm:nth-[3n+1]:border-l-0">
           <Stat
             label={t.label}
             value={<span className={cn(t.tone === "alert" && "text-destructive")}>{formatDashValue(t.unit, t.value)}</span>}
@@ -81,7 +81,7 @@ export function BarSeries({ series }: { series: Series }) {
             ))}
           </ol>
           <details className="mt-2 text-sm">
-            <summary className="min-h-[44px] cursor-pointer py-2.5 text-text-muted">{uk.management.table}</summary>
+            <summary className="min-h-touch cursor-pointer py-2.5 text-text-muted">{uk.management.table}</summary>
             <table className="w-full text-left">
               <tbody>
                 {series.points.map((p, i) => (
@@ -114,7 +114,7 @@ export function RankedRows({ list }: { list: RankedList }) {
           {list.rows.map((r) => (
             <li key={r.label} className="py-2">
               <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 break-words text-[0.9375rem] text-text-main">{r.label}</span>
+                <span className="min-w-0 wrap-break-word text-[0.9375rem] text-text-main">{r.label}</span>
                 <span className="figure shrink-0 text-[0.9375rem] font-semibold text-text-main">{formatDashValue(list.unit, r.value)}</span>
               </div>
               <div className="mt-1 h-1.5 rounded-full bg-surface-raised" aria-hidden="true">

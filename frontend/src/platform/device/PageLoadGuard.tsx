@@ -64,7 +64,7 @@ export class PageLoadGuard extends React.Component<{ children: React.ReactNode }
         <div role="alert" className="max-w-sm space-y-3 text-center">
           <p className="text-lg font-semibold">{uk.device.pageNotLoaded}</p>
           <p className="text-sm text-text-muted">{uk.device.pageNotLoadedText}</p>
-          <Button type="button" variant="outline" className="min-h-[44px]" onClick={() => window.location.reload()}>
+          <Button type="button" variant="outline" className="min-h-touch" onClick={() => window.location.reload()}>
             {uk.common.retry}
           </Button>
         </div>

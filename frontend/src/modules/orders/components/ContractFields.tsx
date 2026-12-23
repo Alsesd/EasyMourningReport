@@ -24,7 +24,7 @@ const o = uk.orders;
 type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => void;
 
 const areaClass =
-  "w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
+  "w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
 function Field({
   label,
@@ -130,10 +130,10 @@ export function ContractFields({
         <Field label={t.certificate} hint={t.certificateHint} className="sm:col-span-2">
           <Input {...text("certificate", 300)} />
         </Field>
-        <label className="flex min-h-[44px] items-center gap-2 text-sm text-text-main sm:col-span-2">
+        <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
           <input
             type="checkbox"
-            className="h-5 w-5 accent-[var(--primary)]"
+            className="h-5 w-5 accent-(--primary)"
             checked={form.military}
             disabled={disabled}
             onChange={(e) => update((f) => ({ ...f, military: e.target.checked }))}
@@ -163,7 +163,7 @@ export function ContractFields({
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
           <Field label={t.cemetery} error={problemFor(problems, "details.cemetery_id")} className="col-span-3 sm:col-span-2">
             {disabled ? (
-              <p className="min-h-[44px] py-2.5 text-text-main">{d.cemetery || "—"}</p>
+              <p className="min-h-touch py-2.5 text-text-main">{d.cemetery || "—"}</p>
             ) : (
               <Select
                 value={d.cemetery_id || ""}
@@ -298,14 +298,14 @@ export function ContractFields({
                 <label
                   key={p || "none"}
                   className={cn(
-                    "inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control border px-3 text-sm",
+                    "inline-flex min-h-touch cursor-pointer items-center gap-2 rounded-control border px-3 text-sm",
                     d.payment === p ? "border-primary bg-primary-soft text-text-main" : "border-border bg-surface text-text-main",
                   )}
                 >
                   <input
                     type="radio"
                     name="payment"
-                    className="accent-[var(--primary)]"
+                    className="accent-(--primary)"
                     checked={d.payment === p}
                     disabled={disabled}
                     onChange={() => set({ payment: p }, "now")}

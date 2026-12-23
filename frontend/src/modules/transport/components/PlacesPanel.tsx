@@ -160,8 +160,8 @@ export function PlacesPanel() {
                     <li key={p.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-1 py-3", !p.active && "opacity-60")}>
                       <Icon className="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words font-semibold text-text-main">{p.name}</span>
-                        {(p.address || p.note) && <span className="block break-words text-sm text-text-muted">{[p.address, p.note].filter(Boolean).join(" · ")}</span>}
+                        <span className="block wrap-break-word font-semibold text-text-main">{p.name}</span>
+                        {(p.address || p.note) && <span className="block wrap-break-word text-sm text-text-muted">{[p.address, p.note].filter(Boolean).join(" · ")}</span>}
                       </span>
                       <span className={cn("text-sm font-medium", p.active ? "text-primary" : "text-text-muted")}>{p.active ? t.fleetActive : t.fleetInactive}</span>
                       <Button type="button" variant="ghost" size="sm" aria-label={`${t.placeEdit}: ${p.name}`} onClick={() => setEditing(p)}>
