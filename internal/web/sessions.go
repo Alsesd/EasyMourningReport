@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"net/http"
 	"time"
+
+	"legkyi/internal/platform"
 )
 
 const (
@@ -72,9 +74,14 @@ func startSession(tx *sql.Tx, uid int64, now time.Time, meta sessionMeta) (token
 	return token, device, nil
 }
 
-// endSession deletes one session.
-func endSession(tx *sql.Tx, token string) error {
-	h := hashToken(token)
+// endSession deletes one session and the push subscriptions registered from it (a signed-out browser must stop
+// receiving the person's messages even when the page never got to ask for it).
+func endSession(tx *sql.Tx, token string) error { return endSessionHash(tx, hashToken(token)) }
+
+func endSessionHash(tx *sql.Tx, h string) error {
+	if err := platform.DeleteSessionPush(tx, h); err != nil {
+		return err
+	}
 	if _, err := tx.Exec("DELETE FROM session_devices WHERE token_hash = ?", h); err != nil {
 		return err
 	}
@@ -91,16 +98,7 @@ func endUserSessions(tx *sql.Tx, uid int64) error {
 	if _, err := tx.Exec("DELETE FROM user_sessions WHERE user_id = ?", uid); err != nil {
 		return err
 	}
-	return dropPushSubscriptions(tx, uid)
-}
-
-// dropPushSubscriptions forgets every browser the user's notifications are pushed to. A forced sign-out (a lost
-// phone, a hijacked session) must also stop the notification contents reaching that device's lock screen.
-// Subscriptions are not tied to a session, so all of them go; the browsers still signed in send theirs again on
-// their next load.
-func dropPushSubscriptions(tx *sql.Tx, uid int64) error {
-	_, err := tx.Exec("DELETE FROM push_subscriptions WHERE user_id = ?", uid)
-	return err
+	return platform.DeleteUserPush(tx, uid)
 }
 
 // sessionUser resolves a token to its user while the session exists, has not expired and is bound to a
@@ -195,6 +193,6 @@ func (a *App) revokeSession(ctx context.Context, token string) {
 		if uid == 0 {
 			return nil
 		}
-		return dropPushSubscriptions(tx, uid)
+		return platform.DeleteUntiedPush(tx, uid, a.now())
 	})
 }

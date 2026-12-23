@@ -326,7 +326,7 @@ type metricsDTO struct {
 	Push struct {
 		Configured    bool    `json:"configured"`
 		Subscriptions int     `json:"subscriptions"`
-		Backlog       int     `json:"backlog"` // notifications waiting to be pushed (older ones are retired unsent)
+		Backlog       int     `json:"backlog"` // notifications not yet fanned out plus deliveries still to be sent or retried
 		Sent          int64   `json:"sent"`    // browsers reached since the start
 		Gone          int64   `json:"gone"`    // subscriptions the browser had cancelled (forgotten)
 		Failed        int64   `json:"failed"`  // sends that failed
@@ -463,7 +463,7 @@ func (a *App) metrics(w http.ResponseWriter, r *http.Request, _ *platform.Princi
 	pushCounts.mu.Unlock()
 	nowUnix := a.now().Unix()
 	_ = a.Store.R.QueryRowContext(ctx, "SELECT COUNT(*) FROM push_subscriptions").Scan(&m.Push.Subscriptions)
-	_ = a.Store.R.QueryRowContext(ctx, "SELECT COUNT(*) FROM notifications WHERE pushed_at = 0 AND created_at > ?", a.now().Add(-pushFreshness).Unix()).Scan(&m.Push.Backlog)
+	_ = a.Store.R.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM notifications WHERE pushed_at = 0) + (SELECT COUNT(*) FROM push_deliveries)").Scan(&m.Push.Backlog)
 	_ = a.Store.R.QueryRowContext(ctx, "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM user_sessions WHERE expires_at > ?", nowUnix).Scan(&m.Sessions.Live, &m.Sessions.Users)
 
 	m.HTTP.OK, m.HTTP.Client, m.HTTP.Server = a.http.ok.Load(), a.http.client.Load(), a.http.server.Load()

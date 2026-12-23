@@ -27,6 +27,7 @@ const SnapshotKeep = 10
 var volatileTables = map[string]bool{
 	"user_sessions": true, "session_devices": true, "passkeys": true,
 	"notifications": true, "notification_reminders": true, "push_subscriptions": true,
+	"push_deliveries": true,
 }
 
 // Backups makes a consistent copy, verified. Retention counts regular copies (Keep) and snapshots (SnapshotKeep)
