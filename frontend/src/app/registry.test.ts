@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { appModules, navFor } from "./registry";
-import { homeFirst, landingPathFor } from "./routing/landing";
+import { homeFirst, landingPathFor, rolesStartPage } from "./routing/landing";
 import type { SessionDTO } from "@/platform/api/types";
 
 const session = (permissions: string[], organisation: SessionDTO["organisation"] = null): SessionDTO => ({
@@ -117,5 +117,27 @@ describe("home first", () => {
     expect(homeFirst(items, "/admin/orders?tab=preparation").map((i) => i.to)).toEqual(["/admin/orders", "/report", "/admin/transport"]);
     expect(homeFirst(items, "/report").map((i) => i.to)).toEqual(["/report", "/admin/orders", "/admin/transport"]);
     expect(homeFirst(items, "/admin/home")).toEqual(items);
+  });
+});
+
+describe("role start pages", () => {
+  const withPages = (permissions: string[], home_pages: string[]): SessionDTO => ({ ...session(permissions), home_pages });
+
+  it("takes the start page of the earliest-created role the user can open", () => {
+    expect(landingPathFor(withPages(["reports.review", "transport.orders.manage"], ["/admin/transport", "/admin/reports"]))).toBe("/admin/transport");
+  });
+
+  it("skips a page the user has no rights for and falls to the next role's page", () => {
+    expect(landingPathFor(withPages(["reports.review"], ["/admin/transport", "/admin/reports"]))).toBe("/admin/reports");
+  });
+
+  it("skips a page no installed module offers, then falls back to the automatic choice", () => {
+    expect(rolesStartPage(withPages(["reports.review"], ["/admin/nowhere"]))).toBeNull();
+    expect(landingPathFor(withPages(["reports.review"], ["/admin/nowhere"]))).toBe("/admin/reports");
+    expect(landingPathFor(withPages(["reports.review"], []))).toBe("/admin/reports");
+  });
+
+  it("keeps a page below a menu item, with its query", () => {
+    expect(landingPathFor(withPages(["orders.view", "orders.prepare"], ["/admin/orders?tab=preparation"]))).toBe("/admin/orders?tab=preparation");
   });
 });

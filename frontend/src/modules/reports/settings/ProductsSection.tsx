@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useMemo, useId } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { reportsApi } from "@/modules/reports/api";
 import { uk, formatCurrency, formatMoney, parseCents } from "@/modules/reports/i18n";
+import { cn } from "@/ui/utils";
 import type { AdminSectionProps } from "@/platform/modules";
 import type { ProductKind } from "@/platform/api/types";
 import { Card, CardHeader, CardTitle, CardContent } from "@/ui/Card";
@@ -51,16 +52,18 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   const [newProductName, setNewProductName] = useState("");
   const [newProductPrice, setNewProductPrice] = useState("");
   const [newProductKind, setNewProductKind] = useState<ProductKind>("goods");
+  const [newProductFree, setNewProductFree] = useState(false);
 
   const [expandedPriceId, setExpandedPriceId] = useState<number | null>(null);
   const [priceInput, setPriceInput] = useState<Record<number, string>>({});
   const [nameInput, setNameInput] = useState<Record<number, string>>({});
   const [activeInput, setActiveInput] = useState<Record<number, boolean>>({});
   const [kindInput, setKindInput] = useState<Record<number, ProductKind>>({});
+  const [freeInput, setFreeInput] = useState<Record<number, boolean>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   // The server values the edit buffers were last seeded from (see mergeBuffer).
-  const seeded = useRef<{ price: Record<number, string>; name: Record<number, string>; active: Record<number, boolean>; kind: Record<number, ProductKind> }>({ price: {}, name: {}, active: {}, kind: {} });
+  const seeded = useRef<{ price: Record<number, string>; name: Record<number, string>; active: Record<number, boolean>; kind: Record<number, ProductKind>; free: Record<number, boolean> }>({ price: {}, name: {}, active: {}, kind: {}, free: {} });
   const newNameId = useId();
   const newPriceId = useId();
   const newKindId = useId();
@@ -76,13 +79,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
 
   // Mutations - Products
   const createProductMutation = useMutation({
-    mutationFn: (data: { name: string; price: string; kind: ProductKind }) =>
+    mutationFn: (data: { name: string; price?: string; kind: ProductKind; free_price?: boolean }) =>
       reportsApi.createProduct(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       setNewProductName("");
       setNewProductPrice("");
       setNewProductKind("goods");
+      setNewProductFree(false);
       setCreateProductOpen(false);
       notify(t.added);
     },
@@ -90,19 +94,24 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
   });
 
   const updateProductMutation = useMutation({
-    mutationFn: (data: { id: number; name: string; price: string; active: boolean; kind: ProductKind }) =>
-      reportsApi.updateProduct(data.id, { name: data.name, price: data.price, active: data.active, kind: data.kind }),
+    mutationFn: (data: { id: number; name: string; price: string; active: boolean; kind: ProductKind; free_price?: boolean }) =>
+      reportsApi.updateProduct(data.id, { name: data.name, price: data.price, active: data.active, kind: data.kind, ...(data.free_price === undefined ? {} : { free_price: data.free_price }) }),
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       // The saved values are the buffer's new baseline: no stale «Активний» or name is left behind.
       setNameInput((prev) => ({ ...prev, [updated.id]: updated.name }));
       setActiveInput((prev) => ({ ...prev, [updated.id]: updated.active }));
       setKindInput((prev) => ({ ...prev, [updated.id]: updated.kind }));
+      setFreeInput((prev) => ({ ...prev, [updated.id]: Boolean(updated.free_price) }));
+      // Switching the free price on or off changes the price too.
+      setPriceInput((prev) => ({ ...prev, [updated.id]: formatMoney(updated.price_cents) }));
       seeded.current = {
         ...seeded.current,
         name: { ...seeded.current.name, [updated.id]: updated.name },
         active: { ...seeded.current.active, [updated.id]: updated.active },
         kind: { ...seeded.current.kind, [updated.id]: updated.kind },
+        free: { ...seeded.current.free, [updated.id]: Boolean(updated.free_price) },
+        price: { ...seeded.current.price, [updated.id]: formatMoney(updated.price_cents) },
       };
       notify(t.saved);
     },
@@ -171,18 +180,21 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
       const nMap: Record<number, string> = {};
       const aMap: Record<number, boolean> = {};
       const kMap: Record<number, ProductKind> = {};
+      const fMap: Record<number, boolean> = {};
       products.forEach((p) => {
         pMap[p.id] = formatMoney(p.price_cents);
         nMap[p.id] = p.name;
         aMap[p.id] = p.active;
         kMap[p.id] = p.kind;
+        fMap[p.id] = Boolean(p.free_price);
       });
       const old = seeded.current;
-      seeded.current = { price: pMap, name: nMap, active: aMap, kind: kMap };
+      seeded.current = { price: pMap, name: nMap, active: aMap, kind: kMap, free: fMap };
       setPriceInput((prev) => mergeBuffer(prev, pMap, old.price));
       setNameInput((prev) => mergeBuffer(prev, nMap, old.name));
       setActiveInput((prev) => mergeBuffer(prev, aMap, old.active));
       setKindInput((prev) => mergeBuffer(prev, kMap, old.kind));
+      setFreeInput((prev) => mergeBuffer(prev, fMap, old.free));
     }
   }, [products]);
 
@@ -217,7 +229,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
             <div className="flex items-center space-x-2 shrink-0">
               <Button
                 variant="primary"
-                className="min-h-[44px]"
+                className="min-h-touch"
                 onClick={() => setCreateProductOpen(!createProductOpen)}
               >
                 <Plus className="h-4 w-4 mr-1.5" />
@@ -237,11 +249,11 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (!newProductName.trim() || !newProductPrice.trim()) return;
+                      if (!newProductName.trim() || (!newProductFree && !newProductPrice.trim())) return;
                       createProductMutation.mutate({
                         name: newProductName.trim(),
-                        price: newProductPrice.trim(),
                         kind: newProductKind,
+                        ...(newProductFree ? { free_price: true } : { price: newProductPrice.trim() }),
                       });
                     }}
                     className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
@@ -263,11 +275,12 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       <label htmlFor={newPriceId} className="block text-xs font-medium text-text-muted">{t.price}</label>
                       <Input
                         id={newPriceId}
-                        value={newProductPrice}
+                        value={newProductFree ? "" : newProductPrice}
+                        disabled={newProductFree}
                         onChange={(e) => setNewProductPrice(e.target.value)}
-                        placeholder="0.00"
+                        placeholder={newProductFree ? "—" : "0.00"}
                         inputMode="decimal"
-                        required
+                        required={!newProductFree}
                         className="h-11 font-mono"
                       />
                     </div>
@@ -284,15 +297,25 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       </Select>
                     </div>
 
+                    <label className="flex min-h-touch shrink-0 cursor-pointer items-center gap-2 text-sm text-text-main">
+                      <input
+                        type="checkbox"
+                        checked={newProductFree}
+                        onChange={(e) => setNewProductFree(e.target.checked)}
+                        className="h-4 w-4 rounded-sm border-border text-primary"
+                      />
+                      {t.freePrice}
+                    </label>
+
                     <Button
                       type="submit"
-                      className="min-h-[44px] shrink-0"
+                      className="min-h-touch shrink-0"
                       disabled={createProductMutation.isPending}
                     >
                       {createProductMutation.isPending ? t.adding : t.add}
                     </Button>
                   </form>
-                  <p className="mt-2 text-xs text-text-muted">{t.kindHint}</p>
+                  <p className="mt-2 text-xs text-text-muted">{t.kindHint} {t.freePriceHint}</p>
                 </CardContent>
               </Card>
             </div>
@@ -316,7 +339,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                 className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
               >
                 {/* The native file control renders in the browser's language; this label replaces its look. */}
-                <label className="flex flex-1 min-h-[44px] cursor-pointer items-center gap-3 rounded-control border border-border bg-surface p-1 pr-3 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+                <label className="flex flex-1 min-h-touch cursor-pointer items-center gap-3 rounded-control border border-border bg-surface p-1 pr-3 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -334,7 +357,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                 <Button
                   type="submit"
                   variant="outline"
-                  className="min-h-[44px] shrink-0"
+                  className="min-h-touch shrink-0"
                   disabled={importProductsMutation.isPending}
                 >
                   {importProductsMutation.isPending ? t.importing : t.import}
@@ -365,6 +388,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                   const currentEditName = nameInput[p.id] ?? p.name;
                   const currentEditActive = activeInput[p.id] ?? p.active;
                   const currentEditKind = kindInput[p.id] ?? p.kind;
+                  const currentEditFree = freeInput[p.id] ?? Boolean(p.free_price);
                   const currentEditPrice = priceInput[p.id] ?? formatMoney(p.price_cents);
 
                   const hasNameOrActiveChanged =
@@ -373,6 +397,9 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                   const enteredCents = parseCents(currentEditPrice);
                   const hasPriceChanged =
                     isPriceOpen && !isNaN(enteredCents) && enteredCents !== p.price_cents;
+                  const freeChanged = currentEditFree !== Boolean(p.free_price);
+                  // A fixed price again needs a price; a free one needs none.
+                  const canSavePrice = freeChanged ? currentEditFree || enteredCents > 0 : !currentEditFree && hasPriceChanged;
 
                   return (
                     <div key={p.id} data-product-id={p.id} className="px-1 py-4">
@@ -389,14 +416,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             maxLength={100}
                           />
 
-                          <label className="flex items-center space-x-2 text-xs text-text-muted shrink-0 cursor-pointer min-h-[44px]">
+                          <label className="flex items-center space-x-2 text-xs text-text-muted shrink-0 cursor-pointer min-h-touch">
                             <input
                               type="checkbox"
                               checked={currentEditActive}
                               onChange={(e) =>
                                 setActiveInput((prev) => ({ ...prev, [p.id]: e.target.checked }))
                               }
-                              className="h-4 w-4 rounded border-border text-primary"
+                              className="h-4 w-4 rounded-sm border-border text-primary"
                             />
                             <span>{t.activeFlag}</span>
                           </label>
@@ -423,11 +450,11 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           <button
                             type="button"
                             onClick={() => setExpandedPriceId(isPriceOpen ? null : p.id)}
-                            className="flex min-h-[44px] w-[12.5rem] items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:border-text-muted/50"
+                            className="flex min-h-touch w-50 items-center justify-between gap-2 rounded-control border border-border bg-surface px-3 py-2 text-sm font-medium transition-colors hover:border-text-muted/50"
                             aria-expanded={isPriceOpen}
                           >
                             <span className="figure flex-1 text-left font-semibold text-text-main">
-                              {formatCurrency(p.price_cents)}
+                              {p.free_price ? t.freePrice : formatCurrency(p.price_cents)}
                             </span>
                             <span className="text-xs text-text-muted">
                               {isPriceOpen ? uk.common.close : t.change}
@@ -443,7 +470,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             <Button
                               size="sm"
                               variant="primary"
-                              className="min-h-[44px] animate-scale-in"
+                              className="min-h-touch animate-scale-in"
                               disabled={updateProductMutation.isPending}
                               onClick={() =>
                                 updateProductMutation.mutate({
@@ -462,7 +489,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           <Button
                             size="icon"
                             variant="ghost"
-                            className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                            className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                             title={t.deleteOrArchive}
                             aria-label={`${t.deleteOrArchive}: ${p.name}`}
                             onClick={() => askDelete(p, true)}
@@ -475,8 +502,23 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       {/* Price Editor Foldout */}
                       <AnimatedCollapse open={isPriceOpen}>
                         <div className="mt-4 space-y-3 border-l-2 border-primary bg-surface-raised/60 p-4">
+                          <label className="flex min-h-touch w-fit cursor-pointer items-center gap-2 text-sm text-text-main">
+                            <input
+                              type="checkbox"
+                              aria-label={t.freePriceOf(p.name)}
+                              checked={currentEditFree}
+                              onChange={(e) => {
+                                const free = e.target.checked;
+                                setFreeInput((prev) => ({ ...prev, [p.id]: free }));
+                                setPriceInput((prev) => ({ ...prev, [p.id]: p.free_price ? "" : formatMoney(p.price_cents) }));
+                              }}
+                              className="h-4 w-4 rounded-sm border-border text-primary"
+                            />
+                            {t.freePrice}
+                          </label>
+                          {currentEditFree && <p className="text-xs text-text-muted">{t.freePriceHint}</p>}
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center space-x-2">
+                            <div className={cn("flex items-center space-x-2", currentEditFree && "hidden")}>
                               <label htmlFor={`product-price-${p.id}`} className="text-xs font-medium text-text-muted whitespace-nowrap">
                                 {t.newPrice}
                               </label>
@@ -500,12 +542,18 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                               size="sm"
                               variant="primary"
                               className="transition-all"
-                              disabled={!hasPriceChanged || updatePriceMutation.isPending}
+                              disabled={!canSavePrice || updatePriceMutation.isPending || updateProductMutation.isPending}
                               onClick={() =>
-                                updatePriceMutation.mutate({
-                                  id: p.id,
-                                  price: currentEditPrice,
-                                })
+                                freeChanged
+                                  ? updateProductMutation.mutate({
+                                      id: p.id,
+                                      name: currentEditName.trim(),
+                                      price: currentEditFree ? formatMoney(p.price_cents) : currentEditPrice,
+                                      active: currentEditActive,
+                                      kind: currentEditKind,
+                                      free_price: currentEditFree,
+                                    })
+                                  : updatePriceMutation.mutate({ id: p.id, price: currentEditPrice })
                               }
                             >
                               {t.savePrice}
@@ -515,7 +563,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                           {/* Price History Chips */}
                           {(() => {
                             const monthPrices = p.month_prices_cents || [];
-                            if (monthPrices.length === 0) return null;
+                            if (p.free_price || monthPrices.length === 0) return null;
                             const displayPrices =
                               monthPrices.length > 2
                                 ? [monthPrices[0], monthPrices[monthPrices.length - 1]]
@@ -575,7 +623,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     <div>
                       <div className="font-medium text-text-muted">{p.name}</div>
                       <div className="text-xs text-text-muted mt-0.5">
-                        {t.priceLabel} <span className="figure">{formatCurrency(p.price_cents)}</span>, {t.usedInLower(p.used_count)}
+                        {p.free_price ? t.freePrice : <>{t.priceLabel} <span className="figure">{formatCurrency(p.price_cents)}</span></>}, {t.usedInLower(p.used_count)}
                       </div>
                     </div>
 
@@ -583,7 +631,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         onClick={() =>
                           updateProductMutation.mutate({
                             id: p.id,
@@ -599,7 +647,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                        className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                         title={t.deleteOrArchive}
                         aria-label={`${t.deleteOrArchive}: ${p.name}`}
                         onClick={() => askDelete(p, false)}
@@ -627,7 +675,7 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="min-h-[44px]"
+                      className="min-h-touch"
                       onClick={() => restoreProductMutation.mutate(p.id)}
                     >
                       <RotateCcw className="h-4 w-4 mr-1.5" />

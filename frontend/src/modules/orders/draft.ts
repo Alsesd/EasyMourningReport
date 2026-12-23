@@ -3,7 +3,8 @@
  * back while the desk keeps typing, which booking parts are chosen, and the times the pickers compare.
  */
 
-import type { Booking, Details, Order, OrderInput, ProductKind, TripPick } from "./types";
+import { recentSigners } from "./signers";
+import type { Booking, Details, Order, OrderInput, PlaceSlots, ProductKind, TripPick } from "./types";
 
 /** A line as the form holds it; `key` is stable across saves (new lines have id 0 until the server answers). */
 export interface FormLine {
@@ -17,6 +18,8 @@ export interface FormLine {
   ready_by: string;
   refresh_price: boolean;
   catalog_price_cents: number | null;
+  /** The desk types the price (a product without a fixed one, «Доплата»). */
+  free_price: boolean;
   prepared_at: number;
 }
 
@@ -52,6 +55,14 @@ export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
 
 export function emptyDetails(): Details {
   return {
+    contract_no: "",
+    provider_id: 0,
+    provider: "",
+    contact: "",
+    contact_reserve: "",
+    address: "",
+    death_cause: "",
+    certificate_issuer: "",
     customer: "",
     certificate: "",
     cemetery_id: 0,
@@ -62,6 +73,8 @@ export function emptyDetails(): Details {
     sector: "",
     plot: "",
     burial_time: "",
+    grave_size: "",
+    burial_kind: "",
     goods_address: "",
     goods_time: "",
     body_address: "",
@@ -74,9 +87,11 @@ export function emptyDetails(): Details {
     payment: "",
     receipt_no: "",
     receipt_date: "",
+    signer: "",
   };
 }
 
+/** A new form; the signer is whoever signed last on this device. */
 export function emptyForm(date: string): OrderForm {
   return {
     service_date: date,
@@ -84,7 +99,7 @@ export function emptyForm(date: string): OrderForm {
     notes: "",
     military: false,
     booking: emptyBooking(),
-    details: emptyDetails(),
+    details: { ...emptyDetails(), signer: recentSigners()[0] ?? "" },
     lines: [],
   };
 }
@@ -117,6 +132,7 @@ export function formFromOrder(o: Order): OrderForm {
       ready_by: it.ready_by,
       refresh_price: false,
       catalog_price_cents: it.catalog_price_cents,
+      free_price: Boolean(it.free_price),
       prepared_at: it.prepared_at,
     })),
   };
@@ -137,6 +153,7 @@ export function toInput(f: OrderForm, revision?: number): OrderInput {
       quantity: l.quantity,
       ready_by: l.ready_by,
       ...(l.refresh_price ? { refresh_price: true } : {}),
+      ...(l.free_price ? { unit_price_cents: l.unit_price_cents } : {}),
     })),
   };
 }
@@ -160,7 +177,9 @@ export function mergeSaved(current: OrderForm, sentKeys: string[], saved: Order)
         id: s.id,
         name: s.name,
         kind: s.kind,
-        unit_price_cents: s.unit_price_cents,
+        // A typed price is the desk's: more may have been typed while the save was on its way.
+        unit_price_cents: s.free_price ? l.unit_price_cents : s.unit_price_cents,
+        free_price: Boolean(s.free_price),
         catalog_price_cents: s.catalog_price_cents,
         prepared_at: s.prepared_at,
         refresh_price: l.refresh_price && s.unit_price_cents !== s.catalog_price_cents,
@@ -170,8 +189,9 @@ export function mergeSaved(current: OrderForm, sentKeys: string[], saved: Order)
 }
 
 /** Adds a catalogue product as a line, or one more of it when it is already there. */
-export function addProduct(f: OrderForm, p: { id: number; name: string; price_cents: number | null }, kind: ProductKind): OrderForm {
+export function addProduct(f: OrderForm, p: { id: number; name: string; price_cents: number | null; free_price?: boolean }, kind: ProductKind): OrderForm {
   const at = f.lines.findIndex((l) => l.product_id === p.id);
+  if (at >= 0 && p.free_price) return f; // its line is there: the amount changes, not the count
   if (at >= 0) {
     return {
       ...f,
@@ -189,6 +209,7 @@ export function addProduct(f: OrderForm, p: { id: number; name: string; price_ce
     ready_by: "",
     refresh_price: false,
     catalog_price_cents: p.price_cents,
+    free_price: Boolean(p.free_price),
     prepared_at: 0,
   };
   return { ...f, lines: [...f.lines, line] };
@@ -203,6 +224,26 @@ export function sums(lines: FormLine[]) {
     else goods += s;
   }
   return { goods, services, total: goods + services };
+}
+
+/**
+ * The grave's cemetery and the carrying-out's destination are one place: choosing it fills the carrying-out too while
+ * that one is empty or was the same.
+ */
+export function withCemetery(f: OrderForm, id: number, places: PlaceSlots[]): OrderForm {
+  const c = f.booking.carriers;
+  const follow = c && c.final_kind === "cemetery" && (!c.place_id || c.place_id === f.details.cemetery_id);
+  const place = places.find((p) => p.id === id);
+  return {
+    ...f,
+    details: { ...f.details, cemetery_id: id, cemetery: place?.name ?? "", cemetery_address: place?.address ?? "" },
+    booking: follow ? { ...f.booking, carriers: { ...c, place_id: id } } : f.booking,
+  };
+}
+
+/** Whose order it is while the deceased's name may not be known yet; "" when nobody is named. */
+export function whoOf(o: { deceased: string; details: Pick<Details, "customer" | "contact"> }): string {
+  return o.deceased || o.details.customer || o.details.contact;
 }
 
 /** True when the desk has chosen something to hold (a hall with a time, or a car). */
@@ -244,6 +285,12 @@ export function tripWindow(b: Booking, part: "delivery" | "carriers", ritualMinu
   }
   const start = part === "delivery" ? delivery : carriers;
   return Number.isNaN(start) ? null : [start, start + tripMinutes];
+}
+
+/** The up to three free starts closest to a taken one, in the order of the day. */
+export function nearest(starts: string[], taken: string): string[] {
+  const away = (s: string) => Math.abs(toMinutes(s) - toMinutes(taken));
+  return [...starts].sort((a, b) => away(a) - away(b)).slice(0, 3).sort();
 }
 
 /** The server's problem for a form field ("booking.ritual.start", "items.2"), if any. */

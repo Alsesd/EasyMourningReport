@@ -179,19 +179,19 @@ func TestSendPostsAVapidSignedEncryptedBodyAndReportsGoneSubscriptions(t *testin
 	rand.Read(auth)
 	sub := PushSubscription{Endpoint: srv.URL + "/send/abc", P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString(auth)}
 	s := &PushSender{Key: key, Subject: "https://example.org", Allow: func(*url.URL) error { return nil }}
-	if err := s.Send(context.Background(), sub, []byte(`{"title":"x"}`), UrgencyNormal); err != nil {
+	if err := s.Send(context.Background(), sub, []byte(`{"title":"x"}`), 90*time.Second, UrgencyHigh); err != nil {
 		t.Fatal(err)
 	}
-	if got.Method != "POST" || got.Header.Get("Content-Encoding") != "aes128gcm" || got.Header.Get("TTL") == "" ||
+	if got.Method != "POST" || got.Header.Get("Content-Encoding") != "aes128gcm" || got.Header.Get("TTL") != "90" || got.Header.Get("Urgency") != "high" ||
 		!strings.HasPrefix(got.Header.Get("Authorization"), "vapid t=") || gotBody < 100 {
 		t.Fatalf("request: %v body %d", got.Header, gotBody)
 	}
 	status = 410
-	if err := s.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err != ErrSubscriptionGone {
+	if err := s.Send(context.Background(), sub, []byte("x"), time.Minute, UrgencyNormal); err != ErrSubscriptionGone {
 		t.Fatalf("410: %v", err)
 	}
 	status = 500
-	if err := s.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err == nil || err == ErrSubscriptionGone {
+	if err := s.Send(context.Background(), sub, []byte("x"), time.Minute, UrgencyNormal); err == nil || err == ErrSubscriptionGone {
 		t.Fatalf("500: %v", err)
 	}
 	// The default guard refuses a loopback address before anything is sent.
@@ -200,9 +200,37 @@ func TestSendPostsAVapidSignedEncryptedBodyAndReportsGoneSubscriptions(t *testin
 	defer srv2.Close()
 	guarded := &PushSender{Key: key, Subject: "x"}
 	sub.Endpoint = srv2.URL
-	if err := guarded.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err == nil || hits != 0 {
+	if err := guarded.Send(context.Background(), sub, []byte("x"), time.Minute, UrgencyNormal); err == nil || hits != 0 {
 		t.Fatalf("loopback endpoint was contacted (%d hits, err %v)", hits, err)
 	}
 }
 
 func itoa64(n int64) string { return big.NewInt(n).String() }
+
+func TestRetryAfterReadsSecondsAndHTTPDates(t *testing.T) {
+	now := time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)
+	for in, want := range map[string]time.Duration{
+		"": 0, "120": 2 * time.Minute, "-5": 0, "junk": 0,
+		now.Add(90 * time.Second).Format(http.TimeFormat): 90 * time.Second,
+		now.Add(-time.Hour).Format(http.TimeFormat):       0,
+	} {
+		if got := retryAfter(in, now); got != want {
+			t.Errorf("%q: %v, want %v", in, got, want)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Retry-After", "45")
+		w.WriteHeader(429)
+	}))
+	defer srv.Close()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ua, _ := ecdh.P256().GenerateKey(rand.Reader)
+	auth := make([]byte, 16)
+	rand.Read(auth)
+	sub := PushSubscription{Endpoint: srv.URL, P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString(auth)}
+	s := &PushSender{Key: key, Subject: "x", Allow: func(*url.URL) error { return nil }}
+	err := s.Send(context.Background(), sub, []byte("x"), time.Minute, UrgencyNormal)
+	if pe, ok := err.(*PushError); !ok || pe.Status != 429 || pe.RetryAfter != 45*time.Second {
+		t.Fatalf("429: %#v", err)
+	}
+}

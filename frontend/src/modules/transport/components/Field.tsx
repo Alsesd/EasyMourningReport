@@ -26,7 +26,7 @@ export const onOff = { onText: uk.system.on, offText: uk.system.off };
 /** An on/off setting on its own row: the label on the left, the switch on the right. */
 export function SwitchRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="flex min-h-[44px] items-center justify-between gap-3">
+    <div className="flex min-h-touch items-center justify-between gap-3">
       <span className="text-sm font-medium text-text-main">{label}</span>
       <Switch label={label} {...onOff} checked={checked} onChange={onChange} />
     </div>

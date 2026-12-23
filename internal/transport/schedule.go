@@ -178,6 +178,9 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 		}
 		dto := scheduleBookingDTO{Start: h.Start.Format(slotLayout), End: h.End.Format(slotLayout), Part: h.Part, Source: "hold",
 			Status: "hold", Mine: own != 0 && h.OrgID == own, Holds: true, Title: "Резерв до " + h.Until.In(core.ZoneOf(a.Services)).Format("15:04")}
+		if reservedAhead(h.Until, core.ZoneOf(a.Services)) {
+			dto.Title = "Попередня бронь"
+		}
 		if h.IsCar() {
 			dto.Resource = carKey(h.Booking)
 		} else {

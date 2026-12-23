@@ -99,7 +99,7 @@ export function OrderCard({
     <article
       id={`transport-order-${order.id}`}
       tabIndex={-1}
-      className={cn("grid gap-3 border-b border-border px-1 py-4 focus:outline-none focus:ring-2 focus:ring-primary md:grid-cols-[5.5rem_1fr_16rem]", !open && "opacity-70")}
+      className={cn("grid gap-3 border-b border-border px-1 py-4 focus:outline-hidden focus:ring-2 focus:ring-primary md:grid-cols-[5.5rem_1fr_16rem]", !open && "opacity-70")}
       aria-label={`${order.deceased}, ${order.sort_time}`}
     >
       <div className="flex items-baseline gap-3 md:block">
@@ -124,7 +124,7 @@ export function OrderCard({
         )}
 
         {r && (
-          <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
+          <p className="flex items-start gap-1.5 wrap-break-word text-[0.9375rem] text-text-main">
             <Building2 className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
             <span>
               {t.ritual}: {r.place || "—"} · <span className="figure">{r.time}–{r.end}</span>
@@ -140,7 +140,7 @@ export function OrderCard({
                 <span className="figure font-medium text-text-muted">{d.time}</span>
               </h4>
               {!sharedCar && <CarTag number={d.car_number} />}
-              <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
+              <p className="flex items-start gap-1.5 wrap-break-word text-[0.9375rem] text-text-main">
                 <Route className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
                 <span>{routeText([d.departure, ...d.stops, d.destination])}</span>
               </p>
@@ -155,13 +155,13 @@ export function OrderCard({
               </h4>
               {!sharedCar && <CarTag number={c.car_number} />}
               {carriersRoute && (
-                <p className="flex items-start gap-1.5 break-words text-[0.9375rem] text-text-main">
+                <p className="flex items-start gap-1.5 wrap-break-word text-[0.9375rem] text-text-main">
                   <Route className="mt-1 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
                   <span>{carriersRoute}</span>
                 </p>
               )}
               {final && (
-                <p className="flex items-start gap-1.5 break-words text-sm text-text-main">
+                <p className="flex items-start gap-1.5 wrap-break-word text-sm text-text-main">
                   <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
                   <span>{final}</span>
                 </p>
@@ -223,8 +223,8 @@ export function OrderCard({
             </Button>
           )}
           {onAction &&
-            order.next_statuses.map((s) => (
-              <Button key={s} type="button" variant={s === "rejected" ? "ghost" : "secondary"} size="sm" onClick={() => onAction(order, s)}>
+            order.next_statuses.map((s, i) => (
+              <Button key={s} type="button" variant={s === "rejected" ? "ghost" : i === 0 ? "primary" : "outline"} size="sm" onClick={() => onAction(order, s)}>
                 {t.actions[s] ?? s}
               </Button>
             ))}
@@ -235,7 +235,7 @@ export function OrderCard({
             </Button>
           )}
           {onBearers && c && order.status !== "rejected" && order.status !== "cancelled" && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => onBearers(order)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => onBearers(order)}>
               <Users className="h-4 w-4" aria-hidden="true" />
               {t.assignBearers}
             </Button>

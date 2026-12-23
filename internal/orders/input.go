@@ -19,20 +19,30 @@ type Input struct {
 	Details     Details  `json:"details"`
 	Items       []ItemIn `json:"items"`
 	Reason      string   `json:"reason"`
+	// Rebook, on a correction, sends the transport booking again although nothing in it changed (it was refused or lost
+	// its car, and the desk wants the same once more).
+	Rebook bool `json:"rebook"`
 	// ClientKey names a new draft on the device that creates it, so a retried create (the first reached the server
 	// but its reply was lost) returns that draft instead of making a second one. Only POST /orders/drafts reads it.
 	ClientKey string `json:"client_key"`
+	// Reserve, on a new draft, books its slot ahead in the same step (POST /orders/drafts only).
+	Reserve bool `json:"reserve"`
 }
 
 // ItemIn is a line as the desk sends it: the product and the quantity; the name and the price come from the
-// catalogue (the desk never sets a price), refresh_price takes the catalogue's current price again.
+// catalogue (the desk never sets a price), refresh_price takes the catalogue's current price again. Only a product
+// without a fixed price («Доплата») takes unit_price_cents from the desk; for any other it is ignored.
 type ItemIn struct {
 	ID           int64  `json:"id"`
 	ProductID    int64  `json:"product_id"`
 	Quantity     int64  `json:"quantity"`
 	ReadyBy      string `json:"ready_by"`
 	RefreshPrice bool   `json:"refresh_price"`
+	UnitPrice    *int64 `json:"unit_price_cents"`
 }
+
+// maxFreePriceCents bounds a typed price as the catalogue bounds its own.
+const maxFreePriceCents = 1_000_000_000
 
 func optTime(s string) bool { return s == "" || core.ValidTime(s) }
 
@@ -133,6 +143,12 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 				it.UnitPriceCents = *p.PriceCents
 			}
 		}
+		if inCatalog && p.FreePrice && li.UnitPrice != nil {
+			if *li.UnitPrice < 0 || *li.UnitPrice > maxFreePriceCents {
+				errs.add("Сума — від 0 до 10 000 000 грн", "items", i, "unit_price_cents")
+			}
+			it.UnitPriceCents = *li.UnitPrice
+		}
 		if had && prev.ProductID == it.ProductID && prev.Quantity == it.Quantity {
 			it.PreparedAt, it.PreparedBy = prev.PreparedAt, prev.PreparedBy
 		}
@@ -144,63 +160,84 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	return n, nil
 }
 
-// Problem is something that keeps a draft from «Готово» (shown on the field; autosave never refuses for it).
+// Problem is something the order lacks (autosave never refuses for it). Without Later it keeps the order from «Готово»;
+// with it the order is placed and the desk is reminded (see short.go).
 type Problem struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+	Later   bool   `json:"later"`
 }
 
+// problems starts with what makes the contract valid to sign: the fields filled in on the owner's own example of a
+// minimal contract. Its number is checked when it is given (needNumber). The grave's row and plot, the inscriptions, the
+// payment and the hall and cars are not among them.
 func problems(o Order) []Problem {
 	out := []Problem{}
-	if o.Deceased == "" {
-		out = append(out, Problem{"deceased", "Вкажіть ПІБ померлого"})
+	need := func(ok bool, field, message string) {
+		if !ok {
+			out = append(out, Problem{Field: field, Message: message})
+		}
 	}
-	if o.Details.Customer == "" {
-		out = append(out, Problem{"details.customer", "Вкажіть замовника"})
+	d, b := o.Details, o.Booking
+	need(d.Customer != "", "details.customer", "Вкажіть замовника")
+	need(o.Deceased != "", "deceased", "Вкажіть ПІБ померлого")
+	need(d.Certificate != "", "details.certificate", "Вкажіть свідоцтво про смерть")
+	if b.Carriers == nil || b.Carriers.FinalKind != "cremation" {
+		need(d.CemeteryID != 0 || (b.Carriers != nil && b.Carriers.PlaceID != 0), "details.cemetery_id", "Оберіть кладовище")
+		need(d.BurialTime != "", "details.burial_time", "Вкажіть час поховання")
 	}
+	// п. 5; a chosen hall is that address.
+	need(d.ServiceAddress != "" || (b.Ritual != nil && b.Ritual.PlaceID != 0), "details.service_address", "Вкажіть, куди прибути транспорту й організатору")
+	need(len(o.Items) > 0, "items", "Додайте товари або послуги")
+	need(d.Signer != "", "details.signer", "Вкажіть, хто підписує від виконавця")
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
-			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: ціни немає в каталозі"})
+			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: не вказано ціни", false})
 		}
 	}
-	b := o.Booking
+	return append(out, bookingProblems(o.Booking)...)
+}
+
+// bookingProblems is what the choice of the hall and the cars still lacks to be booked.
+func bookingProblems(b Booking) []Problem {
+	var out []Problem
 	if r := b.Ritual; r != nil {
 		if r.PlaceID == 0 {
-			out = append(out, Problem{"booking.ritual.place_id", "Оберіть місце прощання"})
+			out = append(out, Problem{"booking.ritual.place_id", "Оберіть місце прощання", true})
 		}
 		if r.Start == "" {
-			out = append(out, Problem{"booking.ritual.start", "Оберіть час прощання"})
+			out = append(out, Problem{"booking.ritual.start", "Оберіть час прощання", true})
 		}
 	}
 	if r := b.Ritual; r != nil && b.Delivery == nil && b.Carriers == nil {
-		out = append(out, Problem{"booking", "Прощання без транспорту: додайте доставку або винос"})
+		out = append(out, Problem{"booking", "Прощання без транспорту: додайте доставку або винос", true})
 	}
 	if d := b.Delivery; d != nil {
 		if d.PlaceID == 0 && d.Departure == "" {
-			out = append(out, Problem{"booking.delivery.departure", "Звідки забрати померлого"})
+			out = append(out, Problem{"booking.delivery.departure", "Звідки забрати померлого", true})
 		}
 		if d.Time == "" {
-			out = append(out, Problem{"booking.delivery.time", "Вкажіть час доставки"})
+			out = append(out, Problem{"booking.delivery.time", "Вкажіть час доставки", true})
 		}
 		if d.CarID == 0 {
-			out = append(out, Problem{"booking.delivery.car_id", "Оберіть авто для доставки"})
+			out = append(out, Problem{"booking.delivery.car_id", "Оберіть авто для доставки", true})
 		}
 		if b.Ritual == nil && d.Destination == "" {
-			out = append(out, Problem{"booking.delivery.destination", "Куди доставити"})
+			out = append(out, Problem{"booking.delivery.destination", "Куди доставити", true})
 		}
 	}
 	if c := b.Carriers; c != nil {
 		if c.Count == 0 {
-			out = append(out, Problem{"booking.carriers.count", "Скільки носіїв: 4 або 6"})
+			out = append(out, Problem{"booking.carriers.count", "Скільки носіїв: 4 або 6", true})
 		}
 		if c.FinalKind == "" || c.PlaceID == 0 {
-			out = append(out, Problem{"booking.carriers.final", "Оберіть кладовище або морг (кремація)"})
+			out = append(out, Problem{"booking.carriers.final", "Оберіть кладовище або морг (кремація)", true})
 		}
 		if c.CarID == 0 && !(b.SameCar && b.Delivery != nil) {
-			out = append(out, Problem{"booking.carriers.car_id", "Оберіть авто для виносу"})
+			out = append(out, Problem{"booking.carriers.car_id", "Оберіть авто для виносу", true})
 		}
 		if b.Ritual == nil && c.Time == "" {
-			out = append(out, Problem{"booking.carriers.time", "Вкажіть час виносу"})
+			out = append(out, Problem{"booking.carriers.time", "Вкажіть час виносу", true})
 		}
 	}
 	return out

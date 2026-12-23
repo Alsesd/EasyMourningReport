@@ -323,6 +323,15 @@ describe("StoreReportPage", () => {
     expect(screen.queryByText("Товари за місяць")).toBeNull();
   });
 
+  it("opens the day a notification names, once", async () => {
+    window.history.replaceState(null, "", "/report?period=2026-10&day=2026-10-05");
+    renderPage();
+    expect(await screen.findByRole("heading", { level: 2, name: /5 жовтня 2026/ })).toBeDefined();
+    expect(window.location.search).toBe("");
+    const urls = vi.mocked(globalThis.fetch).mock.calls.map(([url]) => String(url));
+    expect(urls.some((u) => u.includes("/2026-10/days/2026-10-05"))).toBe(true);
+  });
+
   it("explains a day closed at midnight without a submission", async () => {
     const original = { ...mockDay };
     Object.assign(mockDay, { status: "submitted", read_only: true, missed: true, auto_locked_at: "2026-10-06T21:00:00Z" });

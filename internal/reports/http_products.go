@@ -14,7 +14,7 @@ import (
 
 func (a *api) productDTO(p Product, used int, period string, history map[int64]History) productDTO {
 	h := HistoryOf(history, p)
-	d := productDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, Active: p.Active, Archived: p.Archived, Kind: p.Kind,
+	d := productDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, Active: p.Active, Archived: p.Archived, Kind: p.Kind, FreePrice: p.FreePrice,
 		UsedCount: used, MonthPricesCents: MonthPriceTimeline(h, period), PriceHistory: []pricePointDTO{}}
 	for _, pt := range h {
 		d.PriceHistory = append(d.PriceHistory, pricePointDTO{pt.Period, pt.Cents})
@@ -81,7 +81,11 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		return err
 	}
 	rawName := body.String("name", 1, 100)
-	rawPrice := body.String("price", 1, 30)
+	free := body.OptBool("free_price", false)
+	rawPrice := ""
+	if !free { // a product without a fixed price needs none
+		rawPrice = body.String("price", 1, 30)
+	}
 	kind := body.OptLiteral("kind", core.ProductGoods, core.ProductGoods, core.ProductService)
 	if err := body.Err(); err != nil {
 		return err
@@ -93,14 +97,22 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if err != nil {
 			return err
 		}
-		cents, err := ToCents(rawPrice)
-		if err != nil {
-			return formErr(err)
+		cents, shown := FreeUnitCents, "вільна ціна"
+		if !free {
+			if cents, err = ToCents(rawPrice); err != nil {
+				return formErr(err)
+			}
+			shown = FormatMoney(cents)
 		}
 		if id, err = insertProduct(r.Context(), tx, name, cents, kind); err != nil {
 			return err
 		}
-		return a.Audit(tx, ip, p, "додано товар", name+" · "+FormatMoney(cents))
+		if free {
+			if _, err := tx.ExecContext(r.Context(), "UPDATE products SET free_price = 1 WHERE id = ?", id); err != nil {
+				return err
+			}
+		}
+		return a.Audit(tx, ip, p, "додано товар", name+" · "+shown)
 	})
 	if err != nil {
 		return err
@@ -185,6 +197,9 @@ func (a *api) updateProductPrice(w http.ResponseWriter, r *http.Request, p *core
 		if err != nil {
 			return err
 		}
+		if pr.FreePrice {
+			return core.HTTPError{Status: 409, Detail: "У цієї позиції вільна ціна: суму вносять у замовленні."}
+		}
 		raw := strings.TrimSpace(priceText(body.Raw("price")))
 		if raw == "" {
 			return core.HTTPError{Status: 400, Detail: "Вкажіть нову ціну."}
@@ -220,6 +235,7 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 	rawPrice := body.String("price", 1, 30)
 	active := body.Bool("active")
 	kind := body.OptLiteral("kind", "", core.ProductGoods, core.ProductService)
+	hasFree, free := body.Has("free_price"), body.OptBool("free_price", false)
 	if err := body.Err(); err != nil {
 		return err
 	}
@@ -234,9 +250,16 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if err != nil {
 			return err
 		}
+		free := free
+		if !hasFree {
+			free = pr.FreePrice
+		}
 		cents, err := ToCents(rawPrice)
 		if err != nil {
 			return formErr(err)
+		}
+		if free {
+			cents = FreeUnitCents
 		}
 		if err := a.changePrice(ctx, tx, pr, cents, ip, p); err != nil {
 			return err
@@ -258,7 +281,14 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if pr.Kind != kind {
 			changed = append(changed, "тип: "+kindLabel(pr.Kind)+" → "+kindLabel(kind))
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ?, kind = ? WHERE id = ?", name, core.BoolInt(active), kind, pid); err != nil {
+		if pr.FreePrice != free {
+			if free {
+				changed = append(changed, "вільна ціна")
+			} else {
+				changed = append(changed, "фіксована ціна")
+			}
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ?, kind = ?, free_price = ? WHERE id = ?", name, core.BoolInt(active), kind, core.BoolInt(free), pid); err != nil {
 			return err
 		}
 		if len(changed) > 0 {

@@ -8,7 +8,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const baseStyles =
-  "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50 disabled:pointer-events-none select-none rounded-control press-feedback";
+  "inline-flex items-center justify-center gap-2 font-semibold transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50 disabled:pointer-events-none select-none rounded-control press-feedback";
 
 const variantStyles = {
   primary: "shadow-card bg-primary text-primary-fg hover:bg-primary-hover",
@@ -19,10 +19,10 @@ const variantStyles = {
 };
 
 const sizeStyles = {
-  default: "min-h-[44px] px-4 text-sm",
-  sm: "min-h-[44px] px-3 text-sm",
+  default: "min-h-touch px-4 text-sm",
+  sm: "min-h-touch px-3 text-sm",
   lg: "min-h-[48px] px-6 text-base",
-  icon: "min-h-[44px] min-w-[44px] p-2",
+  icon: "min-h-touch min-w-touch p-2",
 };
 
 /** The button look for elements that are not buttons, such as a download link. */

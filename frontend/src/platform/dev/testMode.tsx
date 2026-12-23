@@ -71,7 +71,7 @@ export function TestSignIn() {
               type="button"
               onClick={() => void enter(u.login)}
               disabled={Boolean(busy)}
-              className="flex min-h-[48px] w-full min-w-0 items-center gap-3 overflow-hidden rounded-control border border-border bg-surface px-3 py-2 text-left hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
+              className="flex min-h-[48px] w-full min-w-0 items-center gap-3 overflow-hidden rounded-control border border-border bg-surface px-3 py-2 text-left hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
             >
               <LogIn className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="min-w-0 flex-1">

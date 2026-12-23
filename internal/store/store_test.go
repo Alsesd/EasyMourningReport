@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -237,6 +238,11 @@ func TestBackupIgnoresSessionOnlyChanges(t *testing.T) {
 	must("UPDATE session_devices SET last_seen = 99")
 	must("INSERT INTO notifications (user_id, kind, title, created_at) VALUES ((SELECT id FROM users LIMIT 1), 'x', 'hello', 1)")
 	must("UPDATE notifications SET read_at = 5")
+	// Push devices and the delivery queue churn on every load and every send.
+	must("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at, session_hash, synced_at) VALUES ((SELECT id FROM users LIMIT 1), 'e', 'k', 'a', 1, 'h', 1)")
+	must("UPDATE push_subscriptions SET synced_at = 9, fails = 3, last_error = 'HTTP 500', last_ok_at = 7, confirmed_at = 7, muted = 1")
+	must("INSERT INTO push_deliveries (notification_id, subscription_id, next_at, expires_at) VALUES ((SELECT id FROM notifications LIMIT 1), (SELECT id FROM push_subscriptions LIMIT 1), 1, 2)")
+	must("UPDATE push_deliveries SET attempts = 4, next_at = 99")
 	if got, _ := b.Run(""); got != "" {
 		t.Fatalf("a session write alone made a copy: %s", got)
 	}
@@ -531,11 +537,13 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		return out
 	}
 	want := map[string][]string{
-		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details", "client_key"},
+		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details", "client_key", "reserved", "short"},
+		"order_providers":  {"id", "name", "archived"},
+		"order_numbering":  {"organisation_id", "auto", "prefix", "next"},
 		"order_items":      {"id", "order_id", "position", "kind", "product_id", "name", "unit_price_cents", "quantity", "ready_by", "prepared_at", "prepared_by_name"},
 		"order_events":     {"id", "order_id", "at", "user_id", "user_name", "kind", "note", "lines"},
 		"transport_holds":  {"id", "ref", "organisation_id", "service_date", "part", "car_id", "place_id", "start_at", "end_at", "until"},
-		"products":         {"kind"},
+		"products":         {"kind", "free_price"},
 		"transport_orders": {"source_ref"},
 	}
 	check := func(s *Store, label string) {
@@ -590,12 +598,12 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 	}
 	check(s, "first order-desk release")
 	var deceased, details, key string
-	var rev int
-	if err := s.R.QueryRow("SELECT deceased, revision, details, client_key FROM orders").Scan(&deceased, &rev, &details, &key); err != nil {
+	var rev, reserved, short int
+	if err := s.R.QueryRow("SELECT deceased, revision, details, client_key, reserved, short FROM orders").Scan(&deceased, &rev, &details, &key, &reserved, &short); err != nil {
 		t.Fatal(err)
 	}
-	if deceased != "Старий запис" || rev != 3 || details != "{}" || key != "" {
-		t.Fatalf("old order row: %q %d %q %q", deceased, rev, details, key)
+	if deceased != "Старий запис" || rev != 3 || details != "{}" || key != "" || reserved != 0 || short != 0 {
+		t.Fatalf("old order row: %q %d %q %q %d %d", deceased, rev, details, key, reserved, short)
 	}
 }
 
@@ -681,5 +689,77 @@ func TestUnusedIndexesAreDropped(t *testing.T) {
 		if err := s.R.QueryRow("EXPLAIN QUERY PLAN "+q).Scan(&id, &parent, &unused, &detail); err != nil || !strings.Contains(detail, "sqlite_autoindex_") {
 			t.Errorf("%s: %s (%v)", q, detail, err)
 		}
+	}
+}
+
+// A database from before role start pages: its roles stay, each gets an empty home_page (the automatic choice), and a
+// second start changes nothing.
+func TestEnsureSchemaAddsHomePageToExistingRoles(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`INSERT INTO roles (id, "key", name, scope) VALUES (7, NULL, 'Old role', 'platform')`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	var name, home string
+	if err := s.R.QueryRow("SELECT name, home_page FROM roles WHERE id = 7").Scan(&name, &home); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Old role" || home != "" {
+		t.Fatalf("role after migration: %q %q", name, home)
+	}
+}
+
+// A database from before reliable notifications: push_subscriptions has only its old columns. They are added with
+// their defaults, the old rows stay (and keep receiving: session_hash ” means "not tied to a session"), the
+// delivery queue appears, a second start changes nothing, and its rows follow their notification and device away.
+func TestPushDeviceColumnsAndDeliveriesAppearOnAnExistingDatabase(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	for _, q := range []string{
+		`CREATE TABLE notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', link TEXT NOT NULL DEFAULT '', dedupe_key TEXT NOT NULL DEFAULT '',
+			created_at INTEGER NOT NULL, read_at INTEGER NOT NULL DEFAULT 0, pushed_at INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE push_subscriptions (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+			endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+		`INSERT INTO users (login, password_hash) VALUES ('u', 'x')`,
+		`INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at) VALUES (1, 'https://fcm.googleapis.com/old', 'k', 'a', 5)`,
+	} {
+		if _, err := s.W.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	var hash, ua, lastErr string
+	var synced, confirmed, lastOK, fails, muted int64
+	if err := s.R.QueryRow(`SELECT session_hash, user_agent, synced_at, confirmed_at, last_ok_at, fails, last_error, muted
+		FROM push_subscriptions WHERE endpoint = 'https://fcm.googleapis.com/old'`).Scan(&hash, &ua, &synced, &confirmed, &lastOK, &fails, &lastErr, &muted); err != nil {
+		t.Fatal(err)
+	}
+	if hash != "" || ua != "" || synced != 0 || confirmed != 0 || lastOK != 0 || fails != 0 || lastErr != "" || muted != 0 {
+		t.Fatal("the old row must get the defaults")
+	}
+	s.W.Exec("INSERT INTO notifications (user_id, kind, title, created_at) VALUES (1, 'x', 't', 1)")
+	if _, err := s.W.Exec("INSERT INTO push_deliveries (notification_id, subscription_id, next_at, expires_at) VALUES (1, 1, 1, 2)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.W.Exec("INSERT INTO push_deliveries (notification_id, subscription_id, next_at, expires_at) VALUES (1, 1, 1, 2)"); err == nil {
+		t.Fatal("a notification is queued once per device")
+	}
+	var n int
+	s.W.Exec("DELETE FROM push_subscriptions WHERE id = 1") // foreign_keys is on for the writer connection
+	if s.R.QueryRow("SELECT COUNT(*) FROM push_deliveries").Scan(&n); n != 0 {
+		t.Fatal("a device's deliveries must be deleted with it")
+	}
+	if !slices.Contains(GoOwnedTables, "push_deliveries") {
+		t.Fatal("push_deliveries must be listed in GoOwnedTables")
 	}
 }

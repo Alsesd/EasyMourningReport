@@ -49,7 +49,7 @@ export function RequestCard({
         {r.items.map((i) => (
           <li key={i.id} className="space-y-1 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className="min-w-0 break-words text-[0.9375rem] font-medium text-text-main">{i.product_name}</span>
+              <span className="min-w-0 wrap-break-word text-[0.9375rem] font-medium text-text-main">{i.product_name}</span>
               <span className="figure text-sm text-text-main">
                 {t.qtyShort(i.quantity)}
                 {anyPrice && (

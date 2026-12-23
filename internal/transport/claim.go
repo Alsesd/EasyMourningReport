@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"legkyi/internal/core"
 )
@@ -54,7 +55,8 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 		if err != nil {
 			return err
 		}
-		note := "Авто знято під військове замовлення. Змініть авто чи час і надішліть замовлення знову."
+		wasAccepted := o.Status == Accepted
+		note := "Авто " + c.Car + " знято під військове замовлення" + takenFor(in, c.Car) + ". Змініть авто чи час і надішліть замовлення знову."
 		if err := Bump(ctx, tx, c.OrderID, note, p.ID, name, a.Now()); err != nil {
 			return err
 		}
@@ -63,11 +65,31 @@ func (a *api) claimOrder(ctx context.Context, tx *sql.Tx, in Input, excludeID in
 			return err
 		}
 		if err := a.Notify(tx, []int64{o.SubmittedByID}, "transport.bumped", "Авто знято з вашого замовлення",
-			core.JoinNames(o.Deceased, o.ServiceDate, "авто "+c.Car+" передано військовому замовленню"), orderLink(c.OrderID)); err != nil {
+			core.JoinNames(o.Deceased, o.ServiceDate, "авто "+c.Car+" передано військовому замовленню"+takenFor(in, c.Car)), deskLink(o)); err != nil {
 			return err
+		}
+		if wasAccepted { // the dispatcher had already planned it
+			if err := a.NotifyHolders(ctx, tx, p.ID, 0, []string{Manage}, "transport.bumped", "Прийняте замовлення втратило авто",
+				core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate+" "+o.SortTime(), "авто "+c.Car), orderLink(c.OrderID)); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+// takenFor is when the order in holds the car: " (09:00–13:00)", so the desk that lost it knows which hours to avoid.
+func takenFor(in Input, car string) string {
+	var spans []string
+	for _, b := range orderBookings(in.order()) {
+		if b.IsCar() && b.CarText == car {
+			spans = append(spans, b.Span())
+		}
+	}
+	if len(spans) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(spans, ", ") + ")"
 }
 
 // orderLine is the one-line summary of an order for a notification: desk, deceased, day and the earliest time.

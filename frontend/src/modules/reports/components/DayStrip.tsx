@@ -54,7 +54,7 @@ export function DayStrip({
   const byDay = new Map(days.days.map((d) => [d.day, d]));
   const dates = onlyFilled ? days.days.map((d) => d.day) : daysBetween(days.first_day, days.last_day);
 
-  const chip = "flex min-h-[52px] shrink-0 flex-col items-center justify-center rounded-control border px-2.5 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+  const chip = "flex min-h-[52px] shrink-0 flex-col items-center justify-center rounded-control border px-2.5 py-1 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary";
   const tone = (active: boolean) =>
     active ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/60";
 
@@ -62,7 +62,7 @@ export function DayStrip({
     <div role="group" aria-label={t.stripLabel} className="flex items-start gap-1.5">
       {/* «Місяць» stays in view; only the dates scroll. */}
       {withMonth && (
-        <button type="button" disabled={disabled} aria-pressed={value === MONTH_VIEW} onClick={() => onChange(MONTH_VIEW)} className={cn(chip, "min-w-[5.5rem]", tone(value === MONTH_VIEW))}>
+        <button type="button" disabled={disabled} aria-pressed={value === MONTH_VIEW} onClick={() => onChange(MONTH_VIEW)} className={cn(chip, "min-w-22", tone(value === MONTH_VIEW))}>
           <span className="font-medium">{t.month}</span>
           <span className="figure text-xs opacity-80">{formatCurrency(days.total_cents)}</span>
         </button>
@@ -85,7 +85,7 @@ export function DayStrip({
             aria-label={`${formatDayReadable(day)}${day === days.today ? `, ${t.today}` : ""}: ${state}`}
             className={cn(
               chip,
-              "w-[3.25rem] min-w-[44px]",
+              "w-13 min-w-touch",
               tone(active),
               day === days.today && !active && "border-primary",
               entry?.missed && !active && "border-destructive/60",

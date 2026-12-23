@@ -117,6 +117,10 @@ func TestValidationErrorsComeInTheFormsOrder(t *testing.T) {
 
 func TestDetailsClean(t *testing.T) {
 	var errs fieldErrs
+	if d := (Details{ContractNo: " 1335 ", GraveSize: " дитячий ", Signer: " Т.П.Люлько "}).clean(&errs); len(errs) != 0 ||
+		d.ContractNo != "1335" || d.GraveSize != "дитячий" || d.Signer != "Т.П.Люлько" {
+		t.Fatalf("new fields: %+v, %v", d, errs)
+	}
 	d := Details{Customer: "  Олена  ", BurialTime: " 09:30 ", Ribbons: []string{" Від дітей ", " ", ""}, ReceiptDate: " 2026-11-06 ", Payment: "cash"}.clean(&errs)
 	if len(errs) != 0 || d.Customer != "Олена" || d.BurialTime != "09:30" || d.ReceiptDate != "2026-11-06" || !reflect.DeepEqual(d.Ribbons, []string{"Від дітей"}) {
 		t.Fatalf("%+v, %v", d, errs)
@@ -133,7 +137,11 @@ func TestDetailsClean(t *testing.T) {
 		d    Details
 		want string
 	}{
+		{"long contract number", Details{ContractNo: strings.Repeat("1", 21)}, "details.contract_no"},
 		{"long customer", Details{Customer: strings.Repeat("я", 201)}, "details.customer"},
+		{"long grave size", Details{GraveSize: strings.Repeat("я", 101)}, "details.grave_size"},
+		{"long burial kind", Details{BurialKind: strings.Repeat("я", 201)}, "details.burial_kind"},
+		{"long signer", Details{Signer: strings.Repeat("я", 101)}, "details.signer"},
 		{"negative cemetery", Details{CemeteryID: -1}, "details.cemetery_id"},
 		{"receipt date", Details{ReceiptDate: "06.11.2026"}, "details.receipt_date"},
 		{"payment", Details{Payment: "later"}, "details.payment"},
@@ -150,7 +158,7 @@ func TestDetailsClean(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	complete := func() Order {
-		return Order{Deceased: "Петренко", Details: Details{Customer: "Олена"}, Items: []Item{{Name: "Труна", UnitPriceCents: 1, Quantity: 1}},
+		return Order{Deceased: "Петренко", Details: Details{Customer: "Олена", Certificate: "1-СР", CemeteryID: 2, BurialTime: "12:00", ServiceAddress: "МОРГ", Signer: "Т.П."}, Items: []Item{{Name: "Труна", UnitPriceCents: 1, Quantity: 1}},
 			Booking: Booking{Ritual: &RitualPick{PlaceID: 1, Start: "10:00"}, Delivery: &TripPick{Departure: "Лікарня", Time: "08:00", CarID: 1},
 				Carriers: &TripPick{Count: 4, FinalKind: "cemetery", PlaceID: 2, CarID: 1}}}
 	}
@@ -161,7 +169,13 @@ func TestProblems(t *testing.T) {
 	}{
 		{"complete", func(*Order) {}, nil},
 		{"goods only", func(o *Order) { o.Booking = Booking{} }, nil},
-		{"names", func(o *Order) { o.Deceased, o.Details.Customer = "", "" }, []string{"deceased", "details.customer"}},
+		{"names", func(o *Order) { o.Deceased, o.Details.Customer = "", "" }, []string{"details.customer", "deceased"}},
+		{"an empty contract", func(o *Order) { *o = Order{} }, []string{"details.customer", "deceased", "details.certificate", "details.cemetery_id",
+			"details.burial_time", "details.service_address", "items", "details.signer"}},
+		{"the chosen hall is the address", func(o *Order) { o.Details.ServiceAddress = "" }, nil},
+		{"cremation", func(o *Order) {
+			o.Booking.Carriers.FinalKind, o.Details.CemeteryID, o.Details.BurialTime = "cremation", 0, ""
+		}, nil},
 		{"a line without a price", func(o *Order) { o.Items[0].UnitPriceCents = 0 }, []string{"items.0"}},
 		{"ritual", func(o *Order) { o.Booking.Ritual = &RitualPick{} }, []string{"booking.ritual.place_id", "booking.ritual.start"}},
 		{"ritual alone", func(o *Order) { o.Booking.Delivery, o.Booking.Carriers = nil, nil }, []string{"booking"}},
@@ -201,6 +215,9 @@ func TestDiffLines(t *testing.T) {
 			[]string{"ПІБ: Петренко → Коваль", "Дата: 2026-11-06 → 2026-11-07", "Примітки: — → дзвонити", "Позначено як військове"}},
 		{"details, long ones without the text", func(o *Order) { o.Details = Details{Row: "3", Marker: strings.Repeat("я", 41)} },
 			[]string{"Ряд: — → 3", "Напис на тимчасовій споруді: змінено"}},
+		{"contract number, grave and signer", func(o *Order) {
+			o.Details = Details{ContractNo: "1335", GraveSize: "дитячий", Signer: "Т.П.Люлько"}
+		}, []string{"№ договору: — → 1335", "Розмір могили: — → дитячий", "Підписує від виконавця: — → Т.П.Люлько"}},
 		{"quantity with the lost tick", func(o *Order) { o.Items = []Item{line}; o.Items[0].Quantity, o.Items[0].PreparedAt = 2, 0 },
 			[]string{"Труна: ×1 → ×2", "Труна: позначку «підготовлено» знято (змінено позицію)"}},
 		{"price and time", func(o *Order) {
@@ -223,6 +240,32 @@ func TestMoney(t *testing.T) {
 	for in, want := range map[int64]string{0: "0,00 грн", 5: "0,05 грн", 99999: "999,99 грн", 100000: "1 000,00 грн", 123456789: "1 234 567,89 грн", -125000: "−1 250,00 грн"} {
 		if got := strings.ReplaceAll(Money(in), "\u00a0", " "); got != want {
 			t.Errorf("%d: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestOnlyFills(t *testing.T) {
+	base := func() Order {
+		return Order{ServiceDate: "2026-11-06", Deceased: "Петренко", Details: Details{Customer: "Олена", Ribbons: []string{}},
+			Items: []Item{{ProductID: 1, Quantity: 1, UnitPriceCents: 5}}}
+	}
+	for name, c := range map[string]struct {
+		change func(*Order)
+		want   bool
+	}{
+		"nothing":         {func(*Order) {}, true},
+		"hall and notes":  {func(o *Order) { o.Booking.Ritual, o.Notes = &RitualPick{PlaceID: 1}, "x" }, true},
+		"an empty field":  {func(o *Order) { o.Details.Row, o.Details.Ribbons = "3", []string{"Від дітей"} }, true},
+		"a written field": {func(o *Order) { o.Details.Customer = "Ірина" }, false},
+		"the date":        {func(o *Order) { o.ServiceDate = "2026-11-07" }, false},
+		"the deceased":    {func(o *Order) { o.Deceased = "" }, false},
+		"a quantity":      {func(o *Order) { o.Items[0].Quantity = 2 }, false},
+		"one more line":   {func(o *Order) { o.Items = append(o.Items, Item{ProductID: 2, Quantity: 1}) }, false},
+	} {
+		n := base()
+		c.change(&n)
+		if got := onlyFills(base(), n); got != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }

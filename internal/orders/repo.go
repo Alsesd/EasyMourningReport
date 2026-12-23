@@ -13,7 +13,7 @@ import (
 var errNotFound = errors.New("order not found")
 
 const orderCols = `o.id, o.organisation_id, org.name, o.status, o.service_date, o.deceased, o.notes, o.military, o.booking, o.hold_until,
-	o.revision, COALESCE(o.created_by_id, 0), o.created_by_name, o.updated_by_name, o.created_at, o.updated_at, o.placed_at, o.details`
+	o.revision, COALESCE(o.created_by_id, 0), o.created_by_name, o.updated_by_name, o.created_at, o.updated_at, o.placed_at, o.details, o.reserved, o.short`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -22,7 +22,7 @@ func scanOrder(r scanner) (Order, error) {
 	var mil int
 	var booking, details string
 	err := r.Scan(&o.ID, &o.OrgID, &o.OrgName, &o.Status, &o.ServiceDate, &o.Deceased, &o.Notes, &mil, &booking, &o.HoldUntil,
-		&o.Revision, &o.CreatedByID, &o.CreatedByName, &o.UpdatedByName, &o.CreatedAt, &o.UpdatedAt, &o.PlacedAt, &details)
+		&o.Revision, &o.CreatedByID, &o.CreatedByName, &o.UpdatedByName, &o.CreatedAt, &o.UpdatedAt, &o.PlacedAt, &details, &o.Reserved, &o.Short)
 	if err != nil {
 		return o, err
 	}

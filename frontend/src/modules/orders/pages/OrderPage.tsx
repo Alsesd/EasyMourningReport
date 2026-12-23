@@ -14,6 +14,8 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { ordersApi } from "../api";
 import { DraftEditor } from "../components/DraftEditor";
 import { PlacedOrder } from "../components/PlacedOrder";
+import { ProviderTag } from "../components/Provider";
+import { whoOf } from "../draft";
 import { uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Order } from "../types";
@@ -53,7 +55,7 @@ export default function OrderPage() {
   };
 
   const back = (
-    <Link to="/admin/orders?tab=orders" className="inline-flex min-h-[44px] items-center gap-1 hover:text-text-main">
+    <Link to="/admin/orders?tab=orders" className="inline-flex min-h-touch items-center gap-1 hover:text-text-main">
       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       {t.back}
     </Link>
@@ -96,12 +98,26 @@ export default function OrderPage() {
   }
 
   const o = order.data;
-  const title = o.deceased || t.noName;
+  const title = whoOf(o) || t.noName;
   const ownDraft = o.status === "draft" && o.mine && can(OP.create);
   editing.current = ownDraft ? o.id : null;
   return (
     <div className="mx-auto max-w-[960px]">
-      <PageHeader crumb={back} title={title} meta={`№${o.id} · ${t.status[o.status]}${o.organisation_name ? ` · ${o.organisation_name}` : ""}`} />
+      <PageHeader
+        // The tag stands above the order; a draft's form has it as its first choice.
+        crumb={
+          <>
+            {back}
+            {!ownDraft && o.details.provider && (
+              <span className="mb-2 mt-1 block">
+                <ProviderTag name={o.details.provider} />
+              </span>
+            )}
+          </>
+        }
+        title={title}
+        meta={[o.details.contract_no && `${t.contract.summary} № ${o.details.contract_no}`, `${t.nav} №${o.id}`, t.status[o.status], o.organisation_name].filter(Boolean).join(" · ")}
+      />
       {o.status === "draft" ? (
         ownDraft ? (
           <DraftEditor key={o.id} initial={o} catalog={catalog.data} onCreated={() => undefined} onPlaced={placed} />

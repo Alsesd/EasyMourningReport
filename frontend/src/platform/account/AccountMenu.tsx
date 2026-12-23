@@ -24,7 +24,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
   const context = session.organisation?.name ?? uk.account.platformStaff;
   const initial = name.slice(0, 1).toLocaleUpperCase("uk-UA");
   const itemClass =
-    "flex min-h-[44px] cursor-pointer items-center gap-2 rounded-control px-3 text-sm text-text-main outline-none data-[highlighted]:bg-surface-raised";
+    "flex min-h-touch cursor-pointer items-center gap-2 rounded-control px-3 text-sm text-text-main outline-hidden data-highlighted:bg-surface-raised";
 
   return (
     <>
@@ -33,8 +33,8 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
           aria-label={`${uk.account.menuLabel}: ${name}`}
           title={uk.account.menuLabel}
           className={cn(
-            "flex min-h-[44px] min-w-0 items-center gap-2.5 rounded-control text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-            variant === "sidebar" ? "w-full px-2 py-1.5 hover:bg-surface/70" : "min-w-[44px] justify-center px-1 hover:bg-surface-raised",
+            "flex min-h-touch min-w-0 items-center gap-2.5 rounded-control text-left transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+            variant === "sidebar" ? "w-full px-2 py-1.5 hover:bg-surface/70" : "min-w-touch justify-center px-1 hover:bg-surface-raised",
           )}
         >
           <span
@@ -71,7 +71,7 @@ export function AccountMenu({ variant = "header" }: { variant?: "header" | "side
             align={variant === "sidebar" ? "start" : "end"}
             side={variant === "sidebar" ? "top" : "bottom"}
             sideOffset={6}
-            className="z-50 min-w-[220px] max-w-[calc(100vw-1rem)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-card border border-border bg-surface p-1.5 shadow-overlay data-[state=open]:animate-fade-in"
+            className="z-50 min-w-[220px] max-w-[calc(100vw-1rem)] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-card border border-border bg-surface p-1.5 shadow-overlay data-[state=open]:animate-fade-in"
           >
             <div className="px-3 py-2">
               <p className="truncate text-sm font-semibold text-text-main">{name}</p>

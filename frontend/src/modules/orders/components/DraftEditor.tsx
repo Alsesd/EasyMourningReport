@@ -18,19 +18,19 @@ import { useIsWide } from "@/ui/useMediaQuery";
 import { errorCode, ordersApi } from "../api";
 import { holdable, sums } from "../draft";
 import { formatCurrency, uk } from "../i18n";
+import { problemsOf } from "../problems";
 import type { Catalog, Order, Problem } from "../types";
 import { useOrderDraft } from "../useOrderDraft";
 import { HoldBar } from "./HoldBar";
 import { OrderFields } from "./OrderFields";
-import { STEP_COUNT, StepIndicator, stepOfField, stepsWithProblems } from "./OrderSteps";
+import { ProblemList } from "./ProblemList";
+import { ProviderRow } from "./Provider";
+import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
 
-/** Field errors of a refused «Готово» (422 with the Pydantic-shaped list), as problems. */
-function problemsOf(err: unknown): Problem[] {
-  const data = (err as { data?: { errors?: { loc?: (string | number)[]; msg?: string }[] } }).data;
-  return (data?.errors ?? []).map((e) => ({ field: (e.loc ?? []).slice(1).join("."), message: e.msg ?? "" }));
-}
+/** The phone wizard step per draft, so coming back from the contract preview or reopening a draft keeps the page. */
+const lastStep = new Map<number, number>();
 
 export function DraftEditor({
   initial,
@@ -46,9 +46,19 @@ export function DraftEditor({
   const navigate = useNavigate();
   const { session } = useAuth();
   const qc = useQueryClient();
-  // The cached order follows every save, so a draft reopened offline starts from its last saved revision.
-  const d = useOrderDraft(initial, useToday(), onCreated, `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`, (o) =>
-    qc.setQueryData(["orders", "order", o.id], o),
+  const stepRef = useRef(0);
+  const ownerKey = `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`;
+  const d = useOrderDraft(
+    initial,
+    useToday(),
+    (o) => {
+      // The new draft opens at the page of its own id: keep the step the user is on.
+      lastStep.set(o.id, stepRef.current);
+      onCreated(o);
+    },
+    ownerKey,
+    // The cached order follows every save, so a draft reopened offline starts from its last saved revision.
+    (o) => qc.setQueryData(["orders", "order", o.id], o),
   );
   const { form, server } = d;
   const [holdBusy, setHoldBusy] = useState(false);
@@ -59,9 +69,12 @@ export function DraftEditor({
   // Phones: one of four steps at a time, with its own bottom bar instead of the app's navigation.
   const phone = !useIsWide();
   useHideBottomNav(phone);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => (initial ? (lastStep.get(initial.id) ?? 0) : 0));
+  stepRef.current = step;
   const goStep = (i: number) => {
-    setStep(Math.max(0, Math.min(STEP_COUNT - 1, i)));
+    const next = Math.max(0, Math.min(STEP_COUNT - 1, i));
+    if (initial) lastStep.set(initial.id, next);
+    setStep(next);
     window.scrollTo?.({ top: 0 });
   };
   const alertRef = useRef<HTMLDivElement>(null);
@@ -73,28 +86,35 @@ export function DraftEditor({
     refetchInterval: 30_000,
   });
 
-  const problems = refused ?? server?.problems ?? [];
+  // Nothing is marked before the desk asks for something: an empty new form is not a list of mistakes.
+  const problems = refused ?? [];
   const total = sums(form.lines);
   const flagged = stepsWithProblems(refused ?? []);
   useEffect(() => {
     if (refused && refused.length > 0) alertRef.current?.scrollIntoView?.({ block: "center" });
   }, [refused]);
 
-  const hold = async () => {
+  const keep = async (how: (id: number) => Promise<Order>, text?: string) => {
     setHoldError(null);
+    setRefused(null);
     setHoldBusy(true);
     try {
       const saved = await d.flush();
       if (!saved) return;
-      d.applyServer(await ordersApi.hold(saved.id));
-      d.setNotice({ text: t.held, kind: "ok" });
+      d.applyServer(await how(saved.id));
+      if (text) d.setNotice({ text, kind: "ok" });
     } catch (err) {
+      const ps = problemsOf(err, form.booking.same_car);
+      if (ps.length > 0) setRefused(ps);
       setHoldError((err as Error).message);
     } finally {
       setHoldBusy(false);
       void availability.refetch();
     }
   };
+
+  const hold = () => keep(ordersApi.hold, t.held);
+  const reserve = () => keep(ordersApi.reserve);
 
   const release = async () => {
     if (!server) return;
@@ -116,15 +136,11 @@ export function DraftEditor({
     try {
       const saved = await d.flush();
       if (!saved) return;
-      if (saved.problems.length > 0) {
-        setRefused(saved.problems);
-        return;
-      }
       const placed = await ordersApi.complete(saved.id, saved.revision);
       d.stop();
       onPlaced(placed);
     } catch (err) {
-      const ps = problemsOf(err);
+      const ps = problemsOf(err, form.booking.same_car);
       if (ps.length > 0) setRefused(ps);
       else d.setNotice({ text: (err as Error).message, kind: "err" });
       if (errorCode(err).startsWith("busy")) void availability.refetch();
@@ -170,50 +186,52 @@ export function DraftEditor({
       </span>
     ) : null;
 
+  const kept = server?.reserved
+    ? { what: server.reservation ? `${server.reservation.start}–${server.reservation.end}, ${server.reservation.name}` : `${server.booking.ritual?.start ?? ""}, ${t.noHall.toLowerCase()}`, hall: server.reservation !== null }
+    : null;
+  const change: typeof d.update = (edit, mode) => {
+    setRefused(null);
+    setHoldError(null);
+    d.update(edit, mode);
+  };
+  const holdBar = (
+    <HoldBar
+      holdUntil={server?.hold_until ?? null}
+      holdable={holdable(form.booking)}
+      busy={holdBusy}
+      error={holdError}
+      onHold={hold}
+      onRelease={release}
+      reserved={kept}
+      onReserve={form.booking.ritual?.start ? reserve : undefined}
+    />
+  );
+  // How much the contract still needs, as of the last save: a count, not a list of mistakes. A hall or a car may follow.
+  const left = (server?.problems ?? []).filter((p) => !p.later).length + (server && !form.details.contract_no && !catalog?.next_number ? 1 : 0);
+  const readiness = server && catalog && (
+    <span className={cn("whitespace-nowrap", left === 0 && "text-primary")}>{left === 0 ? t.readyToSign : t.leftToSign(left)}</span>
+  );
+  const doneButton = (extra?: string) => (
+    <Button type="button" size="lg" className={extra} onClick={() => void done()} isLoading={placing} title={t.doneHint}>
+      {t.done}
+    </Button>
+  );
+
   return (
     <div className={cn("space-y-6", phone ? "pb-36" : "pb-28")}>
       <Notice message={d.notice} onDismiss={() => d.setNotice(null)} dismissLabel={uk.common.close} />
-      <StepIndicator step={step} flagged={flagged} onGo={goStep} />
-      <OrderFields
-        step={phone ? step : undefined}
-        form={form}
-        update={(change, mode) => {
-          setRefused(null);
-          d.update(change, mode);
-        }}
-        catalog={catalog}
-        availability={availability.data}
-        problems={problems}
-        holdSlot={
-          <HoldBar holdUntil={server?.hold_until ?? null} holdable={holdable(form.booking)} busy={holdBusy} error={holdError} onHold={hold} onRelease={release} />
-        }
-      />
+      <ProviderRow form={form} update={change} providers={catalog?.providers ?? []} tagOnly={phone && step > 0} />
+      {phone && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
+      <OrderFields step={phone ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
 
-      {refused && refused.length > 0 && (
-        <div ref={alertRef} role="alert" className="rounded-card border border-destructive/40 bg-destructive/5 p-4 text-sm">
-          <p className="font-medium text-destructive">{t.problemsTitle}</p>
-          <ul className="mt-1 list-disc pl-5 text-text-main">
-            {refused.map((p, i) => (
-              <li key={i}>
-                {phone ? (
-                  <button type="button" onClick={() => goStep(stepOfField(p.field))} className="min-h-[44px] text-left underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    {t.stepNames[stepOfField(p.field)]}: {p.message}
-                  </button>
-                ) : (
-                  p.message
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ProblemList ref={alertRef} problems={refused ?? []} title={t.problemsTitle} phone={phone} onStep={goStep} />
 
       {phone ? (
         <>
-          {step === STEP_COUNT - 1 && <div className="flex flex-wrap gap-2">
+          {step === STEP_COUNT - 1 && <div className="grid gap-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             disabled={placing || !server}
             onClick={async () => {
               const saved = await d.flush();
@@ -223,7 +241,7 @@ export function DraftEditor({
             <Printer className="h-4 w-4" aria-hidden="true" />
             {t.printPreview}
           </Button>
-          <Button type="button" variant="ghost" onClick={remove} disabled={placing}>
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove} disabled={placing}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             {t.deleteDraft}
           </Button>
@@ -233,8 +251,9 @@ export function DraftEditor({
               <p className="figure whitespace-nowrap font-semibold text-text-main">
                 {t.total}: {formatCurrency(total.total)}
               </p>
-              <p className="min-w-0 truncate text-xs text-text-muted" aria-live="polite">
-                {saveText}
+              <p className="flex min-w-0 items-center justify-end gap-2 text-xs text-text-muted" aria-live="polite">
+                {readiness}
+                <span className="truncate whitespace-nowrap">{saveText}</span>
               </p>
             </div>
             <div className="mt-1 flex gap-2">
@@ -243,15 +262,13 @@ export function DraftEditor({
                   {t.prev}
                 </Button>
               )}
-              {step < STEP_COUNT - 1 ? (
-                <Button type="button" size="lg" className="flex-[2]" onClick={() => goStep(step + 1)}>
+              {step < STEP_COUNT - 1 && (
+                <Button type="button" size="lg" variant={left === 0 && server ? "outline" : "primary"} className="flex-1" onClick={() => goStep(step + 1)}>
                   {t.next}
                 </Button>
-              ) : (
-                <Button type="button" size="lg" className="flex-[2]" onClick={done} isLoading={placing} title={t.doneHint}>
-                  {t.done}
-                </Button>
               )}
+              {/* The last step is optional: once the contract can be signed, «Готово» is at hand on every step. */}
+              {(step === STEP_COUNT - 1 || (server && left === 0)) && doneButton("flex-1")}
             </div>
           </div>
         </>
@@ -265,7 +282,8 @@ export function DraftEditor({
                   {t.total}: {formatCurrency(total.total)}
                 </span>
               </p>
-              <p className="text-text-muted" aria-live="polite">
+              <p className="flex flex-wrap gap-x-3 text-text-muted" aria-live="polite">
+                {readiness}
                 {saveText}
               </p>
             </div>
@@ -281,13 +299,11 @@ export function DraftEditor({
               <Printer className="h-4 w-4" aria-hidden="true" />
               {t.printPreview}
             </Button>
-            <Button type="button" variant="ghost" onClick={remove} disabled={placing}>
+            <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove} disabled={placing}>
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t.deleteDraft}
             </Button>
-            <Button type="button" size="lg" onClick={done} isLoading={placing} title={t.doneHint}>
-              {t.done}
-            </Button>
+            {doneButton()}
           </div>
         </div>
       )}

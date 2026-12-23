@@ -27,6 +27,17 @@ export interface Booking {
 
 /** The general fields of the contract form («Договір-замовлення»); empty times are taken from the booking on print. */
 export interface Details {
+  /** The number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»). */
+  contract_no: string;
+  /** The private ritual provider the order comes from (0: the division's own); the server keeps its name with the order. */
+  provider_id: number;
+  provider: string;
+  /** Whom to ask about the order (a phone number, a name). */
+  contact: string;
+  contact_reserve: string;
+  address: string;
+  death_cause: string;
+  certificate_issuer: string;
   customer: string;
   certificate: string;
   /** A registered cemetery (transport places); name and address as they were when chosen (set by the server). */
@@ -38,6 +49,9 @@ export interface Details {
   sector: string;
   plot: string;
   burial_time: string;
+  /** «Розмір могили» and «Вид поховання»; empty prints the form's own wording («стандартний», «закопування …»). */
+  grave_size: string;
+  burial_kind: string;
   goods_address: string;
   goods_time: string;
   body_address: string;
@@ -50,6 +64,8 @@ export interface Details {
   payment: "" | "cash" | "cashless";
   receipt_no: string;
   receipt_date: string;
+  /** Who signs for the executor (e.g. «Т.П.Люлько»). */
+  signer: string;
 }
 
 export interface OrderItem {
@@ -65,6 +81,8 @@ export interface OrderItem {
   sum_cents: number;
   /** The catalogue's price now; null when the product left the catalogue. */
   catalog_price_cents: number | null;
+  /** A product without a fixed price: the desk types this line's. */
+  free_price?: boolean;
   /** The effective ready-by time (its own, else the order's first booked time); "" for services. */
   due: string;
   overdue: boolean;
@@ -73,6 +91,8 @@ export interface OrderItem {
 export interface Problem {
   field: string;
   message: string;
+  /** The order can be placed without it: the desk is reminded. */
+  later?: boolean;
 }
 
 export interface OrderEvent {
@@ -107,6 +127,9 @@ export interface TransportState {
   delivery: TransportTrip | null;
   carriers: TransportTrip | null;
   changes: string[];
+  /** The dispatcher refused it or a military order took its car: the desk must book again (`note` says why). */
+  needs_action: boolean;
+  note: string;
 }
 
 export interface Order {
@@ -134,6 +157,13 @@ export interface Order {
   placed_at: number;
   /** Unix seconds while a hold is live. */
   hold_until: number | null;
+  /** Booked ahead: the slot is kept to the end of the service date; `reservation` is its hall (null: no hall chosen). */
+  reserved: boolean;
+  reservation: TransportPlace | null;
+  /** Why a changed choice did not move the reservation. */
+  reserve_note?: string;
+  /** Placed without its hall or cars: `problems` is what is still to choose. */
+  short: boolean;
   stale: boolean;
   problems: Problem[];
   transport: TransportState | null;
@@ -148,6 +178,8 @@ export interface ItemInput {
   quantity: number;
   ready_by: string;
   refresh_price?: boolean;
+  /** Only for a product without a fixed price; the server ignores it for any other. */
+  unit_price_cents?: number;
 }
 
 export interface OrderInput {
@@ -160,20 +192,47 @@ export interface OrderInput {
   details: Details;
   items: ItemInput[];
   reason?: string;
+  /** On a correction: send the transport again even when nothing in it changed. */
+  rebook?: boolean;
   /** Names a new draft on the creating device: a retried create returns that draft (POST /orders/drafts only). */
   client_key?: string;
+  /** Book the slot ahead at once (POST /orders/drafts only). */
+  reserve?: boolean;
 }
 
 export interface CatalogEntry {
   id: number;
   name: string;
   price_cents: number | null;
+  free_price?: boolean;
 }
 
 export interface Catalog {
   goods: CatalogEntry[];
   services: CatalogEntry[];
   bookings: boolean;
+  providers: Provider[];
+  /** The contract number the division's next order gets; "" while numbers are typed by hand. */
+  next_number: string;
+}
+
+export interface Provider {
+  id: number;
+  name: string;
+  archived: boolean;
+}
+
+export interface Numbering {
+  organisation_id: number;
+  organisation_name: string;
+  auto: boolean;
+  prefix: string;
+  next: number;
+}
+
+export interface OrderSettings {
+  providers: Provider[];
+  numbering: Numbering[];
 }
 
 export interface BusySpan {
@@ -209,14 +268,24 @@ export interface Availability {
   cars: CarSlots[];
 }
 
+/**
+ * An entry of the rituals schedule, whatever it comes from: a placed order, a slot booked ahead, a draft's 20 minutes, a
+ * ritual made in the transport form, or another division's use of the hall.
+ */
 export interface Ritual {
+  kind: "order" | "reservation" | "hold" | "transport" | "busy";
+  /** 0 when there is no order to open. */
   order_id: number;
   date: string;
   start: string;
   end: string;
+  /** 0 while no hall is chosen. */
   place_id: number;
   place: string;
+  /** The deceased, or whoever the slot is booked for. */
   deceased: string;
+  provider: string;
+  contact: string;
   organisation: string;
   status: string;
   status_label: string;

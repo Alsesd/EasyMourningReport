@@ -20,7 +20,7 @@
 
 - **Design:** [`design-system.md`](design-system.md)
 - **Token ownership:** Existing CSS custom properties remain canonical; Tailwind semantic colors and shared components consume them.
-- **Runtime token source:** `frontend/src/app/index.css`, `frontend/tailwind.config.js`.
+- **Runtime token source:** `frontend/src/app/index.css` (`:root`/`.dark` and `@theme`).
 - **Themes:** Light, dark and system preference persisted by `ThemeContext`.
 
 ## Canonical UI map
@@ -32,6 +32,7 @@
 | Dialogs | `frontend/src/ui/Dialog.tsx` | action-specific confirmation copy | confirm/cancel | keyboard + action tests |
 | Navigation | `frontend/src/app/layouts/AdminLayout.tsx` | route map in `App.tsx` | desktop rail/mobile bottom bar | route + narrow viewport review |
 | Date/period | `frontend/src/ui/PeriodPicker.tsx` (Ukrainian month list with previous/next) + period helpers | `YYYY-MM`, report API | month selector | period tests |
+| Day and time | `frontend/src/ui/DayPicker.tsx`, `Calendar.tsx`, `TimeField.tsx`, `TimeGrid.tsx` | `YYYY-MM-DD`, `HH:MM` | press, type or arrow keys | `DayPicker.test.tsx` |
 | On/off settings | `frontend/src/ui/Switch.tsx` (native checkbox, `role="switch"`, state text follows state) | API DTOs | per-row toggles | page tests |
 | Scrollbar | global stylesheet | `design-system.md` | standard; native overflow for data tables | computed CSS + keyboard scroll |
 | CRUD and persistence | report module API + TanStack Query mutations | `docs/API.md` | draft, submit, archive/restore, lock/unlock | API and page tests |
@@ -42,7 +43,7 @@
 - «Адміністрування» is one hub: an overview, then sections grouped as Доступ, Довідники модулів, Система, Активність. Modules add their own sections. One shared status message at the top of the section reports success or errors.
 - Hub navigation lives in ONE place per screen size: on desktop the sections are nested under «Адміністрування» in the side rail (no second menu column, so forms and tables get the width); on phones a single sticky picker names the current section and opens the grouped list (no horizontally scrolling tab row, where sections hide off-screen).
 - Creating an organisation never forces an employee: employees are an optional list (new accounts with login, password, role and a password generator, or existing accounts moved in) that can also be done later in «Користувачі».
-- **Maker mark.** Activate the A. tile on login or in the workspace to reveal «made by Alsesd» in place. Escape, focus loss, an outside tap or another activation folds it back. Respect reduced motion.
+- **Maker mark.** No tile is shown. The app's logo and name (`ui/BrandLogo`) link to the start page. A long press on them (550 ms, held still) turns the logo over into the A. tile and goes nowhere. Three quick taps on the tile unfold «made by Alsesd»; three seconds later the credit folds away and the logo returns. An untouched tile turns back after six seconds; Escape or a press elsewhere turns it back at once. Scrolling, a cancelled gesture, a second finger, a right click and ordinary clicks reveal nothing. On the sign-in page the logo leads nowhere but hides the same credit. Respect reduced motion (no turning, the same timing).
 - «Вигляд» scales rem sizes from 80% to 160%. Login uses the device preference. Each signed-in account can override it in this browser, including an explicit 100% reset. A new account inherits the login setting until it chooses a size. Blocked storage limits persistence to the current session.
 - The report detail route remains nested under Reports and has a clear return path to its parent list.
 - Report-period state belongs in the URL where existing pages already use query parameters; switching periods must preserve related filters. The dashboard stores its month in `?period=`. Returning to the report register from a detail page restores the originating day, tab and submission filter.
@@ -71,6 +72,9 @@
 
 - Use the shared Radix-backed `Dialog` component for consequential actions; no browser-native `alert`, `confirm` or `prompt`.
 - Loading, success, error, empty and no-results states should be clear and use the existing live-region/status patterns.
+- An error is announced at once (`role="alert"`, `ui/Notice` does it), other notices politely. A form says nothing is wrong before the person tries to finish it, then lists every problem, each leading to its field.
+- A refusal says what to do next and offers it there: free cars, halls and times next to a taken one, «Забронювати знову» on an order that lost its transport.
+- An unknown address says so (404 page) instead of opening another page.
 - Destructive actions remain separate from ordinary primary actions and use specific labels.
 
 ## Verification
@@ -93,8 +97,8 @@
 ### Admin workspace (`/admin/*`)
 - Desktop: a persistent rail with the modules' pages and the account menu; pages with a title and ruled sections.
 - Phone/tablet: a slim top bar and a bottom navigation with safe-area padding; wide tables either scroll (with the first column pinned) or become ruled rows that open on demand.
-- «Звіти» has two tabs: «За день» (default) and «За місяць» (read-only), each with the store register and the products matrix, the period picker, the «Лише надіслані» switch and the Excel export; «Не надіслано вчасно» above them when a store missed days.
-- Report detail locks and unlocks days (with confirmation); the month is read-only.
+- «Звіти» has two tabs: «За день» (default) and «За місяць» (read-only), each with the store register and the products matrix, the period picker, the «Лише надіслані» switch and the Excel export; previous/next day buttons and «Лише без звіту» for the register; «Не надіслано вчасно» above them when a store missed days.
+- Report detail locks and unlocks days (with confirmation; unlocking takes an optional reason, which the division reads in its notification); the month is read-only.
 - «Адміністрування» is a dashboard plus a grouped submenu; every section is a page of ruled lists. Audit entries are one ruled list on every screen size; filters stay in the URL.
 
 ### Management dashboard (`/admin/dashboard`, «Показники»)

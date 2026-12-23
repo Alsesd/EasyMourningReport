@@ -126,7 +126,7 @@ describe("transport tabs", () => {
     renderPage(desk, "/?tab=products");
     fireEvent.click(await screen.findByRole("button", { name: "Нова заявка" }));
     fireEvent.click(await screen.findByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/хоча б один товар/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/хоча б один товар/);
     const box = screen.getByRole("combobox", { name: "Товар" });
     fireEvent.change(box, { target: { value: "3м" } });
     const option = within(screen.getByRole("listbox", { name: "Товар" })).getByRole("option");
@@ -217,7 +217,7 @@ describe("transport tabs", () => {
     // The desk's preferred car is preselected.
     expect((within(dialog).getByRole("combobox", { name: /Автомобіль/ }) as HTMLInputElement).value).toBe("КК 7777 КК");
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
-    expect((await within(dialog).findByRole("status")).textContent).toMatch(/ГГ:ХХ/);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/ГГ:ХХ/);
     fireEvent.change(within(dialog).getByLabelText("Час"), { target: { value: "1030" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
     await waitFor(() => expect(createRun).toHaveBeenCalledTimes(1));
@@ -234,11 +234,11 @@ describe("transport tabs", () => {
     renderPage(boss);
     fireEvent.click(await screen.findByRole("button", { name: "Прийняти" }));
     fireEvent.click(await screen.findByRole("button", { name: "Застосувати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/немає авто/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/немає авто/);
     fireEvent.click(screen.getByRole("button", { name: "Призначити авто" }));
     const dialog = await screen.findByRole("dialog", { name: /Авто, час і зупинки/ });
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
-    expect((await within(dialog).findByRole("status")).textContent).toMatch(/Оберіть авто/);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Оберіть авто/);
     fireEvent.focus(within(dialog).getByRole("combobox"));
     fireEvent.click(screen.getAllByRole("option").find((o) => o.textContent?.includes("КК 7777 КК"))!);
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти" }));
@@ -251,7 +251,7 @@ describe("transport tabs", () => {
     renderPage(boss);
     fireEvent.click(await screen.findByRole("button", { name: "Прийняти" }));
     fireEvent.click(await screen.findByRole("button", { name: "Застосувати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/уже зайняте: 09:00/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/уже зайняте: 09:00/);
   });
 
   it("the time sheet shows the week: busy and free time per car and hall, and the day's detail", async () => {
@@ -297,7 +297,7 @@ describe("transport tabs", () => {
     expect(within(halls).getByText("Зал «Світлиця»")).toBeDefined();
     expect(within(screen.getByRole("region", { name: /Кладовища/ })).getByText("Байкове кладовище")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Додати місце" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Назва/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Назва/);
     expect(addPlace).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Тип місця"), { target: { value: "morgue" } });
     fireEvent.change(screen.getByLabelText("Назва"), { target: { value: " Морг №3 " } });

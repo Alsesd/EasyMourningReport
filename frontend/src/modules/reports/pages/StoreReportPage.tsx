@@ -1,5 +1,6 @@
 import { SkeletonRows } from "@/ui/Skeleton";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/platform/api/client";
 import { reportsApi } from "@/modules/reports/api";
@@ -283,6 +284,18 @@ export default function StoreReportPage() {
   // A pending save and its feedback belong to the day that initiated it. Hold that day
   // through confirmation and the server response, including across midnight.
   const holdDay = saveMutation.isPending || isSubmitConfirmOpen;
+  // A notification («День відкрито для змін») names the day: open it, then drop the address so that the page is free again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedDay = searchParams.get("day");
+  useEffect(() => {
+    if (!linkedDay || holdDay) return;
+    if (/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(linkedDay)) {
+      setSelectedPeriod(linkedDay.slice(0, 7));
+      setView(linkedDay);
+    }
+    setSearchParams({}, { replace: true });
+  }, [linkedDay, holdDay, setSearchParams]);
+
   const lastToday = useRef<string | undefined>(undefined);
   useEffect(() => {
     const now = days?.today;
@@ -379,7 +392,7 @@ export default function StoreReportPage() {
           <p role="status" className="flex items-start gap-2 border-l-2 border-attention bg-attention-soft px-3 py-2 text-sm text-attention">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="flex-1">{uk.daily.staleDraft}</span>
-            <button type="button" onClick={() => setStaleDraft(null)} aria-label={uk.common.close} className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <button type="button" onClick={() => setStaleDraft(null)} aria-label={uk.common.close} className="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </p>
@@ -426,13 +439,14 @@ export default function StoreReportPage() {
                         const previousCalc = staleDraft?.[`${key}_calc`];
                         const lineSum = Math.max(0, qty) * input.price_cents;
                         const tag = priceTags[input.label] ?? "";
-                        const label = `${row.name}, ${formatCurrency(input.price_cents)}`;
+                        const unit = input.free_price ? uk.store.freeAmount : formatCurrency(input.price_cents);
+                        const label = `${row.name}, ${unit}`;
                         return (
-                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [overflow-wrap:anywhere] sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
+                          <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 wrap-anywhere sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
                             <div className="min-w-0">
                               {!multi && <p className="font-medium text-text-main">{row.name}</p>}
                               <p className="figure text-sm text-text-muted">
-                                {formatCurrency(input.price_cents)}
+                                {unit}
                                 {tag && <span className="ml-2 font-sans text-xs text-attention">{tag}</span>}
                               </p>
                               {Number.isSafeInteger(previous) && previous !== input.quantity && (
@@ -499,7 +513,7 @@ export default function StoreReportPage() {
       </div>
 
       {/* The day's total and the two actions stay in reach while the list scrolls, above the phone navigation. */}
-      <footer className="report-actions sticky bottom-[var(--bottom-nav-height)] z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
+      <footer className="report-actions sticky bottom-(--bottom-nav-height) z-30 -mx-4 mt-6 border-t border-border bg-surface shadow-[0_-4px_16px_rgba(15,41,67,0.06)] sm:mx-0 sm:rounded-card sm:border lg:bottom-0">
         <AnimatedCollapse open={Boolean(feedback)}>
           {feedback && (
             <div
@@ -528,7 +542,7 @@ export default function StoreReportPage() {
                 type="button"
                 onClick={() => setFeedback(null)}
                 aria-label={uk.common.close}
-                className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -545,6 +559,7 @@ export default function StoreReportPage() {
                   {uk.store.unsavedChanges}
                 </span>
               )}
+              {!isDirty && report?.saved && <span className="ml-2 font-normal">{uk.daily.savedAt(formatDateTime(report.saved.signed_at))}</span>}
             </span>
             <span className="figure block text-[1.375rem] font-bold leading-tight text-primary">
               {formatCurrency(overallTotalCents)}

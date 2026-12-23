@@ -39,6 +39,7 @@ A day is open until midnight in `APP_TIMEZONE` (default Europe/Kyiv; "today" nev
 - reviewers (`reports.review`) get one notification «Звіти не надіслано вчасно» listing store and date, linking to the day;
 - `missed` stays after a reviewer unlocks the day and the store submits late; `/admin/missed-days` lists both («пізніше» for late ones), and the review page shows them in «Не надіслано вчасно»;
 - a reviewer can confirm «Зняти позначку пропуску» on one day, including after a late submission. This changes only `report_days.missed` and appends an audit entry. A repeat is harmless. Quantities, signatures, lock times, revision, prior notifications and submitted-only totals stay intact. There is no undo action.
+- unlocking a day notifies the store's `reports.submit` holders: the reviewer's optional reason and a link that opens that day;
 - a store cannot open a past day that has no report (`409`, `closed: true` on read); a day a reviewer unlocked is open until the next midnight, then closed again (without a new missed mark);
 - each date is processed once (`report_day_close`); the first run ever closes nothing (it only records yesterday, so nobody is accused for a day before the rule existed; the first real check is the night after installation); later runs catch up after a downtime (at most 31 days back). A restart during the day closes nothing and does not re-lock days a reviewer reopened.
 
@@ -52,6 +53,7 @@ Auto-closed days are locked (status `submitted`) but carry no store submission, 
 - Saving as a draft is repeatable; **submit** locks the report (`409` on later saves). Only a holder of `reports.review` unlocks it, and then the division can edit and submit again.
 - The server revalidates every product/price pair against the price history; if the product list or prices changed in the meantime, the save answers `409` and the page asks to refresh.
 - Product import (`.xlsx`, at most 10 MB): column A the name, column B the price, a header row (`Назва`, `Name`, `Товар`, `Product`) is skipped; any bad row cancels the whole file (up to 20 problems are listed); names that already exist (archived included) or repeat in the file are skipped.
+- A product without a fixed price (`products.free_price`, «Доплата») is kept at 1 ₴ (`FreeUnitCents`), so its quantity is the amount in whole hryvnias; every sum is right and the totals of pieces leave it out.
 - Excel export of the month (`/admin/summary.xlsx`) mirrors the products matrix; the «По розрахунку» quantity appears in its own column and never counts towards money.
 
 A report belongs to an organisation (`reports.store_id` → `organisations.id`; the column keeps its historic name). Members with `reports.submit` only ever reach their own organisation's report.

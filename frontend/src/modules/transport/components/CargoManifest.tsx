@@ -30,10 +30,10 @@ export function CargoManifest({ manifest, className }: { manifest: Manifest | un
             <ul className="text-text-main">
               {e.lines.map((l) => (
                 <li key={l.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 break-words">{l.product_name}</span>
+                  <span className="min-w-0 wrap-break-word">{l.product_name}</span>
                   <span className="figure shrink-0 text-text-muted">
                     {t.cargoQty(l.quantity)}
-                    {priced && <span className="ml-3 inline-block min-w-[6.5rem] text-right">{l.total_cents == null ? t.noPrice : formatCurrency(l.total_cents)}</span>}
+                    {priced && <span className="ml-3 inline-block min-w-26 text-right">{l.total_cents == null ? t.noPrice : formatCurrency(l.total_cents)}</span>}
                   </span>
                 </li>
               ))}

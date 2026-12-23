@@ -246,6 +246,20 @@ var goOwned = []string{
 		created_at INTEGER NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_push_subscriptions_user ON push_subscriptions (user_id)`,
+	// One row per (notification, device) still to be pushed. A pass turns a new notification into these rows, then
+	// sends what is due and deletes a row once it is delivered, expired or dropped; next_at is the retry time (and, while
+	// a send is under way, a short lease so overlapping passes never pick the same row). Volatile like notifications:
+	// a change here is no reason for a backup copy.
+	`CREATE TABLE IF NOT EXISTS push_deliveries (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		notification_id INTEGER NOT NULL REFERENCES notifications (id) ON DELETE CASCADE,
+		subscription_id INTEGER NOT NULL REFERENCES push_subscriptions (id) ON DELETE CASCADE,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		next_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		UNIQUE (notification_id, subscription_id)
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_push_deliveries_next ON push_deliveries (next_at)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_dedupe ON notifications (user_id, dedupe_key) WHERE dedupe_key != ''`,
 	// Order desk: a draft order's 20-minute reservation of a place or a car («Забронювати на 20 хв»). One row per
 	// resource; ref names the client order ("orders:<id>"). A row counts as busy only while until (unix) is in the
@@ -322,6 +336,19 @@ var goOwned = []string{
 		lines TEXT NOT NULL DEFAULT '[]'
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_order_events_order ON order_events (order_id)`,
+	// Order desk settings. Private ritual providers whose name tags an order (the order keeps id and name); a retired one
+	// is archived. Contract numbers of a division: prefix + next, given at «Готово» while auto = 1 (no row = off).
+	`CREATE TABLE IF NOT EXISTS order_providers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		archived INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE IF NOT EXISTS order_numbering (
+		organisation_id INTEGER PRIMARY KEY REFERENCES organisations (id) ON DELETE CASCADE,
+		auto INTEGER NOT NULL DEFAULT 0,
+		prefix TEXT NOT NULL DEFAULT '',
+		next INTEGER NOT NULL DEFAULT 1
+	)`,
 }
 
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
@@ -329,6 +356,8 @@ var goOwned = []string{
 var goOwnedColumns = []struct{ table, column, def string }{
 	// Order desk: goods are prepared for an order, services are only listed. Every older product is goods.
 	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
+	// A product without a fixed price («Доплата»): the desk types the amount on each order.
+	{"products", "free_price", "INTEGER NOT NULL DEFAULT 0"},
 	// A transport order made from a client order (orders): its ref ("orders:<id>"); '' for a desk's own order.
 	{"transport_orders", "source_ref", "TEXT NOT NULL DEFAULT ''"},
 	// The order desk's general fields (the owner's contract form), JSON.
@@ -337,8 +366,26 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	// The order desk's key of a new draft, chosen by the device that creates it ('' for older drafts): a retried
 	// create returns the draft it already made.
 	{"orders", "client_key", "TEXT NOT NULL DEFAULT ''"},
+	// reserved: the hall and the slot are booked ahead, to the end of the service date (hold_until), not for 20 minutes.
+	// short: placed, its hall or cars still to choose; the desk is reminded until they are, or until it says nothing is needed.
+	{"orders", "reserved", "INTEGER NOT NULL DEFAULT 0"},
+	{"orders", "short", "INTEGER NOT NULL DEFAULT 0"},
+	// A role's start page: an internal app path ("/admin/reports"); '' = the automatic choice.
+	{"roles", "home_page", "TEXT NOT NULL DEFAULT ''"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},
+	// Push devices: session_hash ties a subscription to the session it was registered from ('' = from before: it keeps
+	// receiving until a sign-out that is not tied to a live session); confirmed_at = a person confirmed that a test
+	// arrived; muted = removed from the list (the browser re-registers on every load, only an explicit tap turns it on
+	// again); fails counts failed sends since the last success.
+	{"push_subscriptions", "session_hash", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "user_agent", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "synced_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "confirmed_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "last_ok_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "fails", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "last_error", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "muted", "INTEGER NOT NULL DEFAULT 0"},
 	// Fleet links of an order's two parts (NULL = a free-text car, or none yet). The text columns stay the snapshot.
 	{"transport_orders", "delivery_car_id", "INTEGER"},
 	{"transport_orders", "carriers_car_id", "INTEGER"},
@@ -396,9 +443,9 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 }
 
 // GoOwnedTables are the table names created from goOwned.
-var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
+var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions", "push_deliveries",
 	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
-	"transport_places", "transport_holds", "orders", "order_items", "order_events"}
+	"transport_places", "transport_holds", "orders", "order_items", "order_events", "order_providers", "order_numbering"}
 
 type object struct {
 	kind, name, table, sql string

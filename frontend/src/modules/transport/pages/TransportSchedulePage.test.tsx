@@ -41,7 +41,7 @@ describe("carrying schedule", () => {
     const print = screen.getByRole("button", { name: /Друкувати/ }) as HTMLButtonElement;
     expect(print.disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
-    await screen.findByText("Покійний 1");
+    await screen.findAllByText("Покійний 1");
     expect(orders).toHaveBeenLastCalledWith({ date: "2026-11-06" });
     expect(print.disabled).toBe(false);
   });
@@ -64,6 +64,10 @@ describe("carrying schedule", () => {
     expect(within(rows[1]).getByText("Кремація: Морг №1")).toBeDefined();
     expect(within(rows[2]).getByText("Кладовище № 3")).toBeDefined();
     expect(screen.getByRole("columnheader", { name: "Прощання" })).toBeDefined();
+    // The same carryings as cards for a phone, in the same order.
+    const cards = within(screen.getByRole("list", { name: "Схема виносу на день" })).getAllByRole("listitem");
+    expect(cards.map((c) => c.textContent)).toEqual([expect.stringContaining("Покійний 2"), expect.stringContaining("Покійний 1")]);
+    expect(within(cards[0]).getByText(/Носіїв ще не призначено/)).toBeDefined();
     expect(screen.getByRole("button", { name: /Друкувати/ })).toBeDefined();
   });
 });

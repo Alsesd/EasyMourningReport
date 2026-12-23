@@ -81,7 +81,7 @@ func (a *App) testNotification(w http.ResponseWriter, r *http.Request, p *platfo
 		return err
 	}
 	out := testNotificationDTO{PushConfigured: a.Push != nil}
-	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ?", p.User.ID).Scan(&out.Devices); err != nil {
+	if err := a.Store.R.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = ? AND muted = 0", p.User.ID).Scan(&out.Devices); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, out)

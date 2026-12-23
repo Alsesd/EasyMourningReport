@@ -20,6 +20,9 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 	if _, err := v.e.st.W.Exec("UPDATE products SET kind = 'service' WHERE id = ?", v.cross); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := v.e.st.W.Exec("INSERT INTO order_numbering (organisation_id, auto, prefix, next) VALUES (?, 1, 'Т-', 1), (?, 1, 'Т-', 1)", v.orgA, v.orgB); err != nil {
+		t.Fatal(err)
+	}
 	v.e.addUser("od_a", "Ірина Коваль", "Order-desk-a1", &v.orgA, "organisation", "orders.create", "orders.view")
 	v.e.addUser("od_b", "Богдан", "Order-desk-b1", &v.orgB, "organisation", "orders.create", "orders.view")
 	v.e.addUser("cook_a", "Склад А", "Store-keeper-a1", &v.orgA, "organisation", "orders.prepare", "orders.view")
@@ -31,7 +34,7 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 
 func (f *ordersFixture) draftBody(rev any, at string) map[string]any {
 	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Петро", "notes": "",
-		"details": map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "3", "ribbons": []string{"Від дружини", " "}},
+		"details": map[string]any{"customer": "Петренко Олена", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00", "signer": "Т.П.Люлько", "row": "3", "ribbons": []string{"Від дружини", " "}},
 		"booking": map[string]any{
 			"ritual":   map[string]any{"place_id": testHall, "start": at},
 			"carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car},
@@ -118,7 +121,7 @@ func TestOrderDeskFlow(t *testing.T) {
 	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body); w.Code != 422 {
 		t.Fatalf("correction without a reason: %d %s", w.Code, w.Body)
 	}
-	body["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
+	body["details"] = map[string]any{"customer": "Петренко Олена", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00", "signer": "Т.П.Люлько", "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
 	bad := f.draftBody(d["revision"], "13:00")
 	bad["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testHall}
 	bad["reason"] = "перевірка кладовища"
@@ -353,5 +356,45 @@ func TestProductInAnOrderIsArchived(t *testing.T) {
 	f.call(f.desk, "PUT", "/api/v1/orders/"+strconv.Itoa(int(num(d["id"])))+"/draft", f.draftBody(d["revision"], "10:00"), 200)
 	if out := f.call(cat, "DELETE", "/api/v1/admin/products/"+strconv.FormatInt(int64(f.coffin), 10), nil, 200); out["archived"] != true {
 		t.Fatalf("deleted for good: %v", out)
+	}
+}
+
+// The desk records the payment of a placed order with the car already on the road, and nothing but the payment changes.
+// Someone who only sees or prepares orders cannot, and another division's desk cannot reach the order.
+func TestTheDeskRecordsThePayment(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("store_a", "Склад А", "Storage-a-1x", &f.orgA, "organisation", "orders.view", "orders.prepare")
+	f.e.addUser("desk_two", "Стіл Б", "Desktwo-b-1x", &f.orgB, "organisation", "orders.create")
+	store, deskB := sessionCookie(f.e.login("store_a", "Storage-a-1x")), sessionCookie(f.e.login("desk_two", "Desktwo-b-1x"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if _, err := f.e.st.W.Exec("UPDATE transport_orders SET status = 'in_progress' WHERE source_ref = ?", "orders:"+id); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.post(store, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash"}); w.Code != 403 {
+		t.Fatalf("payment without the right to take orders: %d", w.Code)
+	}
+	if w := f.post(deskB, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash"}); w.Code != 404 {
+		t.Fatalf("other division: %d", w.Code)
+	}
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash", "receipt_no": "000901", "receipt_date": day}, 200)
+	det := d["details"].(map[string]any)
+	if det["payment"] != "cash" || det["receipt_no"] != "000901" || det["customer"] != "Петренко Олена" {
+		t.Fatalf("details after payment: %v", det)
+	}
+	hist := d["history"].([]any)
+	last := hist[len(hist)-1].(map[string]any)
+	if last["kind"] != "payment" {
+		t.Fatalf("history: %v", last)
+	}
+	var status string
+	f.e.st.R.QueryRow("SELECT status FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&status)
+	if status != "in_progress" {
+		t.Fatalf("transport status %s", status)
+	}
+	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash", "receipt_no": "000901", "receipt_date": day}); w.Code != 422 && w.Code != 400 {
+		t.Fatalf("no-change payment: %d", w.Code)
 	}
 }

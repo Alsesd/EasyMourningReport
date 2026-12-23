@@ -387,9 +387,17 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 	return out, nil
 }
 
+// reservedAhead tells an advance booking (it lasts to the end of its day, see Reserve) from a 20-minute hold.
+func reservedAhead(until time.Time, zone *time.Location) bool {
+	return until.In(zone).Format("15:04:05") == "00:00:00"
+}
+
 // placeBusyText explains a place refusal. zone is the business zone: a hold ends at a real moment, unlike the
 // bookings, which are wall clock already.
 func placeBusyText(c Conflict, zone *time.Location) string {
+	if c.Hold && reservedAhead(c.HoldUntil, zone) {
+		return "Місце «" + c.Car + "» заброньоване заздалегідь: " + c.Span() + ". Оберіть інший час або місце."
+	}
 	if c.Hold {
 		return "Місце «" + c.Car + "» зарезервоване іншим замовленням до " + c.HoldUntil.In(zone).Format("15:04") + " (" + c.Span() + "). Оберіть інший час або місце."
 	}

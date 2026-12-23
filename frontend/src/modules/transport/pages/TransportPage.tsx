@@ -55,7 +55,7 @@ export default function TransportPage() {
         />
       )}
       {current && (
-        <div role="tabpanel" id={`transport-panel-${current.id}`} aria-labelledby={`transport-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-none">
+        <div role="tabpanel" id={`transport-panel-${current.id}`} aria-labelledby={`transport-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-hidden">
           <Suspense fallback={<SkeletonRows rows={6} />}>
             {current.id === "orders" && <OrdersPanel />}
             {current.id === "products" && <ProductsPanel />}

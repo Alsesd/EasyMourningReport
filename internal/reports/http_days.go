@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"legkyi/internal/core"
@@ -554,17 +555,18 @@ func (a *api) updateAdminDayStatus(w http.ResponseWriter, r *http.Request, p *co
 		return err
 	}
 	target := body.Literal("status", "draft", "submitted")
+	reason := strings.TrimSpace(body.OptString("reason", "", 300))
 	if err := body.Err(); err != nil {
 		return err
 	}
-	return a.reviewDay(w, r, p, target)
+	return a.reviewDay(w, r, p, target, reason)
 }
 
 func (a *api) clearMissed(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
-	return a.reviewDay(w, r, p, "clear-missed")
+	return a.reviewDay(w, r, p, "clear-missed", "")
 }
 
-func (a *api) reviewDay(w http.ResponseWriter, r *http.Request, p *core.Caller, target string) error {
+func (a *api) reviewDay(w http.ResponseWriter, r *http.Request, p *core.Caller, target, reason string) error {
 	ip := a.ClientIP(r)
 	var dto dayReportDTO
 	err := a.Write(r.Context(), func(tx *sql.Tx) error {
@@ -612,8 +614,14 @@ func (a *api) reviewDay(w http.ResponseWriter, r *http.Request, p *core.Caller, 
 			if target == "submitted" {
 				action = "заблоковано звіт за день"
 			}
-			if err := a.Audit(tx, ip, p, action, core.JoinNames(org.Name, formatDay(day))); err != nil {
+			if err := a.Audit(tx, ip, p, action, core.JoinNames(org.Name, formatDay(day), reason)); err != nil {
 				return err
+			}
+			if target == "draft" { // the store must send the day again: it closes at midnight as before
+				if err := a.NotifyHolders(ctx, tx, p.ID, org.ID, []string{Submit}, "report.day_unlocked", "Звіт за "+formatDay(day)+" розблоковано",
+					core.JoinNames(reason, "Перевірте й надішліть звіт до півночі."), "/report?period="+rep.Period+"&day="+day); err != nil {
+					return err
+				}
 			}
 		}
 		dto, err = a.dayReportDTO(ctx, tx, rep, org, rep.Period, day)

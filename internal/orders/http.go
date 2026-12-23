@@ -135,7 +135,7 @@ func readInput(r *http.Request) (Input, error) {
 		return in, err
 	}
 	raw := map[string]any{}
-	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "details", "items", "reason", "client_key"} {
+	for _, k := range []string{"revision", "service_date", "deceased", "notes", "military", "booking", "details", "items", "reason", "rebook", "client_key", "reserve"} {
 		if body.Has(k) {
 			raw[k] = body.Raw(k)
 		}

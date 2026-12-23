@@ -20,6 +20,8 @@ const (
 	ViewAll = "orders.view_all"
 	// Prepare lets someone tick goods lines as prepared.
 	Prepare = "orders.prepare"
+	// Settings lets an administrator keep the list of private providers and the divisions' contract numbers.
+	Settings = "orders.settings.manage"
 )
 
 // No DefaultGrants: installing the module changes no existing role. An administrator gives the codes in «Ролі» to
@@ -36,6 +38,8 @@ var Module = core.Module{
 			Description: "Бачити замовлення, підготовку та обряди всіх підрозділів."},
 		{Code: Prepare, Label: "Підготовка товарів до замовлень", Scope: "organisation",
 			Description: "Позначати товари замовлень як підготовлені. Кожна позначка записується в історію замовлення."},
+		{Code: Settings, Label: "Налаштування замовлень", Scope: "platform",
+			Description: "Вести список приватних ритуальних служб і нумерацію договорів підрозділів."},
 	},
 	AccessAreas: []core.AccessArea{
 		{Key: "orders.own", Label: "Замовлення свого підрозділу", Description: "Замовлення клієнтів, підготовка товарів та обряди.",
@@ -45,21 +49,26 @@ var Module = core.Module{
 				{Key: "prepare", Label: "Підготовка", Codes: []string{View, Prepare},
 					Description: "Бачити замовлення й позначати товари як підготовлені."},
 				{Key: "create", Label: "Оформлення", Codes: []string{Create}, Covers: []string{View},
-					Description: "Бачити, приймати, оформлювати й коригувати замовлення, бронювати місце й авто."},
+					Description: "Бачити, приймати, оформлювати й коригувати замовлення, вносити оплату, бронювати місце й авто."},
 				{Key: "full", Label: "Оформлення й підготовка", Codes: []string{Create, Prepare}, Covers: []string{View},
 					Description: "Оформлювати замовлення й позначати товари як підготовлені."},
 			}},
 		{Key: "orders.all", Label: "Замовлення всіх підрозділів", Description: "Замовлення, підготовка та обряди всіх підрозділів.",
 			Levels: []core.AccessLevel{{Key: "view", Label: "Перегляд", Codes: []string{ViewAll},
 				Description: "Бачити замовлення, підготовку та обряди всіх підрозділів. Лише перегляд."}}},
+		{Key: "orders.settings", Label: "Налаштування замовлень", Description: "Приватні ритуальні служби та номери договорів.",
+			Levels: []core.AccessLevel{{Key: "manage", Label: "Керування", Codes: []string{Settings},
+				Description: "Додавати й перейменовувати служби, задавати нумерацію договорів підрозділів."}}},
 	},
 	AuditActions: []string{
 		"створено чернетку замовлення", "видалено чернетку замовлення", "оформлено замовлення",
-		"скориговано замовлення", "скасовано замовлення",
+		"скориговано замовлення", "скасовано замовлення", "внесено оплату замовлення",
+		"заброньовано час наперед", "знято нагадування замовлення", "змінено нумерацію договорів", "змінено приватні служби",
 	},
 	Routes:            routes,
 	ProductUse:        productUse,
 	OrganisationUsage: usage,
+	DailyReminder:     remindUnfinished,
 }
 
 var anyCode = []string{Create, View, ViewAll, Prepare}
@@ -68,6 +77,7 @@ type catalogItemDTO struct {
 	ID         int64  `json:"id"`
 	Name       string `json:"name"`
 	PriceCents *int64 `json:"price_cents"`
+	FreePrice  bool   `json:"free_price,omitempty"` // no fixed price: the desk types it
 }
 
 type catalogDTO struct {
@@ -75,6 +85,10 @@ type catalogDTO struct {
 	Services []catalogItemDTO `json:"services"`
 	// Bookings says whether a module that books cars and places is installed (the pickers need it).
 	Bookings bool `json:"bookings"`
+	// Providers are the private ritual providers an order may be tagged with; NextNumber the contract number the next
+	// placed order of the caller's division gets ("" when numbers are typed by hand).
+	Providers  []providerDTO `json:"providers"`
+	NextNumber string        `json:"next_number"`
 }
 
 func routes(s core.Services) []core.Route {
@@ -91,12 +105,21 @@ func routes(s core.Services) []core.Route {
 					return err
 				}
 				for _, p := range list {
-					item := catalogItemDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents}
+					item := catalogItemDTO{ID: p.ID, Name: p.Name, PriceCents: p.PriceCents, FreePrice: p.FreePrice}
 					if p.Kind == core.ProductService {
 						out.Services = append(out.Services, item)
 					} else {
 						out.Goods = append(out.Goods, item)
 					}
+				}
+			}
+			var err error
+			if out.Providers, err = listProviders(r.Context(), s.Read, false); err != nil {
+				return err
+			}
+			if c.Org != nil {
+				if out.NextNumber, err = nextNumber(r.Context(), s.Read, c.Org.ID); err != nil {
+					return err
 				}
 			}
 			core.WriteJSON(w, http.StatusOK, out)
@@ -108,14 +131,22 @@ func routes(s core.Services) []core.Route {
 		{Method: "GET", Path: "/orders/preparation", Codes: anyCode, Handler: a.preparation},
 		{Method: "GET", Path: "/orders/rituals", Codes: anyCode, Handler: a.rituals},
 		{Method: "GET", Path: "/orders/{oid}", Codes: anyCode, Handler: a.getOrder},
+		{Method: "GET", Path: "/orders/{oid}/contract.xlsx", Codes: anyCode, Handler: a.exportContract},
 		{Method: "PUT", Path: "/orders/{oid}/draft", Codes: create, Member: true, Handler: a.saveDraft},
 		{Method: "POST", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.hold},
 		{Method: "DELETE", Path: "/orders/{oid}/hold", Codes: create, Member: true, Handler: a.release},
+		{Method: "POST", Path: "/orders/{oid}/reserve", Codes: create, Member: true, Handler: a.reserveDraft},
+		{Method: "POST", Path: "/orders/{oid}/settle", Codes: create, Member: true, Handler: a.settle},
+		{Method: "GET", Path: "/order-settings", Codes: []string{Settings}, Handler: a.getSettings},
+		{Method: "PUT", Path: "/order-settings/numbering/{org}", Codes: []string{Settings}, Handler: a.putNumbering},
+		{Method: "POST", Path: "/order-settings/providers", Codes: []string{Settings}, Handler: a.addProvider},
+		{Method: "PUT", Path: "/order-settings/providers/{pid}", Codes: []string{Settings}, Handler: a.putProvider},
 		{Method: "POST", Path: "/orders/{oid}/complete", Codes: create, Member: true, Handler: a.complete},
 		{Method: "DELETE", Path: "/orders/{oid}", Codes: create, Member: true, Handler: a.deleteDraft},
 		{Method: "POST", Path: "/orders/{oid}/correction", Codes: create, Member: true, Handler: a.correct},
 		{Method: "POST", Path: "/orders/{oid}/cancel", Codes: create, Member: true, Handler: a.cancel},
 		{Method: "PUT", Path: "/orders/{oid}/items/{iid}/prepared", Codes: prepare, Member: true, Handler: a.setPrepared},
+		{Method: "POST", Path: "/orders/{oid}/payment", Codes: []string{Create}, Member: true, Handler: a.payment},
 	}
 }
 

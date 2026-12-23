@@ -32,6 +32,15 @@ describe("HoldBar", () => {
     expect(onRelease).toHaveBeenCalledOnce();
   });
 
+  it("warns aloud in the last two minutes", () => {
+    const props = { holdUntil: at("12:23"), holdable: true, busy: false, onHold: vi.fn(), onRelease: vi.fn() };
+    const { unmount } = render(<HoldBar {...props} now={() => at("12:20")} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    unmount();
+    render(<HoldBar {...props} now={() => at("12:21")} />);
+    expect(screen.getByRole("alert").textContent).toContain("Бронь ось-ось закінчиться");
+  });
+
   it("says when an expired hold ended and offers the button again", () => {
     render(<HoldBar holdUntil={at("12:23")} holdable busy={false} onHold={vi.fn()} onRelease={vi.fn()} now={() => at("12:30")} />);
     expect(screen.getByText(/Бронь закінчилась о 12:23/)).toBeDefined();

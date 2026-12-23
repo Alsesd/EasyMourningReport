@@ -183,7 +183,18 @@ func orderOf(ctx context.Context, q core.Querier, ref string) (*Order, error) {
 	return &list[0], nil
 }
 
+// refused reports whether the newest transport order of ref was rejected by the dispatcher (nothing is booked then).
+func refused(ctx context.Context, q core.Querier, ref string) (bool, error) {
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref = ? AND o.status <> ? ORDER BY o.id DESC LIMIT 1`, ref, Cancelled)
+	return err == nil && len(list) > 0 && list[0].Status == Rejected, err
+}
+
 func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest, now time.Time) (time.Time, error) {
+	return p.keep(ctx, tx, req, now.Add(core.HoldLength), now)
+}
+
+// keep checks what the request has chosen and holds it until until.
+func (p *provider) keep(ctx context.Context, tx *sql.Tx, req core.BookingRequest, until, now time.Time) (time.Time, error) {
 	if req.By == nil || req.By.Org == nil {
 		return time.Time{}, core.HTTPError{Status: 403, Detail: "Бронювати може лише працівник підрозділу."}
 	}
@@ -206,8 +217,23 @@ func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest
 	if len(conflicts) > 0 {
 		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0], p.a.zone())}
 	}
-	until := now.Add(core.HoldLength)
 	return until, writeHolds(ctx, tx, string(req.Ref), req.By.Org.ID, req.By.DisplayName(), in.ServiceDate, blocks, until)
+}
+
+// dayEnd is the midnight that ends a service date in the business zone: how long a reservation lasts.
+func dayEnd(date string, zone *time.Location) (time.Time, bool) {
+	d, err := time.ParseInLocation("2006-01-02", date, zone)
+	return d.AddDate(0, 0, 1), err == nil
+}
+
+// Reserve is Hold for the ritual place alone, until the end of the service date (an advance booking).
+func (p *provider) Reserve(ctx context.Context, tx *sql.Tx, req core.BookingRequest, now time.Time) (time.Time, error) {
+	req.Delivery, req.Carriers, req.SameCar = nil, nil, false
+	until, ok := dayEnd(req.ServiceDate, p.a.zone())
+	if ok && !until.After(now) {
+		return time.Time{}, core.FormError{Message: "Ця дата вже минула."}
+	}
+	return p.keep(ctx, tx, req, until, now)
 }
 
 func (p *provider) Release(ctx context.Context, tx *sql.Tx, ref core.BookingRef) error {
@@ -268,7 +294,18 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 		return nil, err
 	}
 	if o == nil {
-		return nil, core.HTTPError{Status: 404, Detail: "Транспорт для цього замовлення не заброньовано."}
+		was, err := refused(ctx, tx, string(req.Ref))
+		if err != nil {
+			return nil, err
+		}
+		if !was {
+			return nil, core.HTTPError{Status: 404, Detail: "Транспорт для цього замовлення не заброньовано."}
+		}
+		// The dispatcher rejected it, which is final for that transport order: the desk's answer is a new one.
+		if err := p.Confirm(ctx, tx, req, now); err != nil {
+			return nil, err
+		}
+		return []string{"Транспорт заброньовано знову"}, nil
 	}
 	if o.Status == InProgress || o.Status == Done {
 		return nil, errOnTheRoad
@@ -301,7 +338,10 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	}
 	lines := orderDiff(full, next)
 	if len(lines) == 0 {
-		return nil, nil
+		if !req.Again || full.Status != Bumped {
+			return nil, nil
+		}
+		lines = []string{"Транспорт надіслано знову без змін"}
 	}
 	name := by.DisplayName()
 	// With the cars and times as they were there is nothing new to claim (a manual override may have allowed an overlap);
@@ -353,11 +393,8 @@ func (p *provider) Cancel(ctx context.Context, tx *sql.Tx, ref core.BookingRef, 
 	if err := p.a.Audit(tx, ip, by, "скасовано замовлення транспорту", core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate, reason)); err != nil {
 		return err
 	}
-	if o.Status == Accepted {
-		return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
-			core.JoinNames(o.OrganisationName, o.Deceased, reason), orderLink(o.ID))
-	}
-	return nil
+	return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
+		core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate, reason), orderLink(o.ID))
 }
 
 func hhmm(day, t time.Time) string {
@@ -396,6 +433,86 @@ func eventLabel(e Event) string {
 	return "змінено замовлення"
 }
 
+// holdState is a live hold as the booking contract shows it.
+func holdState(h holdRow) core.BookingState {
+	st := core.BookingState{Ref: core.BookingRef(h.Ref), Status: "hold", StatusLabel: "Зарезервовано", ServiceDate: h.Start.Format("2006-01-02"),
+		HoldUntil: &h.Until}
+	if h.PlaceID != 0 {
+		st.Ritual = &core.StatePlace{PlaceID: h.PlaceID, Name: h.Place, Start: hhmm(h.Start, h.Start), End: hhmm(h.Start, h.End)}
+	}
+	return st
+}
+
+// orderState is a transport order as the booking contract shows it, without its history; label names the cars.
+func orderState(o Order, label map[int64]string) core.BookingState {
+	st := core.BookingState{Ref: core.BookingRef(o.SourceRef), Status: o.Status, StatusLabel: statusNames[o.Status], ServiceDate: o.ServiceDate,
+		Attention: o.Status == Rejected || o.Status == Bumped, Note: o.ReplyNote}
+	if o.Status == Rejected { // nothing is held any more
+		return st
+	}
+	trip := func(car string, id int64, at, from, to string) *core.StateTrip {
+		t := &core.StateTrip{From: from, To: to, Start: at, CarID: id, Plate: CarText(car), CarLabel: label[id]}
+		if end, ok := addMinutes(at, o.TripMinutes); ok {
+			t.End = end
+		}
+		return t
+	}
+	if r := o.Ritual; r != nil {
+		st.Ritual = &core.StatePlace{PlaceID: r.PlaceID, Name: r.Place, Start: r.Time, End: r.End()}
+	}
+	if d := o.Delivery; d != nil {
+		st.Delivery = trip(d.CarNumber, d.CarID, d.Time, d.Departure, d.Destination)
+	}
+	if c := o.Carriers; c != nil {
+		to := ""
+		if c.Final != nil {
+			to = c.Final.Place
+		}
+		st.Carriers = trip(c.CarNumber, c.CarID, c.Time, c.Departure, to)
+	}
+	return st
+}
+
+// carLabels names every car of the fleet, retired ones included.
+func carLabels(ctx context.Context, q core.Querier) (map[int64]string, error) {
+	cars, err := ListCars(ctx, q, true)
+	label := map[int64]string{}
+	for _, c := range cars {
+		label[c.ID] = c.Label
+	}
+	return label, err
+}
+
+// Rituals is the halls' schedule: every order that holds its place (made here or booked for a client order) and every
+// live hold.
+func (p *provider) Rituals(ctx context.Context, q core.Querier, from, to string, now time.Time) ([]core.RitualEntry, error) {
+	orders, err := loadOrdersBare(ctx, q, `WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?, ?, ?, ?, ?) ORDER BY o.id`,
+		from, to, Submitted, Accepted, InProgress, Done, Bumped)
+	if err != nil {
+		return nil, err
+	}
+	label, err := carLabels(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := []core.RitualEntry{}
+	for _, o := range orders {
+		if o.Ritual != nil {
+			out = append(out, core.RitualEntry{State: orderState(o, label), OrgID: o.OrganisationID, OrgName: o.OrganisationName, Deceased: o.Deceased})
+		}
+	}
+	holds, err := holdsBetween(ctx, q, from, to, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range holds {
+		if h.PlaceID != 0 {
+			out = append(out, core.RitualEntry{State: holdState(h), OrgID: h.OrgID, Hold: true})
+		}
+	}
+	return out, nil
+}
+
 // State reads all refs at once (three queries whatever their number): the rituals scheme and the preparation list
 // ask for a week of orders.
 func (p *provider) State(ctx context.Context, q core.Querier, refs []core.BookingRef, now time.Time) (map[core.BookingRef]core.BookingState, error) {
@@ -407,9 +524,9 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 	for i, r := range refs {
 		args[i] = string(r)
 	}
-	// newest live order per ref
-	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
-		append(append([]any{}, args...), Cancelled, Rejected)...)
+	// the newest order per ref; a rejected one counts until the desk books again
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status <> ? ORDER BY o.id`,
+		append(append([]any{}, args...), Cancelled)...)
 	if err != nil {
 		return nil, err
 	}
@@ -417,13 +534,9 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 	for _, o := range list {
 		byRef[o.SourceRef] = o
 	}
-	cars, err := ListCars(ctx, q, true)
+	label, err := carLabels(ctx, q)
 	if err != nil {
 		return nil, err
-	}
-	label := map[int64]string{}
-	for _, c := range cars {
-		label[c.ID] = c.Label
 	}
 	events := map[int64][]Event{}
 	if len(byRef) > 0 {
@@ -450,60 +563,33 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			return nil, err
 		}
 	}
-	holdUntil := map[string]int64{}
-	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+core.Placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
-		append(append([]any{}, args...), now.Unix())...)
+	held := map[string]holdRow{}
+	hrows, err := readHolds(ctx, q, `ref IN (`+core.Placeholders(len(refs))+`) AND until > ?`, append(append([]any{}, args...), now.Unix())...)
 	if err != nil {
 		return nil, err
 	}
-	for hrows.Next() {
-		var ref string
-		var until int64
-		if err := hrows.Scan(&ref, &until); err != nil {
-			hrows.Close()
-			return nil, err
+	for _, h := range hrows {
+		if _, seen := held[h.Ref]; !seen || h.PlaceID != 0 { // the place when the hold has one
+			held[h.Ref] = h
 		}
-		holdUntil[ref] = until
-	}
-	hrows.Close()
-	if err := hrows.Err(); err != nil {
-		return nil, err
-	}
-	trip := func(o Order, car string, id int64, at, from, to string) *core.StateTrip {
-		t := &core.StateTrip{From: from, To: to, Start: at, CarID: id, Plate: CarText(car), CarLabel: label[id]}
-		if end, ok := addMinutes(at, o.TripMinutes); ok {
-			t.End = end
-		}
-		return t
 	}
 	for _, ref := range refs {
 		o, ok := byRef[string(ref)]
 		if !ok {
-			if until := holdUntil[string(ref)]; until > 0 {
-				u := time.Unix(until, 0)
-				out[ref] = core.BookingState{Ref: ref, Status: "hold", StatusLabel: "Зарезервовано", HoldUntil: &u}
+			if h, ok := held[string(ref)]; ok {
+				out[ref] = holdState(h)
 			}
 			continue
 		}
-		st := core.BookingState{Ref: ref, Status: o.Status, StatusLabel: statusNames[o.Status], ServiceDate: o.ServiceDate}
-		if r := o.Ritual; r != nil {
-			st.Ritual = &core.StatePlace{PlaceID: r.PlaceID, Name: r.Place, Start: r.Time, End: r.End()}
-		}
-		if d := o.Delivery; d != nil {
-			st.Delivery = trip(o, d.CarNumber, d.CarID, d.Time, d.Departure, d.Destination)
-		}
-		if c := o.Carriers; c != nil {
-			to := ""
-			if c.Final != nil {
-				to = c.Final.Place
-			}
-			st.Carriers = trip(o, c.CarNumber, c.CarID, c.Time, c.Departure, to)
-		}
+		st := orderState(o, label)
 		for _, e := range events[o.ID] {
 			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
 				continue // the desk's own steps are in the client order's history already
 			}
-			line := e.UserName + ": " + eventLabel(e)
+			line := eventLabel(e)
+			if e.Kind != "bumped" { // whose order took the car is another division's business
+				line = e.UserName + ": " + line
+			}
 			if n := strings.TrimSpace(e.Note); n != "" {
 				line += " — " + strings.ReplaceAll(n, "\n", "; ")
 			}

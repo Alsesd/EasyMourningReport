@@ -75,7 +75,7 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
         {tunnel.error && (
           <div role="alert" className="flex items-start gap-2 border-l-2 border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            <span className="break-words">{tunnel.error}</span>
+            <span className="wrap-break-word">{tunnel.error}</span>
           </div>
         )}
 
@@ -95,7 +95,7 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
         )}
 
         {active ? (
-          <Button variant="destructive" className="min-h-[44px] w-full sm:w-auto" onClick={() => stop.mutate()} disabled={stop.isPending}>
+          <Button variant="destructive" className="min-h-touch w-full sm:w-auto" onClick={() => stop.mutate()} disabled={stop.isPending}>
             {stop.isPending ? "Вимкнення…" : t.stopTunnel}
           </Button>
         ) : (
@@ -123,16 +123,16 @@ export default function TunnelSection({ notify }: AdminSectionProps) {
                 className="h-11"
               />
             </div>
-            <label className="flex items-center gap-2.5 cursor-pointer min-h-[44px] select-none">
+            <label className="flex items-center gap-2.5 cursor-pointer min-h-touch select-none">
               <input
                 type="checkbox"
                 checked={confirmPublic}
                 onChange={(e) => setConfirmPublic(e.target.checked)}
-                className="h-5 w-5 rounded border-border"
+                className="h-5 w-5 rounded-sm border-border"
               />
               <span className="text-sm text-text-main">Підтверджую публічний доступ через тунель</span>
             </label>
-            <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={!confirmPublic || start.isPending}>
+            <Button type="submit" className="min-h-touch w-full sm:w-auto" disabled={!confirmPublic || start.isPending}>
               {start.isPending ? "Підключення…" : t.startTunnel}
             </Button>
           </form>

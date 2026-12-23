@@ -12,7 +12,7 @@ const options: { value: Theme; label: string; icon: typeof Sun }[] = [
 ];
 
 const stepButton =
-  "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control border border-border hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
+  "inline-flex min-h-touch min-w-touch items-center justify-center rounded-control border border-border hover:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40";
 
 /** The menu's enabled items in order. */
 function menuItems(menu: HTMLElement | null): HTMLElement[] {
@@ -110,7 +110,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
         onKeyDown={onTriggerKey}
         title={`${uk.nav.appearance}: ${currentLabel}`}
         className={cn(
-          "inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-sm font-medium text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+          "inline-flex min-h-touch min-w-touch items-center justify-center rounded-control text-sm font-medium text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
           showLabel ? "gap-2 px-3" : "px-2.5",
           isOpen && "bg-surface-raised text-text-main",
         )}
@@ -135,7 +135,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
           onKeyDown={onMenuKey}
           aria-orientation="vertical"
           aria-labelledby={`${menuId}-trigger`}
-          className={cn("z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto", placement === "up" ? "absolute bottom-full left-0 mb-1.5 w-60 origin-bottom-left" : "fixed inset-x-4 top-[calc(var(--app-top)+60px)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1.5 sm:w-60 sm:origin-top-right", "rounded-control border border-border bg-surface py-1 shadow-overlay focus:outline-none")}
+          className={cn("z-50 max-h-[calc(100dvh-6rem)] overflow-y-auto", placement === "up" ? "absolute bottom-full left-0 mb-1.5 w-60 origin-bottom-left" : "fixed inset-x-4 top-[calc(var(--app-top)+60px)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-1.5 sm:w-60 sm:origin-top-right", "rounded-control border border-border bg-surface py-1 shadow-overlay focus:outline-hidden")}
         >
           {options.map((opt) => {
             const Icon = opt.icon;
@@ -152,7 +152,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
                   close();
                 }}
                 className={cn(
-                  "w-full flex items-center px-3 py-2 text-sm text-left min-h-[44px] hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary transition-colors",
+                  "w-full flex items-center px-3 py-2 text-sm text-left min-h-touch hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary transition-colors",
                   isSelected ? "font-semibold text-primary" : "text-text-main"
                 )}
               >
@@ -182,7 +182,7 @@ export function ThemeToggle({ className, placement = "down", showLabel = placeme
                 onClick={() => setScale(DEFAULT_UI_SCALE)}
                 aria-label={uk.nav.uiScaleReset}
                 title={uk.nav.uiScaleReset}
-                className="figure min-h-[44px] flex-1 rounded-control text-sm font-semibold text-text-main hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="figure min-h-touch flex-1 rounded-control text-sm font-semibold text-text-main hover:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span aria-live="polite">{Math.round(scale * 100)}%</span>
               </button>

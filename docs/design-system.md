@@ -38,7 +38,7 @@ Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platfo
 
 ## Colour and depth
 
-`frontend/src/app/index.css` owns the tokens for both themes. `frontend/tailwind.config.js` maps the tokens to utilities and applies opacity modifiers. Keep these references in sync.
+`frontend/src/app/index.css` owns the tokens for both themes. Its `@theme` blocks give the tokens their Tailwind 4 utility names (there is no `tailwind.config.js`); opacity modifiers work on all of them. A new non-colour name also goes into `frontend/src/ui/utils.ts`.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -84,8 +84,10 @@ Use 20px corners for work areas and 12px corners for controls. Keep related rows
 - **Selects** (`ui/Select`): a native select in the look of `Input`. Give rem-sized controls a 44px floor in px (`min-h-[44px]`), because «Вигляд» can shrink a rem size to 80%.
 - **Combobox** (`ui/Combobox`): an ARIA combobox with 44px rows, highlighted matches, a clear button and a «nothing found» line; the caller supplies the matching (transport's product search: any word, prefix of any word, numbers exact, a Latin layout falls back to Ukrainian).
 - **Tabs** inside a page (`ui/ViewTabs`: reports, orders, transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
+- **Day** (`ui/DayPicker`): a button that opens a month calendar (`ui/Calendar`: weeks from Monday, arrow keys, today and tomorrow in one press, or type «8.11»). `strip` shows the next two weeks in sight instead, with the calendar at its end: for a day that is usually near and whose weekday matters. `marks` puts a count under a day.
+- **Time** (`ui/TimeField`): typed («9» → 09:00, «930» → 09:30) or picked from half hours behind the clock button. `ui/TimeGrid` shows times grouped by morning, day and evening; hours before 08:00 and from 17:00 are folded until needed. Use it wherever a fixed set of times is offered.
 - **Plates:** transport's `PlateInput` formats as you type to `АА 1234 ВВ` and converts Latin lookalikes live; car pickers are selects over the fleet.
-- **Maker mark.** Activate the A. tile on login or in the workspace to reveal «made by Alsesd» in place. Escape, focus loss, an outside tap or another activation folds it back. Respect reduced motion.
+- **Maker mark.** No tile is shown. The app's logo and name (`ui/BrandLogo`) link to the start page. A long press on them (550 ms, held still) turns the logo over into the A. tile and goes nowhere. Three quick taps on the tile unfold «made by Alsesd»; three seconds later the credit folds away and the logo returns. An untouched tile turns back after six seconds; Escape or a press elsewhere turns it back at once. Scrolling, a cancelled gesture, a second finger, a right click and ordinary clicks reveal nothing. On the sign-in page the logo leads nowhere but hides the same credit. Respect reduced motion (no turning, the same timing).
 
 ## Motion
 

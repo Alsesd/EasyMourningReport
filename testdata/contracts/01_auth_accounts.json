@@ -124,6 +124,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
@@ -165,6 +166,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
@@ -286,6 +288,14 @@
             "module_title": "Транспорт"
           },
           {
+            "code": "transport.schedule.view",
+            "label": "Перегляд графіка транспорту",
+            "description": "Лише перегляд «Графіка»: зайнятість авто та залів по днях. Замовлень транспорту це не дозволяє.",
+            "scope": "organisation",
+            "module": "transport",
+            "module_title": "Транспорт"
+          },
+          {
             "code": "transport.orders.view_all",
             "label": "Перегляд усіх замовлень транспорту й продукції",
             "description": "Лише перегляд: замовлення транспорту й заявки на продукцію всіх підрозділів, рейси, вантаж, автопарк та історія.",
@@ -348,6 +358,14 @@
             "module": "orders",
             "module_title": "Замовлення",
             "scope": "organisation"
+          },
+          {
+            "code": "orders.settings.manage",
+            "description": "Вести список приватних ритуальних служб і нумерацію договорів підрозділів.",
+            "label": "Налаштування замовлень",
+            "module": "orders",
+            "module_title": "Замовлення",
+            "scope": "platform"
           }
         ]
       }
@@ -369,6 +387,7 @@
             "organisation_name": null,
             "permissions": [
               "management.dashboard.view",
+              "orders.settings.manage",
               "orders.view_all",
               "platform.audit.view",
               "platform.organisations.manage",
@@ -1895,7 +1914,12 @@
           "видалено чернетку замовлення",
           "оформлено замовлення",
           "скориговано замовлення",
-          "скасовано замовлення"
+          "скасовано замовлення",
+          "внесено оплату замовлення",
+          "заброньовано час наперед",
+          "знято нагадування замовлення",
+          "змінено нумерацію договорів",
+          "змінено приватні служби"
         ]
       }
     },

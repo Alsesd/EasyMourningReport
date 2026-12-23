@@ -15,8 +15,20 @@ import (
 // are filled on the printout from the booking (the delivery's pickup, the ritual). The printed contract is rendered by
 // the browser from the order.
 type Details struct {
-	Customer    string `json:"customer"`    // Замовник: ПІБ
-	Certificate string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі, ким видано
+	// The private ritual provider the order comes from (order_providers), chosen by id; its name is kept as it was then.
+	ProviderID int64  `json:"provider_id"`
+	Provider   string `json:"provider"`
+	// For the desk only, never printed: whom to call (Contact alone is enough to book a slot ahead), a second person to
+	// call, the customer's address and the cause of death.
+	Contact        string `json:"contact"`
+	ContactReserve string `json:"contact_reserve"`
+	Address        string `json:"address"`
+	DeathCause     string `json:"death_cause"`
+	// CertificateIssuer is who issued the death certificate; printed after its number (certificateText).
+	CertificateIssuer string `json:"certificate_issuer"`
+	ContractNo        string `json:"contract_no"` // the number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»)
+	Customer          string `json:"customer"`    // Замовник: ПІБ
+	Certificate       string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі
 	// The cemetery: one of the registered places (transport), chosen by id. Its name and address are kept as they were
 	// when chosen (set by the server), so renaming or retiring the place does not change the order.
 	CemeteryID      int64    `json:"cemetery_id"`
@@ -26,7 +38,9 @@ type Details struct {
 	Row             string   `json:"row"`
 	Sector          string   `json:"sector"`
 	Plot            string   `json:"plot"`
-	BurialTime      string   `json:"burial_time"`     // HH:MM; empty: from the booking
+	BurialTime      string   `json:"burial_time"`     // HH:MM; empty: a blank on print
+	GraveSize       string   `json:"grave_size"`      // «Розмір могили»; empty: DefaultGraveSize on print
+	BurialKind      string   `json:"burial_kind"`     // «Вид поховання»; empty: DefaultBurialKind on print
 	GoodsAddress    string   `json:"goods_address"`   // п. 3: where the funeral goods are brought
 	GoodsTime       string   `json:"goods_time"`      // HH:MM
 	BodyAddress     string   `json:"body_address"`    // п. 4: where the coffin is picked up; empty: the delivery's pickup
@@ -39,7 +53,14 @@ type Details struct {
 	Payment         string   `json:"payment"`         // "", "cash", "cashless"
 	ReceiptNo       string   `json:"receipt_no"`
 	ReceiptDate     string   `json:"receipt_date"` // YYYY-MM-DD
+	Signer          string   `json:"signer"`       // who signs for the executor (e.g. «Т.П.Люлько»)
 }
+
+// The grave size and the kind of burial printed when the order leaves them empty (the wording of the owner's form).
+const (
+	DefaultGraveSize  = "стандартний"
+	DefaultBurialKind = "закопування в могилі труни з тілом померлого"
+)
 
 const maxRibbons = 10
 
@@ -51,8 +72,17 @@ func (d Details) clean(errs *fieldErrs) Details {
 			errs.add("Не довше "+strconv.Itoa(max)+" символів", "details", name)
 		}
 	}
+	text("contract_no", &d.ContractNo, 20)
+	if d.ProviderID < 0 {
+		errs.add("Оберіть службу зі списку", "details", "provider_id")
+	}
 	text("customer", &d.Customer, 200)
 	text("certificate", &d.Certificate, 300)
+	text("certificate_issuer", &d.CertificateIssuer, 200)
+	text("death_cause", &d.DeathCause, 300)
+	text("contact", &d.Contact, 100)
+	text("contact_reserve", &d.ContactReserve, 100)
+	text("address", &d.Address, 300)
 	if d.CemeteryID < 0 {
 		errs.add("Оберіть кладовище зі списку", "details", "cemetery_id")
 	}
@@ -60,12 +90,15 @@ func (d Details) clean(errs *fieldErrs) Details {
 	text("row", &d.Row, 20)
 	text("sector", &d.Sector, 20)
 	text("plot", &d.Plot, 20)
+	text("grave_size", &d.GraveSize, 100)
+	text("burial_kind", &d.BurialKind, 200)
 	text("goods_address", &d.GoodsAddress, 300)
 	text("body_address", &d.BodyAddress, 300)
 	text("service_address", &d.ServiceAddress, 300)
 	text("marker", &d.Marker, 1000)
 	text("other", &d.Other, 1000)
 	text("receipt_no", &d.ReceiptNo, 50)
+	text("signer", &d.Signer, 100)
 	// In the form's order, never over a map: the first error is the one the desk is shown.
 	clock := func(name string, t *string) {
 		*t = strings.TrimSpace(*t)
@@ -107,21 +140,39 @@ var detailLabels = []struct {
 	label string
 	get   func(Details) string
 }{
+	{"№ договору", func(d Details) string { return d.ContractNo }},
+	{"Приватна служба", func(d Details) string { return d.Provider }},
 	{"Замовник", func(d Details) string { return d.Customer }},
 	{"Свідоцтво про смерть", func(d Details) string { return d.Certificate }},
+	{"Ким видано", func(d Details) string { return d.CertificateIssuer }},
+	{"Причина смерті", func(d Details) string { return d.DeathCause }},
+	{"Телефон", func(d Details) string { return d.Contact }},
+	{"Запасний контакт", func(d Details) string { return d.ContactReserve }},
+	{"Адреса", func(d Details) string { return d.Address }},
 	{"Кладовище", func(d Details) string { return d.Cemetery }},
 	{"Вулиця", func(d Details) string { return d.Street }},
 	{"Ряд", func(d Details) string { return d.Row }},
 	{"Сектор", func(d Details) string { return d.Sector }},
 	{"Місце", func(d Details) string { return d.Plot }},
 	{"Час поховання", func(d Details) string { return d.BurialTime }},
+	{"Розмір могили", func(d Details) string { return d.GraveSize }},
+	{"Вид поховання", func(d Details) string { return d.BurialKind }},
+	{"Підписує від виконавця", func(d Details) string { return d.Signer }},
 	{"Доставка похоронних речей", func(d Details) string { return joinNonEmpty(d.GoodsAddress, d.GoodsTime) }},
 	{"Подача транспорту для труни", func(d Details) string { return joinNonEmpty(d.BodyAddress, d.BodyTime) }},
 	{"Транспорт для обслуговування", func(d Details) string { return joinNonEmpty(d.ServiceAddress, d.ServiceTime) }},
 	{"Напис на тимчасовій споруді", func(d Details) string { return d.Marker }},
 	{"Написи на стрічках", func(d Details) string { return strings.Join(d.Ribbons, " | ") }},
 	{"Інші зобов’язання", func(d Details) string { return d.Other }},
-	{"Оплата", func(d Details) string { return joinNonEmpty(d.Payment, d.ReceiptNo, d.ReceiptDate) }},
+	{"Оплата", func(d Details) string { return joinNonEmpty(payLabel(d.Payment), d.ReceiptNo, d.ReceiptDate) }},
+}
+
+// certificateText is the certificate as the paper form has it: «номер та дата видачі, ким видано» on one line.
+func certificateText(d Details) string {
+	if d.Certificate == "" || d.CertificateIssuer == "" {
+		return d.Certificate + d.CertificateIssuer
+	}
+	return d.Certificate + ", " + d.CertificateIssuer
 }
 
 func joinNonEmpty(parts ...string) string {
@@ -160,6 +211,14 @@ func detailDiff(a, b Details) []string {
 	return out
 }
 
+// checkChoices checks what is chosen from the lists of other tables: the cemetery and the private provider.
+func (a *api) checkChoices(ctx context.Context, tx *sql.Tx, n *Order, old Order) error {
+	if err := checkProvider(ctx, tx, &n.Details, old.Details); err != nil {
+		return err
+	}
+	return a.checkCemetery(ctx, tx, n, old)
+}
+
 // checkCemetery checks the chosen cemetery against the registered places (through the transport contract) and keeps
 // its name and address on the order. An unchanged choice keeps its snapshot, so an order stays valid when the place is
 // later renamed or retired.
@@ -188,4 +247,15 @@ func (a *api) checkCemetery(ctx context.Context, tx *sql.Tx, n *Order, old Order
 		}
 	}
 	return bad
+}
+
+// payLabel names how an order was paid in the history and the audit log.
+func payLabel(p string) string {
+	switch p {
+	case "cash":
+		return "готівкою (чек)"
+	case "cashless":
+		return "безготівково"
+	}
+	return ""
 }

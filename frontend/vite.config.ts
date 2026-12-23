@@ -2,7 +2,9 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { legacyCss } from "./legacyCss.ts";
 
 // The Go binary serves the production bundle from /static/app/; the dev server serves the app at /
 // and forwards only backend-owned paths. BACKEND_URL points the proxy at another backend port.
@@ -20,7 +22,7 @@ const installed = (name: string): string => {
 };
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), tailwindcss(), legacyCss()],
   base: command === "build" ? "/static/app/" : "/",
   define: {
     __APP_STACK__: JSON.stringify({ react: installed("react"), vite: installed("vite"), tailwind: installed("tailwindcss") }),
@@ -33,8 +35,10 @@ export default defineConfig(({ command }) => ({
   build: {
     outDir: "../internal/assets/static/app",
     emptyOutDir: true,
-    // Vite 8 would raise this to browsers of 2023; staff phones are older, so keep what Vite 6 built for.
-    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+    // The JavaScript runs from Chrome 88 and iOS 14.5; anything older gets the note in index.html. The stylesheet is for
+    // what Tailwind 4 needs, and browsers between the two load the flattened copy that legacyCss() writes.
+    target: ["chrome88", "edge88", "firefox128", "safari14.1"],
+    cssTarget: ["chrome111", "edge111", "firefox128", "safari16.4"],
     rolldownOptions: {
       output: {
         codeSplitting: {

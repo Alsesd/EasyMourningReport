@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"database/sql"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,6 +19,17 @@ const HoldLength = 20 * time.Minute
 
 // BookingRef names the client order a booking belongs to, e.g. "orders:42". The provider stores it and never parses it.
 type BookingRef string
+
+// Link is the page of the client order a ref names. A ref is "<module>:<id>" and the module's page is
+// "/admin/<module>/<id>", so the provider can send a desk to its own order without knowing the module. "" when the ref
+// has another form.
+func (r BookingRef) Link() string {
+	module, id, ok := strings.Cut(string(r), ":")
+	if _, err := strconv.ParseInt(id, 10, 64); !ok || module == "" || err != nil {
+		return ""
+	}
+	return "/admin/" + module + "/" + id
+}
 
 // RitualSlot is the farewell: a mourning house or a morgue from Start ("HH:MM").
 type RitualSlot struct {
@@ -53,6 +66,9 @@ type BookingRequest struct {
 	// Prev, on Amend, is what the asking order held before this change. What is the same in both was not touched by
 	// the caller, so the provider keeps its own current value (a dispatcher may have changed it since).
 	Prev *BookingRequest
+	// Again, on Amend, sends a booking that lost its resources (BookingState.Attention) once more even when nothing in it
+	// was changed.
+	Again bool
 }
 
 // BusySpan is a stretch a resource is taken. Hold marks a draft's 20-minute reservation; Mine one of the asking
@@ -111,6 +127,10 @@ type BookingState struct {
 	HoldUntil   *time.Time // a draft's live hold; nil when none or expired
 	// Changes are the provider's history lines made by others after the booking (dispatcher, override), newest last.
 	Changes []string
+	// Attention: the booking was refused or lost its car, and nothing happens until the asker books again (Amend). A
+	// refused booking holds nothing, so it comes without places and trips. Note is the provider's reason or last reply.
+	Attention bool
+	Note      string
 }
 
 // StatePlace is a place in a booking state.
@@ -129,6 +149,17 @@ type StateTrip struct {
 	CarLabel   string
 }
 
+// RitualEntry is one use of a hall or a morgue in the provider's schedule, whatever it comes from: a booked client order
+// (State.Ref names it), an order made in the provider's own form (no ref), or a hold or reservation (Hold). State.Ritual
+// is always set. The reader decides whose names it may show.
+type RitualEntry struct {
+	State    BookingState
+	OrgID    int64
+	OrgName  string
+	Deceased string // empty for holds: the asking module knows whom its order is for
+	Hold     bool
+}
+
 // Bookings is what the owner of cars and places offers to other modules.
 type Bookings interface {
 	// Availability lists the day's places and cars; exclude is the asking order (its own hold/booking is Mine);
@@ -137,15 +168,21 @@ type Bookings interface {
 	// Hold reserves the request's place and cars until now+HoldLength, replacing the ref's earlier hold. A taken
 	// resource returns *BookingConflict and holds nothing.
 	Hold(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) (until time.Time, err error)
-	// Release drops the ref's hold (no error when there is none).
+	// Reserve keeps only the request's ritual place, until the end of the service date, replacing the ref's earlier hold.
+	// Cars are never kept this long: a held car refuses everybody, a military order included.
+	Reserve(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) (until time.Time, err error)
+	// Release drops the ref's hold or reservation (no error when there is none).
 	Release(ctx context.Context, tx *sql.Tx, ref BookingRef) error
 	// Confirm books the request with every normal check (a taken resource: *BookingConflict) and drops the hold.
 	Confirm(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) error
 	// Amend changes a confirmed booking with the normal checks; reason goes to the provider's history. It returns
-	// the lines describing what changed.
+	// the lines describing what changed. A refused booking (Attention) is booked anew.
 	Amend(ctx context.Context, tx *sql.Tx, req BookingRequest, reason string, now time.Time) ([]string, error)
 	// Cancel cancels a confirmed booking.
 	Cancel(ctx context.Context, tx *sql.Tx, ref BookingRef, reason string, by *Caller, ip string, now time.Time) error
-	// State reads the live bookings of refs (missing refs are absent from the map).
+	// Rituals lists every use of the halls and morgues with a service date in [from, to], from whatever source.
+	Rituals(ctx context.Context, q Querier, from, to string, now time.Time) ([]RitualEntry, error)
+	// State reads the live bookings of refs (missing refs are absent from the map). A hold comes with Status "hold" and
+	// the place it keeps.
 	State(ctx context.Context, q Querier, refs []BookingRef, now time.Time) (map[BookingRef]BookingState, error)
 }

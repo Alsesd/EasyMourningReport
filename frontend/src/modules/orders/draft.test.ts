@@ -19,6 +19,7 @@ function serverOrder(items: { id: number; product_id: number }[]): Order {
       prepared_by: "",
       sum_cents: 25000,
       catalog_price_cents: 25000,
+      free_price: false,
       due: "",
       overdue: false,
     })),

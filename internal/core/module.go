@@ -80,6 +80,8 @@ type CatalogProduct struct {
 	Kind string
 	// PriceCents is the product's latest actual price in integer cents; nil when it has none.
 	PriceCents *int64
+	// FreePrice marks a product without a fixed price: whoever orders it types the amount (PriceCents is nil).
+	FreePrice bool
 }
 
 // Module is everything the platform needs to know about a feature module.

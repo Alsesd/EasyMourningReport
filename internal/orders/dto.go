@@ -12,8 +12,9 @@ import (
 type itemDTO struct {
 	Item
 	SumCents          int64  `json:"sum_cents"`
-	CatalogPriceCents *int64 `json:"catalog_price_cents"` // the catalogue's price now (nil: not in the catalogue any more)
-	Due               string `json:"due"`                 // the effective ready-by time: its own, else the order's first booked time
+	CatalogPriceCents *int64 `json:"catalog_price_cents"`  // the catalogue's price now (nil: not in the catalogue any more)
+	FreePrice         bool   `json:"free_price,omitempty"` // the desk types this line's price
+	Due               string `json:"due"`                  // the effective ready-by time: its own, else the order's first booked time
 	Overdue           bool   `json:"overdue"`
 }
 
@@ -41,6 +42,10 @@ type transportDTO struct {
 	Delivery    *tripDTO  `json:"delivery"`
 	Carriers    *tripDTO  `json:"carriers"`
 	Changes     []string  `json:"changes"`
+	// NeedsAction: the dispatcher refused the booking or a military order took its car; the desk must book again. Note
+	// is the reason.
+	NeedsAction bool   `json:"needs_action"`
+	Note        string `json:"note"`
 }
 
 type orderDTO struct {
@@ -67,6 +72,10 @@ type orderDTO struct {
 	UpdatedAt        int64         `json:"updated_at"`
 	PlacedAt         int64         `json:"placed_at"`
 	HoldUntil        *int64        `json:"hold_until"`
+	Reserved         bool          `json:"reserved"`    // booked ahead: hold_until is the end of the service date
+	Reservation      *placeDTO     `json:"reservation"` // the hall it really keeps (nil: a slot without a hall)
+	ReserveNote      string        `json:"reserve_note,omitempty"`
+	Short            bool          `json:"short"` // placed, problems is what is still to fill in
 	Stale            bool          `json:"stale"`
 	Problems         []Problem     `json:"problems"`
 	Transport        *transportDTO `json:"transport"`
@@ -110,16 +119,21 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 	d.FirstTime = firstTime(o, st)
 	if o.Status == Draft {
 		d.Problems = problems(o)
-		d.Stale = now.Sub(time.Unix(o.UpdatedAt, 0)) > 7*24*time.Hour
-		if o.HoldUntil > now.Unix() {
-			u := o.HoldUntil
-			d.HoldUntil = &u
+		d.Stale = !o.Reserved && now.Sub(time.Unix(o.UpdatedAt, 0)) > 7*24*time.Hour
+	} else if o.Status == Placed && o.Short {
+		d.Short, d.Problems = true, missing(o)
+	}
+	if o.HoldUntil > now.Unix() {
+		u := o.HoldUntil
+		d.HoldUntil, d.Reserved = &u, o.Reserved
+		if st != nil && st.Status == "hold" && o.Reserved && st.Ritual != nil {
+			d.Reservation = &placeDTO{st.Ritual.PlaceID, st.Ritual.Name, st.Ritual.Start, st.Ritual.End}
 		}
 	}
 	for _, it := range o.Items {
 		x := itemDTO{Item: it, SumCents: it.Sum(), Due: it.ReadyBy}
 		if p, ok := catalog[it.ProductID]; ok {
-			x.CatalogPriceCents = p.PriceCents
+			x.CatalogPriceCents, x.FreePrice = p.PriceCents, p.FreePrice
 		}
 		if it.Kind != core.ProductService {
 			d.GoodsCount++
@@ -140,7 +154,8 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 		d.Items = append(d.Items, x)
 	}
 	if st != nil && st.Status != "hold" {
-		t := &transportDTO{Status: st.Status, StatusLabel: st.StatusLabel, Changes: st.Changes}
+		t := &transportDTO{Status: st.Status, StatusLabel: st.StatusLabel, Changes: st.Changes,
+			NeedsAction: st.Attention && o.Status == Placed, Note: st.Note}
 		if t.Changes == nil {
 			t.Changes = []string{}
 		}

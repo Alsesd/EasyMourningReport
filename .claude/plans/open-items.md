@@ -13,7 +13,13 @@ fixes are under way in parallel, so re-check an item before starting it.
 - **Two ways to book a car**: a desk with both `orders.create` and `transport.orders.create` can enter one funeral in
   «Транспорт» and in «Замовлення». The order-desk plan was to hide the transport form for roles with `orders.create`
   once the desk works; it is still shown.
-- **Old-style transport orders in «Обряди»**: not shown (no goods, no sum). Default accepted for the dev test only.
+- **Contract numbers** are per division (built 2026-12-23 on an assumption): one company-wide sequence instead?
+- **«Неробочі дні»**: branch `feature/report-days-off` (2026-12-19) lets a reviewer mark days as not worked. Not merged on
+  2026-12-23, because the owner's recorded rule is that there are no days off. Merge or drop?
+- **Notifications, second half**: the guided set-up, «Мої пристрої» and the service worker part of
+  `.claude/plans/reliable-notifications.md` (Task 2) are not started; the server half is in `dev`.
+- **Slots booked ahead** hold the hall to the end of the day with no expiry and no limit; the names of the four private
+  providers are to be entered by the administrator.
 - **Holds** can be extended without limit (each press is logged). Accepted as a default for the dev test only.
 - **Default grants**: no built-in role gets `transport.orders.create` or any `orders.*`; an administrator must edit roles
   on a fresh install. Document as intended or add grants?
@@ -27,7 +33,7 @@ fixes are under way in parallel, so re-check an item before starting it.
 - **Product search**: order by how often the desk orders a product (no data for it yet); a one-typo stage; a copy of
   the catalogue in IndexedDB for an instant start offline.
 - **`closed` status of a client order** when transport finishes the funeral (only draft, placed, cancelled exist).
-- **Division filter** in «Замовлення» and «Підготовка» for `orders.view_all` (the API takes `organisation_id`).
+- **Division filter** in «Підготовка» («Замовлення» has one since 2026-12-23) for `orders.view_all` (the API takes `organisation_id`).
 - **Clearing a car** in the dispatcher's assignment: an absent or null `car_id` keeps the car.
 - **A stored note on a goods run**: the note of a status change goes only into the desks' notification.
 - **Products by category**: `products.kind` (goods, service) can become a category id later without changing orders.
@@ -40,8 +46,7 @@ fixes are under way in parallel, so re-check an item before starting it.
 - **Prices are snapshots** on request items and order lines: a mid-month price change must not rewrite an order.
 - **The desk's car is required** on a transport order (owner), and there is **no 15:00 cutoff**: late orders are never blocked.
 - **A military order never takes a goods run's car**: runs have no `bumped` state. It also never takes a hall.
-- **«Коригування» (orders) keeps every check; «Коригувати» (transport override) skips them.** Two different actions; the
-  review found the labels too close (below).
+- **«Коригування» (orders) keeps every check; «Змінити вручну» (transport override, «Коригувати» before) skips them.**
 - **A hold is dropped when the choice changes**, never silently re-held, so the desk always knows what is reserved.
 - Why modules talk through an interface and not HTTP: `docs/adr/0005-booking-contract-between-modules.md`.
 
@@ -49,25 +54,16 @@ fixes are under way in parallel, so re-check an item before starting it.
 
 Numbers refer to `.claude/notes/review-2026-12-19-userstories-ux-arch.md`, which has the details and file references.
 Done since then: failed loads have an error and retry (UX 1), one business "today" (2), numbers kept after a revision
-conflict (5), «Готово» jumps to the refused field (6, in part), DEV bar offset (8c), dashboard month in the URL (15, in part),
+conflict (5), DEV bar offset (8c), dashboard month in the URL (15, in part),
 no press motion on buttons (22, in part), a CI guard against DEV markers on `main` (architecture 1, in part), API and ADR docs (12).
 
-UX, first priority:
-- 3: tell the store that its day was unlocked, with an optional reason.
-- 4: a bumped order: link to its day, name the interval, tell the dispatcher when it was accepted, history for the desk.
-- 6: offer free alternatives when a hall or car is taken; warn 2 minutes before a hold ends.
-- 7: one entry point for booking a car (question above).
-- 8: errors as `role="alert"` in `ui/Notice`; server field errors on the fields; the transport form lists every problem.
-- 8a: errors before the user did anything; placed orders above old drafts; 44px hit areas for radios and checkboxes.
-- 8b: «Схема виносу» as cards on phones.
+Built on 2026-12-23 (workflow and forms; principle: whoever has to act next is told, taken to the right place and can finish it
+there): UX 3, 4, 6, 7 (softer variant: the transport form points desks to «Замовлення»), 8, 8a, 8b, 9, 11, 12 (without export), 13, 16
+(footer), 17, 18 (404 page), 19 (order filters) and the wording. A rejected client order could not be booked again at all before.
 
 UX, second priority:
-- 9 previous/next day and a «без звіту» filter for reviewers; 10 shorter transport form on phones; 11 one primary action
-  on the dispatcher's card; 12 audit log (strings in i18n, date range, more than 200 entries, export); 13 password
-  generator, search and "active only" in «Користувачі»; 14 a division manager's view of their staff's sessions; 15
-  comparison with the previous month; 16 «Збережено о» in the store's footer and a guard when switching days; 17 a title
-  per admin section; 18 `ui/EmptyState` is unused, no 404 page; 19 order filters, a stricter check before print.
-- Wording: «Статус: Надіслано» next to «Оформлене»; «Коригувати» against «Коригування»; «Готово до» next to «Готово».
+- 10 shorter transport form on phones; 12 audit log export; 14 a division manager's view of their staff's sessions; 15
+  comparison with the previous month; 19 a stricter check before print.
 
 UX, polish: 20 copy yesterday, favourites, import preview, effective-dated prices; 21 device setup in the account menu;
 22 archive icon for divisions; 23 «Ще» in a full bottom bar; 24 a driver's day sheet, bearer double-booking warning.
@@ -89,8 +85,7 @@ Verdict: stay on SQLite (a remote Postgres such as Neon makes a day save about 6
 Reconsider with a second app server or over about 100 writes a second (ADR 0003). Fixed at once: a desk's correction undoing the
 dispatcher's change, the board reading every delivered request, products in orders deleted for good, two dashboard queries.
 
-- **Litestream to R2** (about a second of lost data instead of up to an hour): approved by the owner on 2026-12-23. Rehearse a
-  restore before it runs in production.
+- **Litestream**: dropped for encrypted restic copies every 5 minutes (owner, 2026-12-23): Litestream 0.5 has no client-side encryption.
 - A desk's transport order edit has no stale-form check (product requests have one through `updated_at`).
 - Month and day reads run several SELECTs without one read transaction: a total can differ from its days during a save.
 - The hourly backup hashes every row to see whether anything changed (`fingerprint()`): 26 s on a 1 GB database.

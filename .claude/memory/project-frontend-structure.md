@@ -14,3 +14,9 @@ Tailwind colours via CSS-variable tokens; `schema.d.ts` edited by hand with ever
 (sidebar+mobile bar+bell); the store report `/report` renders INSIDE the shell (absolute path, pathless layout route
 in App.tsx; 2026-11-08 owner: the standalone page had no way back to other tabs). `layout: "standalone"` (no menu) is used
 by the printed contract `/print/order/:id` (orders).
+
+**Browser floor (owner, 2026-12-23):** new major versions (Tailwind 4 and others) are wanted; do not hold them back for old phones, but old phones
+need a fallback. The main stylesheet needs Chrome 111 / iOS 16.4; Chrome 88+ and iOS 14.5+ load the generated `*.legacy.css`; older ones see a note.
+**How to apply:** take Dependabot majors after comparing screenshots of the old and new build on the test data. After CSS changes that use new
+features, look at the page in an old Chromium: `storage.googleapis.com/chromium-browser-snapshots/Linux_x64/<827102 = 88, 972765 = 100>/chrome-linux.zip`.
+Old headless Chrome kills the page on the Badging API ("Page crashed"), which is not our bug: run it with `--single-process`. Old Safari cannot be run here.
