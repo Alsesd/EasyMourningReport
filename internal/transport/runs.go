@@ -160,6 +160,31 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 	return out, nil
 }
 
+// CountRunsByDay counts the runs that are not cancelled of each day in [from, to] (orgID > 0: only runs with a stop
+// of this organisation).
+func CountRunsByDay(ctx context.Context, q core.Querier, from, to string, orgID int64) (map[string]int, error) {
+	where, args := "r.service_date >= ? AND r.service_date <= ? AND r.status != ?", []any{from, to, RunCancelled}
+	if orgID != 0 {
+		where += " AND EXISTS (SELECT 1 FROM transport_run_stops s WHERE s.run_id = r.id AND s.organisation_id = ?)"
+		args = append(args, orgID)
+	}
+	rows, err := q.QueryContext(ctx, "SELECT r.service_date, COUNT(*) FROM transport_runs r WHERE "+where+" GROUP BY r.service_date", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var day string
+		var n int
+		if err := rows.Scan(&day, &n); err != nil {
+			return nil, err
+		}
+		out[day] = n
+	}
+	return out, rows.Err()
+}
+
 // GetRun returns one run or ErrRunNotFound.
 func GetRun(ctx context.Context, q core.Querier, id int64) (Run, error) {
 	l, err := ListRuns(ctx, q, RunFilter{ID: id})

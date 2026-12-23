@@ -398,14 +398,12 @@ func (a *api) listTransportDays(w http.ResponseWriter, r *http.Request, p *core.
 		return byDate[date]
 	}
 	// Days with only goods runs or only open product requests appear too.
-	runs, err := ListRuns(r.Context(), a.Read, RunFilter{From: filter.From, To: filter.To, OrganisationID: filter.OrganisationID})
+	runs, err := CountRunsByDay(r.Context(), a.Read, filter.From, filter.To, filter.OrganisationID)
 	if err != nil {
 		return err
 	}
-	for _, run := range runs {
-		if run.Status != RunCancelled {
-			day(run.ServiceDate).Runs++
-		}
+	for date, n := range runs {
+		day(date).Runs = n
 	}
 	where, args := "WHERE r.status = ? AND r.need_date >= ? AND r.need_date <= ?", []any{RequestSubmitted, filter.From, filter.To}
 	if filter.OrganisationID != 0 {
