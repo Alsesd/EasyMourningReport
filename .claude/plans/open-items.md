@@ -89,10 +89,19 @@ Verdict: stay on SQLite (a remote Postgres such as Neon makes a day save about 6
 Reconsider with a second app server or over about 100 writes a second (ADR 0003). Fixed at once: a desk's correction undoing the
 dispatcher's change, the board reading every delivered request, products in orders deleted for good, two dashboard queries.
 
-- **Owner:** drop five unused or duplicate indexes (`ix_audit_log_ts`, `ix_audit_log_login`, `ix_reports_store_id`,
-  `ix_product_prices_product_id`, `ix_reports_status`)? About 10 % of a large file; it bends "nothing is ever dropped".
-- **Owner:** Litestream to R2 (about a second of lost data instead of up to an hour) for one more process?
+- **Litestream to R2** (about a second of lost data instead of up to an hour): approved by the owner on 2026-12-23. Rehearse a
+  restore before it runs in production.
 - A desk's transport order edit has no stale-form check (product requests have one through `updated_at`).
 - Month and day reads run several SELECTs without one read transaction: a total can differ from its days during a save.
 - The hourly backup hashes every row to see whether anything changed (`fingerprint()`): 26 s on a 1 GB database.
 - Permissions are checked before the write transaction, so a write already queued while its account is disabled still lands.
+
+## Open from the frontend speed study of 2026-12-23
+
+Cold load on a slow phone is network, not CPU. Cloudflare already serves the files as brotli (checked), so origin compression is
+not needed. No server work is worth moving to the browser; no bootstrap endpoint, SSE or list virtualisation for now.
+
+- Preload the shell and landing chunks (about 0.5 s sooner to data, first paint about 0.3 s later on a slow phone).
+- Prefetch a section on `pointerdown` or hover (first visit to a section waits 0.8 to 1.4 s); needs a `preload` on `ModuleRoute`.
+- Load the report's `days` and today's form in parallel (about 0.16 s).
+- `BoardPanel` `NEXT_RUN` and the trip and ritual lengths in `timesheet.ts` repeat server rules: have the API return them.

@@ -125,8 +125,8 @@ export function BookingSection({
   const places = availability?.places ?? [];
   const cars = availability?.cars ?? [];
   const ritualPlaces = places.filter((p) => p.kind === "mourning_house" || p.kind === "morgue");
-  const ritualMinutes = availability?.ritual_minutes ?? 120;
-  const tripMinutes = availability?.trip_minutes ?? 60;
+  const ritualMinutes = availability?.ritual_minutes ?? 60;
+  const tripMinutes = availability?.trip_minutes ?? 120;
   const chosenPlace = places.find((p) => p.id === b.ritual?.place_id);
   const startTaken = Boolean(b.ritual?.start && chosenPlace && !chosenPlace.free_starts.includes(b.ritual.start));
 

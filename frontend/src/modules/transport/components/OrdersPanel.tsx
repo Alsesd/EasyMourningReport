@@ -148,12 +148,6 @@ export function OrdersPanel() {
     refetchInterval: POLL_MS, // the desks' notification: the dispatcher's reply shows up by itself
   });
   const stripRange = { from: start, to: shiftDay(start, STRIP_LENGTH - 1) };
-  const strip = useQuery({
-    queryKey: ["transport", "days", stripRange],
-    queryFn: () => transportApi.days(stripRange),
-    refetchInterval: POLL_MS,
-    enabled: mode === "day",
-  });
   // Unclosed orders of past days and orders in work on the days ahead, whatever day is shown.
   const overviewRange = { from: shiftDay(today, -LOOK_BACK), to: shiftDay(today, LOOK_AHEAD) };
   const overview = useQuery({
@@ -161,7 +155,16 @@ export function OrdersPanel() {
     queryFn: () => transportApi.days(overviewRange),
     refetchInterval: POLL_MS,
   });
-  const stripCounts = useMemo(() => byDay(strip.data), [strip.data]);
+  // The strip normally lies inside the overview; only a day far from today needs a request of its own.
+  const stripInside = stripRange.from >= overviewRange.from && stripRange.to <= overviewRange.to;
+  const strip = useQuery({
+    queryKey: ["transport", "days", stripRange],
+    queryFn: () => transportApi.days(stripRange),
+    refetchInterval: POLL_MS,
+    enabled: mode === "day" && !stripInside,
+  });
+  const stripDays = stripInside ? overview.data : strip.data;
+  const stripCounts = useMemo(() => byDay(stripDays), [stripDays]);
   const overdueDays = (overview.data ?? []).filter((d) => d.date < today && d.open > 0);
   const overdueCount = overdueDays.reduce((n, d) => n + d.open, 0);
   const aheadDays = (overview.data ?? []).filter((d) => d.date > today && d.open > 0);

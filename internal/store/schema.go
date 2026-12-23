@@ -377,6 +377,10 @@ var goOwnedColumnIndexes = []string{
 	`CREATE INDEX IF NOT EXISTS ix_transport_events_bumped ON transport_order_events (ts) WHERE kind = 'bumped'`,
 }
 
+// droppedIndexes are indexes of older databases that no query uses, or that repeat a UNIQUE constraint (owner's decision,
+// 2026-12-23). Only indexes may be listed here: tables, columns and rows are never dropped.
+var droppedIndexes = []string{"ix_audit_log_ts", "ix_audit_log_login", "ix_reports_store_id", "ix_product_prices_product_id", "ix_reports_status"}
+
 func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 	var n int
 	if err := tx.QueryRow("SELECT COUNT(*) FROM pragma_table_info(?) WHERE name = ?", c.table, c.column).Scan(&n); err != nil {
@@ -481,6 +485,11 @@ func (s *Store) EnsureSchema() error {
 	for _, ddl := range goOwnedColumnIndexes {
 		if _, err := tx.Exec(ddl); err != nil {
 			return fmt.Errorf("go-owned column index: %w", err)
+		}
+	}
+	for _, name := range droppedIndexes {
+		if _, err := tx.Exec("DROP INDEX IF EXISTS " + name); err != nil {
+			return fmt.Errorf("drop index %s: %w", name, err)
 		}
 	}
 	return tx.Commit()

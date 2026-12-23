@@ -649,3 +649,37 @@ func TestOrderIndexesReachAnOlderDatabaseAndAreUsed(t *testing.T) {
 		}
 	}
 }
+
+// An older database loses the indexes nothing uses, and its rows stay; the UNIQUE constraints serve the lookups they repeated.
+func TestUnusedIndexesAreDropped(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`CREATE INDEX ix_audit_log_ts ON audit_log (ts); CREATE INDEX ix_audit_log_login ON audit_log (login);
+		CREATE INDEX ix_reports_store_id ON reports (store_id); CREATE INDEX ix_product_prices_product_id ON product_prices (product_id);
+		CREATE INDEX ix_reports_status ON reports (status);
+		INSERT INTO audit_log (ts, login, role, action, detail, ip) VALUES ('2026-12-01 00:00:00', 'a', 'r', 'x', '', '')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range droppedIndexes {
+		var n int
+		if err := s.R.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name = ?", name).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d left (%v)", name, n, err)
+		}
+	}
+	var rows int
+	if err := s.R.QueryRow("SELECT COUNT(*) FROM audit_log").Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("audit rows: %d (%v)", rows, err)
+	}
+	for _, q := range []string{"SELECT id FROM reports WHERE store_id = 1", "SELECT id FROM product_prices WHERE product_id = 1"} {
+		var id, parent, unused int
+		var detail string
+		if err := s.R.QueryRow("EXPLAIN QUERY PLAN "+q).Scan(&id, &parent, &unused, &detail); err != nil || !strings.Contains(detail, "sqlite_autoindex_") {
+			t.Errorf("%s: %s (%v)", q, detail, err)
+		}
+	}
+}
