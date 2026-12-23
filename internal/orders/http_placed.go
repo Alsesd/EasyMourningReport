@@ -94,9 +94,7 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if err := checkRevision(o, in.Revision, a.zone()); err != nil {
 			return err
 		}
-		// Filling in what a short order left out is no correction: it needs no reason.
-		filling := o.Short && reason == ""
-		if n := utf8.RuneCountInString(reason); !filling && (n < 3 || n > 500) {
+		if n := utf8.RuneCountInString(reason); reason != "" && (n < 3 || n > 500) {
 			return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "reason"}, Msg: "Причина коригування — від 3 до 500 символів", Type: "value_error"}}}
 		}
 		booked, err := a.booked(r.Context(), tx, o)
@@ -110,6 +108,13 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if err := a.checkChoices(r.Context(), tx, &n, o); err != nil {
 			return err
 		}
+		if n.Details.ContractNo == "" { // a placed contract keeps its number
+			n.Details.ContractNo = o.Details.ContractNo
+		}
+		filling := reason == ""
+		if filling && !(o.Short && onlyFills(o, n)) {
+			return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "reason"}, Msg: "Змінено те, що вже є в договорі: вкажіть причину через «Коригування»", Type: "value_error"}}}
+		}
 		if ps := correctionProblems(o, n, booked); len(ps) > 0 {
 			return problemsError(ps)
 		}
@@ -122,11 +127,8 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
-		case incomplete(o) && !booked:
+		case !booked && a.Bookings != nil:
 			// Its transport was never booked: book it now that the choice is complete, else keep the hall.
-			if a.Bookings == nil {
-				return errNoBook
-			}
 			if err := a.bookOrKeep(r.Context(), tx, n, c, ip, now); err != nil {
 				return err
 			}
@@ -140,11 +142,6 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 			// (another car, a moved time) stay as they are, and an order already on the road can still be corrected.
 		case a.Bookings == nil:
 			return errNoBook
-		case o.Booking.Empty():
-			if err := a.Bookings.Confirm(r.Context(), tx, request(n, c, ip), now); err != nil {
-				return bookingErr(err)
-			}
-			lines = append(lines, "Заброньовано транспорт")
 		case n.Booking.Empty():
 			if err := a.Bookings.Cancel(r.Context(), tx, o.Ref(), reason, c, ip, now); err != nil {
 				return bookingErr(err)

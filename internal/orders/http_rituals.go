@@ -1,6 +1,7 @@
 package orders
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"sort"
@@ -57,7 +58,9 @@ func (a *api) rituals(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 // orders, reservations or transport; a new origin (a crematorium's own list, say) is one more function in a.sources.
 type ritualSource func(ctx context.Context, c *core.Caller, org *int64, from, to string) ([]ritualDTO, error)
 
-func (a *api) sources() []ritualSource { return []ritualSource{a.hallRituals, a.slotsWithoutHall} }
+func (a *api) sources() []ritualSource {
+	return []ritualSource{a.hallRituals, a.slotsWithoutHall, a.ordersWithoutHall}
+}
 
 func (a *api) schedule(ctx context.Context, c *core.Caller, org *int64, from, to string) ([]ritualDTO, error) {
 	out := []ritualDTO{}
@@ -148,6 +151,39 @@ func (a *api) slotsWithoutHall(ctx context.Context, c *core.Caller, org *int64, 
 		}
 		d := ritualDTO{Date: o.ServiceDate, Start: r.Start, End: hourAfter(r.Start), Route: []string{}, Cars: []string{},
 			Mine: c.Org != nil && c.Org.ID == o.OrgID, Status: "hold"}
+		a.describe(&d, o, c)
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// ordersWithoutHall is the placed orders that take no hall: they stand at the hour the organiser arrives (п. 5 of the
+// contract) or the burial, so that a day shows every funeral.
+func (a *api) ordersWithoutHall(ctx context.Context, c *core.Caller, org *int64, from, to string) ([]ritualDTO, error) {
+	where, args := "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status = ?", []any{from, to, Placed}
+	if org != nil {
+		where, args = where+" AND o.organisation_id = ?", append(args, *org)
+	}
+	list, err := listOrders(ctx, a.Read, where+" ORDER BY o.id", args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []ritualDTO
+	for _, o := range list {
+		start := cmp.Or(o.Details.ServiceTime, o.Details.BurialTime, firstTime(o, nil))
+		if r := o.Booking.Ritual; start == "" || (r != nil && r.Start != "") {
+			continue
+		}
+		d := ritualDTO{Date: o.ServiceDate, Start: start, End: hourAfter(start), Route: []string{}, Cars: []string{},
+			Mine: c.Org != nil && c.Org.ID == o.OrgID, Status: "none"}
+		for _, p := range []string{o.Details.ServiceAddress, o.Details.Cemetery} {
+			if p != "" {
+				d.Route = append(d.Route, p)
+			}
+		}
+		if o.Short {
+			d.StatusLabel = "Зал і транспорт не призначено"
+		}
 		a.describe(&d, o, c)
 		out = append(out, d)
 	}

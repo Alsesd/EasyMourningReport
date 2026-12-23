@@ -76,7 +76,7 @@ export function Contract({ order }: { order: Order }) {
   const bodyAddress = d.body_address || tr?.delivery?.from || b.delivery?.departure || "";
   const bodyTime = d.body_time || b.delivery?.time || "";
   const serviceAddress = d.service_address || tr?.ritual?.name || "";
-  const serviceTime = d.service_time || tr?.ritual?.start || b.ritual?.start || "";
+  const serviceTime = d.service_time || tr?.ritual?.start || b.ritual?.start || (serviceAddress ? d.burial_time : "");
   const signed = order.placed_at ? isoOf(order.placed_at) : "";
 
   return (

@@ -351,7 +351,7 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	// create returns the draft it already made.
 	{"orders", "client_key", "TEXT NOT NULL DEFAULT ''"},
 	// reserved: the hall and the slot are booked ahead, to the end of the service date (hold_until), not for 20 minutes.
-	// short: placed with parts still to fill in; the desk is reminded until they are, or until it says nothing is needed.
+	// short: placed, its hall or cars still to choose; the desk is reminded until they are, or until it says nothing is needed.
 	{"orders", "reserved", "INTEGER NOT NULL DEFAULT 0"},
 	{"orders", "short", "INTEGER NOT NULL DEFAULT 0"},
 	// A role's start page: an internal app path ("/admin/reports"); '' = the automatic choice.

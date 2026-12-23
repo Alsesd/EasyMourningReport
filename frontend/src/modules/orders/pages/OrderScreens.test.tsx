@@ -78,6 +78,9 @@ function order(over: Partial<Order> = {}): Order {
   };
 }
 
+/** A 422 of «Готово» on one field. */
+const refusal = (loc: string[], msg: string) => [422, { detail: "Некоректні дані запиту.", errors: [{ loc: ["body", ...loc], msg }] }];
+
 function renderAt(path: string, routes: Record<string, unknown>, visited: Order[] = []): Call[] {
   const calls = mockFetch({ "GET /api/v1/session": session, "GET /api/v1/orders/catalog": catalog, "GET /api/v1/orders/availability": availability, ...routes });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -183,11 +186,14 @@ describe("order desk", () => {
   });
 
   it("lists what is missing instead of placing an incomplete draft", async () => {
-    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [{ field: "deceased", message: "Вкажіть ПІБ померлого" }] }) });
+    renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": order({ problems: [{ field: "deceased", message: "Вкажіть ПІБ померлого" }] }),
+      "POST /api/v1/orders/5/complete": refusal(["deceased"], "Вкажіть ПІБ померлого"),
+    });
+    expect(await screen.findByText("Для підпису ще: 1")).toBeDefined();
     fireEvent.click(await screen.findByRole("button", { name: "Готово" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Вкажіть ПІБ померлого");
-    expect(calls.some((c) => c.url.includes("/complete"))).toBe(false);
   });
 
   describe("on a phone", () => {
@@ -198,20 +204,31 @@ describe("order desk", () => {
 
     it("walks the four steps with Назад / Далі and names the step of a problem at «Готово»", async () => {
       phone();
-      const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [{ field: "booking.ritual.place_id", message: "Оберіть місце" }] }) });
+      renderAt("/admin/orders/5", {
+        "GET /api/v1/orders/5": order({ problems: [{ field: "details.cemetery_id", message: "Оберіть кладовище" }] }),
+        "POST /api/v1/orders/5/complete": refusal(["details", "cemetery_id"], "Оберіть кладовище"),
+      });
       expect(await screen.findByText("Крок 1 з 4 · Хто")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Готово" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Далі" }));
-      expect(screen.getByText("Крок 2 з 4 · Обряд і транспорт")).toBeTruthy();
+      expect(screen.getByText("Крок 2 з 4 · Дата й місце")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Крок 3: Товари й послуги" }));
       expect(screen.getByText("Крок 3 з 4 · Товари й послуги")).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Далі" }));
       fireEvent.click(screen.getByRole("button", { name: "Готово" }));
-      const jump = await screen.findByRole("button", { name: /Обряд і транспорт: Оберіть місце/ });
-      expect(calls.some((c) => c.url.includes("/complete"))).toBe(false);
+      const jump = await screen.findByRole("button", { name: /Дата й місце: Оберіть кладовище/ });
       fireEvent.click(jump);
-      expect(screen.getByText("Крок 2 з 4 · Обряд і транспорт")).toBeTruthy();
+      expect(screen.getByText("Крок 2 з 4 · Дата й місце")).toBeTruthy();
+    });
+
+    it("offers «Готово» on any step once the contract can be signed", async () => {
+      phone();
+      const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [] }), "POST /api/v1/orders/5/complete": order({ status: "placed" }) });
+      expect(await screen.findByText("Досить для підпису")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Далі" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+      await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1 }));
     });
   });
 
@@ -349,56 +366,44 @@ describe("order desk", () => {
   });
 });
 
-describe("short orders, slots booked ahead and providers", () => {
+describe("contracts without transport, slots booked ahead and providers", () => {
   beforeEach(() => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
   });
-  const later = [
-    { field: "deceased", message: "Вкажіть ПІБ померлого", later: true },
-    { field: "details.customer", message: "Вкажіть замовника", later: true },
-  ];
+  const later = [{ field: "booking", message: "Прощання й транспорт не обрано", later: true }];
 
-  it("shows only the date, the cemetery and the lists in the short form, and remembers the choice", async () => {
-    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: later }), "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }) });
-    fireEvent.click(await screen.findByRole("button", { name: "Коротко" }));
-    expect(screen.queryByRole("textbox", { name: /Замовник/ })).toBeNull();
-    expect(screen.getByRole("combobox", { name: /Кладовище/ })).toBeDefined();
-    expect(await screen.findByText("Порожньо — буде № А-118")).toBeDefined();
-    expect(localStorage.getItem("legkyi.orders.short")).toBe("1");
+  it("needs only the contract's own fields; the hall and the cars can follow", async () => {
+    localStorage.setItem("legkyi.orders.signers", JSON.stringify(["Т.П.Люлько"]));
+    const calls = renderAt("/admin/orders/new", {
+      "POST /api/v1/orders/drafts": [201, order({ problems: later })],
+      "GET /api/v1/orders/5": order({ problems: later }),
+      "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }),
+    });
+    expect(await screen.findByText(/Порожньо — буде № А-118/)).toBeDefined();
+    // Whoever signed last on this device is filled in.
+    expect((screen.getByRole("combobox", { name: /Підписує від виконавця/ }) as HTMLInputElement).value).toBe("Т.П.Люлько");
+    fireEvent.change(screen.getByRole("combobox", { name: /Куди прибути транспорту/ }), { target: { value: "МОРГ СМЕ" } });
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "Т.П.Люлько" } }));
+    expect(await screen.findByText("Досить для підпису")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1, partial: true }));
-    expect(await screen.findByText("Залишилось доповнити: 2")).toBeDefined();
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1 }));
   });
 
-  it("offers to place a full form short when all that is missing can wait", async () => {
-    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: later }), "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }) });
-    fireEvent.click(await screen.findByRole("button", { name: "Готово" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Оформити, решту доповнити пізніше" }));
-    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1, partial: true }));
-  });
-
-  it("does not offer it when something is wrong", async () => {
-    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [...later, { field: "items.0", message: "Товар прибрано з каталогу", later: false }] }) });
-    fireEvent.click(await screen.findByRole("button", { name: "Готово" }));
-    await screen.findByText("Товар прибрано з каталогу");
-    expect(screen.queryByRole("button", { name: "Оформити, решту доповнити пізніше" })).toBeNull();
-  });
-
-  it("fills in a short order without a reason, and ends its reminders after a confirmation", async () => {
+  it("adds what is missing without a reason, and ends its reminders after a confirmation", async () => {
     const placed = order({ status: "placed", short: true, problems: later, revision: 4, placed_at: 1 });
     const calls = renderAt("/admin/orders/5", {
       "GET /api/v1/orders/5": placed,
-      "POST /api/v1/orders/5/correction": { ...placed, revision: 5, problems: later.slice(1) },
+      "POST /api/v1/orders/5/correction": { ...placed, revision: 5, problems: later },
       "POST /api/v1/orders/5/settle": { ...placed, short: false, problems: [] },
     });
-    expect(await screen.findByRole("heading", { name: "Залишилось доповнити: 2" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Коригування" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Доповнити" }));
-    fireEvent.change(await screen.findByRole("textbox", { name: /ПІБ померлого/ }), { target: { value: "Іваненко" } });
+    expect(await screen.findByRole("heading", { name: "Залишилось призначити: 1" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Коригування" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Призначити" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Ряд" }), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/correction"))).toBe(true));
     const body = calls.find((c) => c.url.endsWith("/correction"))!.body as Record<string, unknown>;
-    expect(body).toMatchObject({ deceased: "Іваненко", revision: 4 });
+    expect(body).toMatchObject({ details: { row: "3" }, revision: 4 });
     expect("reason" in body).toBe(false);
     fireEvent.click(await screen.findByRole("button", { name: "Більше нічого не потрібно" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Більше нічого не потрібно" }));
@@ -451,7 +456,7 @@ describe("short orders, slots booked ahead and providers", () => {
     expect(screen.queryByRole("button", { name: "Забронювати на 20 хв" })).toBeNull();
   });
 
-  it("lists slots booked ahead apart from the drafts, and says what a short order lacks", async () => {
+  it("lists slots booked ahead apart from the drafts, and marks an order without transport", async () => {
     renderAt("/admin/orders?tab=orders", {
       "GET /api/v1/orders/drafts": { items: [order({ id: 9, reserved: true, details: { ...emptyDetails(), contact: "067 111" } }), order({ id: 10, deceased: "Чернетковий" })] },
       "GET /api/v1/orders": (c: Call) => ({ from: "", to: "", items: c.url.includes("status=action") ? [order({ id: 8, status: "placed", short: true, problems: later })] : [] }),
@@ -459,7 +464,7 @@ describe("short orders, slots booked ahead and providers", () => {
     const ahead = await screen.findByRole("region", { name: "Попередні броні" });
     expect(within(ahead).getByText("067 111")).toBeDefined();
     expect(within(screen.getByRole("region", { name: "Чернетки" })).queryByText("067 111")).toBeNull();
-    expect(await screen.findByText("Доповнити: 2")).toBeDefined();
+    expect(await screen.findByText("Призначити транспорт")).toBeDefined();
   });
 
   it("shows an entry without an order to open, and one without a hall", async () => {

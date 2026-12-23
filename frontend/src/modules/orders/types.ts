@@ -85,7 +85,7 @@ export interface OrderItem {
 export interface Problem {
   field: string;
   message: string;
-  /** A short order can be placed without it. */
+  /** The order can be placed without it: the desk is reminded. */
   later?: boolean;
 }
 
@@ -156,7 +156,7 @@ export interface Order {
   reservation: TransportPlace | null;
   /** Why a changed choice did not move the reservation. */
   reserve_note?: string;
-  /** Placed as a short order: `problems` is what is still to fill in. */
+  /** Placed without its hall or cars: `problems` is what is still to choose. */
   short: boolean;
   stale: boolean;
   problems: Problem[];

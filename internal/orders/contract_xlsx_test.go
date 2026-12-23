@@ -120,3 +120,19 @@ func TestContractXLSXNamesTheProviderOnTop(t *testing.T) {
 		t.Fatalf("top of the contract: %q, %q", cell("E1"), cell("J2"))
 	}
 }
+
+// Without a hall of ours п. 5 is the typed address; its time, when left empty, is the burial's (as in the owner's example).
+func TestContractXLSXArrivalWithoutAHall(t *testing.T) {
+	d := exampleOrder()
+	d.Booking, d.Transport = Booking{}, nil
+	d.Details.ServiceAddress, d.Details.BurialTime = "МОРГ СМЕ", "15:00"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if cell("B16") != "15-00" || cell("A51") != "МОРГ СМЕ" || cell("B52") != "15-00" || cell("E52") != "17" {
+		t.Fatalf("arrival: %q %q %q %q", cell("B16"), cell("A51"), cell("B52"), cell("E52"))
+	}
+}

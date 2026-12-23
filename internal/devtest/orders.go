@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -159,11 +160,15 @@ func SeedOrders(h http.Handler, db *sql.DB, now time.Time) error {
 	return nil
 }
 
+// contractNo numbers the test contracts: numbers are typed by hand until an administrator turns them on.
+var contractNo atomic.Int64
+
 func details(customer, cemetery, row, sector, plot, payment string, ribbons []string) map[string]any {
 	if ribbons == nil {
 		ribbons = []string{}
 	}
 	d := map[string]any{"customer": customer, "certificate": "І-ТТ № 000123, видане Тестовим ВДРАЦС", "row": row, "sector": sector,
+		"burial_time": "15:00", "service_address": "Морг №1", "signer": "Т.П.Тестовий", "contract_no": fmt.Sprintf("Т-%d", contractNo.Add(1)),
 		"plot": plot, "ribbons": ribbons, "payment": payment, "cemetery_name": cemetery}
 	if payment == "cash" {
 		d["receipt_no"] = "000777"

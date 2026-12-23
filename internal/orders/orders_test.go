@@ -158,7 +158,7 @@ func TestDetailsClean(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	complete := func() Order {
-		return Order{Deceased: "Петренко", Details: Details{Customer: "Олена"}, Items: []Item{{Name: "Труна", UnitPriceCents: 1, Quantity: 1}},
+		return Order{Deceased: "Петренко", Details: Details{Customer: "Олена", Certificate: "1-СР", CemeteryID: 2, BurialTime: "12:00", ServiceAddress: "МОРГ", Signer: "Т.П."}, Items: []Item{{Name: "Труна", UnitPriceCents: 1, Quantity: 1}},
 			Booking: Booking{Ritual: &RitualPick{PlaceID: 1, Start: "10:00"}, Delivery: &TripPick{Departure: "Лікарня", Time: "08:00", CarID: 1},
 				Carriers: &TripPick{Count: 4, FinalKind: "cemetery", PlaceID: 2, CarID: 1}}}
 	}
@@ -169,7 +169,13 @@ func TestProblems(t *testing.T) {
 	}{
 		{"complete", func(*Order) {}, nil},
 		{"goods only", func(o *Order) { o.Booking = Booking{} }, nil},
-		{"names", func(o *Order) { o.Deceased, o.Details.Customer = "", "" }, []string{"deceased", "details.customer"}},
+		{"names", func(o *Order) { o.Deceased, o.Details.Customer = "", "" }, []string{"details.customer", "deceased"}},
+		{"an empty contract", func(o *Order) { *o = Order{} }, []string{"details.customer", "deceased", "details.certificate", "details.cemetery_id",
+			"details.burial_time", "details.service_address", "items", "details.signer"}},
+		{"the chosen hall is the address", func(o *Order) { o.Details.ServiceAddress = "" }, nil},
+		{"cremation", func(o *Order) {
+			o.Booking.Carriers.FinalKind, o.Details.CemeteryID, o.Details.BurialTime = "cremation", 0, ""
+		}, nil},
 		{"a line without a price", func(o *Order) { o.Items[0].UnitPriceCents = 0 }, []string{"items.0"}},
 		{"ritual", func(o *Order) { o.Booking.Ritual = &RitualPick{} }, []string{"booking.ritual.place_id", "booking.ritual.start"}},
 		{"ritual alone", func(o *Order) { o.Booking.Delivery, o.Booking.Carriers = nil, nil }, []string{"booking"}},
@@ -234,6 +240,32 @@ func TestMoney(t *testing.T) {
 	for in, want := range map[int64]string{0: "0,00 грн", 5: "0,05 грн", 99999: "999,99 грн", 100000: "1 000,00 грн", 123456789: "1 234 567,89 грн", -125000: "−1 250,00 грн"} {
 		if got := strings.ReplaceAll(Money(in), "\u00a0", " "); got != want {
 			t.Errorf("%d: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestOnlyFills(t *testing.T) {
+	base := func() Order {
+		return Order{ServiceDate: "2026-11-06", Deceased: "Петренко", Details: Details{Customer: "Олена", Ribbons: []string{}},
+			Items: []Item{{ProductID: 1, Quantity: 1, UnitPriceCents: 5}}}
+	}
+	for name, c := range map[string]struct {
+		change func(*Order)
+		want   bool
+	}{
+		"nothing":         {func(*Order) {}, true},
+		"hall and notes":  {func(o *Order) { o.Booking.Ritual, o.Notes = &RitualPick{PlaceID: 1}, "x" }, true},
+		"an empty field":  {func(o *Order) { o.Details.Row, o.Details.Ribbons = "3", []string{"Від дітей"} }, true},
+		"a written field": {func(o *Order) { o.Details.Customer = "Ірина" }, false},
+		"the date":        {func(o *Order) { o.ServiceDate = "2026-11-07" }, false},
+		"the deceased":    {func(o *Order) { o.Deceased = "" }, false},
+		"a quantity":      {func(o *Order) { o.Items[0].Quantity = 2 }, false},
+		"one more line":   {func(o *Order) { o.Items = append(o.Items, Item{ProductID: 2, Quantity: 1}) }, false},
+	} {
+		n := base()
+		c.change(&n)
+		if got := onlyFills(base(), n); got != c.want {
+			t.Errorf("%s: %v", name, got)
 		}
 	}
 }

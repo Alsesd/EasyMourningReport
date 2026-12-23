@@ -3,6 +3,7 @@
  * back while the desk keeps typing, which booking parts are chosen, and the times the pickers compare.
  */
 
+import { recentSigners } from "./signers";
 import type { Booking, Details, Order, OrderInput, PlaceSlots, ProductKind, TripPick } from "./types";
 
 /** A line as the form holds it; `key` is stable across saves (new lines have id 0 until the server answers). */
@@ -84,6 +85,7 @@ export function emptyDetails(): Details {
   };
 }
 
+/** A new form; the signer is whoever signed last on this device. */
 export function emptyForm(date: string): OrderForm {
   return {
     service_date: date,
@@ -91,7 +93,7 @@ export function emptyForm(date: string): OrderForm {
     notes: "",
     military: false,
     booking: emptyBooking(),
-    details: emptyDetails(),
+    details: { ...emptyDetails(), signer: recentSigners()[0] ?? "" },
     lines: [],
   };
 }
@@ -230,11 +232,6 @@ export function withCemetery(f: OrderForm, id: number, places: PlaceSlots[]): Or
 /** Whose order it is while the deceased's name may not be known yet; "" when nobody is named. */
 export function whoOf(o: { deceased: string; details: Pick<Details, "customer" | "contact"> }): string {
   return o.deceased || o.details.customer || o.details.contact;
-}
-
-/** The fields the short form shows; a problem anywhere else needs the full one. */
-export function inShortForm(field: string): boolean {
-  return ["deceased", "service_date", "details.contract_no", "details.provider_id", "details.cemetery_id", "details.burial_time"].includes(field) || field.startsWith("items");
 }
 
 /** True when the desk has chosen something to hold (a hall with a time, or a car). */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -11,22 +12,14 @@ import (
 	"legkyi/internal/core"
 )
 
-// The short order: only the date, the cemetery and the goods and services are needed to place it. Everything else is
-// listed as missing on the order, in «Потрібна дія» and in the daily digest until the desk fills it in or says that
-// nothing more is needed (settle). Its transport is booked as soon as the choice is complete; until then only a chosen
-// hall is kept.
+// An order is placed once its contract can be signed (problems without Later). The hall and the cars may follow: until they
+// are chosen, or the desk says that nothing more is needed (settle), the order is "short": what it lacks is listed on it, in
+// «Потрібна дія» and in the daily digest. Its transport is booked as soon as the choice is complete; until then only a
+// chosen hall is kept.
 
-// shortProblems is what refuses even a short order.
-func shortProblems(o Order) []Problem {
+// blocking is what keeps an order from being placed.
+func blocking(o Order) []Problem {
 	var out []Problem
-	b := o.Booking
-	burial := o.Details.CemeteryID != 0 || (b.Carriers != nil && b.Carriers.FinalKind != "" && b.Carriers.PlaceID != 0)
-	if !burial && (b.Carriers == nil || b.Carriers.FinalKind != "cremation") {
-		out = append(out, Problem{Field: "details.cemetery_id", Message: "Оберіть кладовище"})
-	}
-	if len(o.Items) == 0 {
-		out = append(out, Problem{Field: "items", Message: "Додайте товари або послуги"})
-	}
 	for _, p := range problems(o) {
 		if !p.Later {
 			out = append(out, p)
@@ -35,7 +28,19 @@ func shortProblems(o Order) []Problem {
 	return out
 }
 
-// missing is what a short order still lacks.
+// needNumber refuses a contract without a number, where the division's numbers are not given automatically.
+func needNumber(ctx context.Context, tx *sql.Tx, o Order) ([]Problem, error) {
+	if o.Details.ContractNo != "" {
+		return nil, nil
+	}
+	_, _, auto, err := numbering(ctx, tx, o.OrgID)
+	if err != nil || auto {
+		return nil, err
+	}
+	return []Problem{{Field: "details.contract_no", Message: "Вкажіть № договору"}}, nil
+}
+
+// missing is what a placed order still lacks: its hall and cars.
 func missing(o Order) []Problem {
 	out := []Problem{}
 	for _, p := range problems(o) {
@@ -82,34 +87,47 @@ func (a *api) booked(ctx context.Context, tx *sql.Tx, o Order) (bool, error) {
 	return ok && st.Status != "hold", err
 }
 
-// incomplete reports whether a placed order lacks something, be it still asked for (short) or waved off (settle).
-func incomplete(o Order) bool {
-	for _, p := range problems(o) {
-		if p.Later {
-			return true
-		}
-	}
-	return o.Short
-}
-
-// correctionProblems is what refuses a change of a placed order. An incomplete order may stay so, but may not lose what
-// it had, nor break a booking that transport already holds.
+// correctionProblems is what refuses a change of a placed order. What it lacked before (an order placed under older rules,
+// a hall or car not chosen yet) may stay so, but it may not lose what it had, nor break a booking that transport holds.
 func correctionProblems(o, n Order, booked bool) []Problem {
-	if !incomplete(o) {
-		return problems(n)
+	lacked := map[string]bool{}
+	for _, p := range problems(o) {
+		lacked[p.Field] = true
 	}
-	out := shortProblems(n)
+	var out []Problem
 	for _, p := range problems(n) {
 		switch {
-		case !p.Later:
-		case p.Field == "deceased" && !booked && o.Deceased == "":
-		case p.Field == "details.customer" && o.Details.Customer == "":
-		case p.Field != "deceased" && p.Field != "details.customer" && !booked:
-		default:
-			out = append(out, p)
+		case strings.HasPrefix(p.Field, "items."): // a line without a price
+		case p.Later && !booked:
+			continue
+		case !p.Later && lacked[p.Field]:
+			continue
 		}
+		out = append(out, p)
 	}
 	return out
+}
+
+// onlyFills reports whether a change adds to the contract without touching anything already written in it: that is no
+// correction and needs no reason. The hall, the cars and the desk's own notes are not part of what was signed.
+func onlyFills(o, n Order) bool {
+	if o.ServiceDate != n.ServiceDate || (o.Deceased != "" && o.Deceased != n.Deceased) || len(o.Items) != len(n.Items) {
+		return false
+	}
+	for i, it := range o.Items {
+		if x := n.Items[i]; x.ProductID != it.ProductID || x.Quantity != it.Quantity || x.UnitPriceCents != it.UnitPriceCents {
+			return false
+		}
+	}
+	was, now := reflect.ValueOf(o.Details), reflect.ValueOf(n.Details)
+	for i := range was.NumField() {
+		f := was.Field(i)
+		empty := f.IsZero() || (f.Kind() == reflect.Slice && f.Len() == 0)
+		if !empty && !reflect.DeepEqual(f.Interface(), now.Field(i).Interface()) {
+			return false
+		}
+	}
+	return true
 }
 
 func setShort(ctx context.Context, tx *sql.Tx, id int64, on bool) error {
@@ -199,7 +217,7 @@ func remindUnfinished(ctx context.Context, tx *sql.Tx, now time.Time, n core.Not
 		first, _ := time.Parse("2006-01-02", t.first)
 		var parts []string
 		if t.short > 0 {
-			parts = append(parts, "доповнити замовлень: "+strconv.Itoa(t.short))
+			parts = append(parts, "призначити зал чи транспорт у замовленнях: "+strconv.Itoa(t.short))
 		}
 		if t.reserved > 0 {
 			parts = append(parts, "оформити попередніх броней: "+strconv.Itoa(t.reserved))

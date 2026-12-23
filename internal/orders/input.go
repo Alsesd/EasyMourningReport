@@ -27,8 +27,6 @@ type Input struct {
 	ClientKey string `json:"client_key"`
 	// Reserve, on a new draft, books its slot ahead in the same step (POST /orders/drafts only).
 	Reserve bool `json:"reserve"`
-	// Partial, on «Готово», places a short order: what is still missing is reminded of instead of refused.
-	Partial bool `json:"partial"`
 }
 
 // ItemIn is a line as the desk sends it: the product and the quantity; the name and the price come from the
@@ -151,22 +149,36 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	return n, nil
 }
 
-// Problem is something that keeps a draft from «Готово» (shown on the field; autosave never refuses for it). Later
-// marks what a short order may leave for afterwards (see short.go).
+// Problem is something the order lacks (autosave never refuses for it). Without Later it keeps the order from «Готово»;
+// with it the order is placed and the desk is reminded (see short.go).
 type Problem struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 	Later   bool   `json:"later"`
 }
 
+// problems starts with what makes the contract valid to sign: the fields filled in on the owner's own example of a
+// minimal contract. Its number is checked when it is given (needNumber). The grave's row and plot, the inscriptions, the
+// payment and the hall and cars are not among them.
 func problems(o Order) []Problem {
 	out := []Problem{}
-	if o.Deceased == "" {
-		out = append(out, Problem{"deceased", "Вкажіть ПІБ померлого", true})
+	need := func(ok bool, field, message string) {
+		if !ok {
+			out = append(out, Problem{Field: field, Message: message})
+		}
 	}
-	if o.Details.Customer == "" {
-		out = append(out, Problem{"details.customer", "Вкажіть замовника", true})
+	d, b := o.Details, o.Booking
+	need(d.Customer != "", "details.customer", "Вкажіть замовника")
+	need(o.Deceased != "", "deceased", "Вкажіть ПІБ померлого")
+	need(d.Certificate != "", "details.certificate", "Вкажіть свідоцтво про смерть")
+	if b.Carriers == nil || b.Carriers.FinalKind != "cremation" {
+		need(d.CemeteryID != 0 || (b.Carriers != nil && b.Carriers.PlaceID != 0), "details.cemetery_id", "Оберіть кладовище")
+		need(d.BurialTime != "", "details.burial_time", "Вкажіть час поховання")
 	}
+	// п. 5; a chosen hall is that address.
+	need(d.ServiceAddress != "" || (b.Ritual != nil && b.Ritual.PlaceID != 0), "details.service_address", "Вкажіть, куди прибути транспорту й організатору")
+	need(len(o.Items) > 0, "items", "Додайте товари або послуги")
+	need(d.Signer != "", "details.signer", "Вкажіть, хто підписує від виконавця")
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
 			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: ціни немає в каталозі", false})

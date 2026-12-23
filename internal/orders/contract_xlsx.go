@@ -65,6 +65,8 @@ func (a *api) facts(d orderDTO) contractFacts {
 			f.serviceTime = tr.Ritual.Start
 		case b.Ritual != nil:
 			f.serviceTime = b.Ritual.Start
+		case f.serviceAddress != "":
+			f.serviceTime = det.BurialTime
 		}
 	}
 	dateIf := func(addr, at string) string {

@@ -16,8 +16,7 @@ import { cn } from "@/ui/utils";
 import { Notice } from "@/ui/Notice";
 import { useIsWide } from "@/ui/useMediaQuery";
 import { errorCode, ordersApi } from "../api";
-import { holdable, inShortForm, sums } from "../draft";
-import { readShort, rememberShort } from "../formMode";
+import { holdable, sums } from "../draft";
 import { formatCurrency, uk } from "../i18n";
 import { problemsOf } from "../problems";
 import type { Catalog, Order, Problem } from "../types";
@@ -26,7 +25,6 @@ import { HoldBar } from "./HoldBar";
 import { OrderFields } from "./OrderFields";
 import { ProblemList } from "./ProblemList";
 import { ProviderRow } from "./Provider";
-import { ShortFields } from "./ShortFields";
 import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
@@ -71,14 +69,6 @@ export function DraftEditor({
   // Phones: one of four steps at a time, with its own bottom bar instead of the app's navigation.
   const phone = !useIsWide();
   useHideBottomNav(phone);
-  // The short form: one page with the date, the cemetery, the goods and the services.
-  const [short, setShort] = useState(readShort);
-  const chooseShort = (on: boolean) => {
-    setShort(on);
-    rememberShort(on);
-    setRefused(null);
-  };
-  const steps = phone && !short;
   const [step, setStep] = useState(() => (initial ? (lastStep.get(initial.id) ?? 0) : 0));
   stepRef.current = step;
   const goStep = (i: number) => {
@@ -140,17 +130,13 @@ export function DraftEditor({
     }
   };
 
-  const done = async (partial: boolean) => {
+  const done = async () => {
     setRefused(null);
     setPlacing(true);
     try {
       const saved = await d.flush();
       if (!saved) return;
-      if (!partial && saved.problems.length > 0) {
-        setRefused(saved.problems);
-        return;
-      }
-      const placed = await ordersApi.complete(saved.id, saved.revision, partial);
+      const placed = await ordersApi.complete(saved.id, saved.revision);
       d.stop();
       onPlaced(placed);
     } catch (err) {
@@ -220,10 +206,13 @@ export function DraftEditor({
       onReserve={form.booking.ritual?.start ? reserve : undefined}
     />
   );
-  // Everything that keeps the order from being placed can wait: offer to place it short.
-  const canWait = !short && refused !== null && refused.length > 0 && refused.every((p) => p.later);
+  // How much the contract still needs, as of the last save: a count, not a list of mistakes. A hall or a car may follow.
+  const left = (server?.problems ?? []).filter((p) => !p.later).length + (server && !form.details.contract_no && !catalog?.next_number ? 1 : 0);
+  const readiness = server && catalog && (
+    <span className={cn("whitespace-nowrap", left === 0 && "text-primary")}>{left === 0 ? t.readyToSign : t.leftToSign(left)}</span>
+  );
   const doneButton = (extra?: string) => (
-    <Button type="button" size="lg" className={extra} onClick={() => void done(short)} isLoading={placing} title={short ? t.placeAnywayHint : t.doneHint}>
+    <Button type="button" size="lg" className={extra} onClick={() => void done()} isLoading={placing} title={t.doneHint}>
       {t.done}
     </Button>
   );
@@ -231,57 +220,15 @@ export function DraftEditor({
   return (
     <div className={cn("space-y-6", phone ? "pb-36" : "pb-28")}>
       <Notice message={d.notice} onDismiss={() => d.setNotice(null)} dismissLabel={uk.common.close} />
-      <ProviderRow form={form} update={change} providers={catalog?.providers ?? []} tagOnly={steps && step > 0} />
-      <div>
-        <div role="group" aria-label={t.modeLabel} className="grid grid-cols-2 gap-1 rounded-control border border-border bg-surface p-1 sm:w-80">
-          {[false, true].map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              aria-pressed={short === on}
-              onClick={() => chooseShort(on)}
-              className={cn(
-                "min-h-touch rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
-                short === on ? "bg-primary-soft text-primary" : "text-text-muted hover:text-text-main",
-              )}
-            >
-              {on ? t.modeShort : t.modeFull}
-            </button>
-          ))}
-        </div>
-        {short && <p className="mt-2 text-sm text-text-muted">{t.modeShortHint}</p>}
-      </div>
-      {steps && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
-      {short ? (
-        <ShortFields form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} reserved={kept !== null} />
-      ) : (
-        <OrderFields step={steps ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
-      )}
+      <ProviderRow form={form} update={change} providers={catalog?.providers ?? []} tagOnly={phone && step > 0} />
+      {phone && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
+      <OrderFields step={phone ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
 
-      <ProblemList
-        ref={alertRef}
-        problems={refused ?? []}
-        title={t.problemsTitle}
-        phone={steps}
-        onStep={goStep}
-        onOpen={(p) => {
-          // The short form does not show this field.
-          if (short && !inShortForm(p.field)) setShort(false);
-        }}
-      >
-        {canWait && (
-          <div className="mt-3 space-y-1 border-t border-destructive/20 pt-3">
-            <Button type="button" variant="secondary" onClick={() => void done(true)} isLoading={placing}>
-              {t.placeAnyway}
-            </Button>
-            <p className="text-text-muted">{t.placeAnywayHint}</p>
-          </div>
-        )}
-      </ProblemList>
+      <ProblemList ref={alertRef} problems={refused ?? []} title={t.problemsTitle} phone={phone} onStep={goStep} />
 
       {phone ? (
         <>
-          {(!steps || step === STEP_COUNT - 1) && <div className="grid gap-2">
+          {step === STEP_COUNT - 1 && <div className="grid gap-2">
           <Button
             type="button"
             variant="outline"
@@ -304,23 +251,24 @@ export function DraftEditor({
               <p className="figure whitespace-nowrap font-semibold text-text-main">
                 {t.total}: {formatCurrency(total.total)}
               </p>
-              <p className="min-w-0 truncate text-xs text-text-muted" aria-live="polite">
-                {saveText}
+              <p className="flex min-w-0 items-center justify-end gap-2 text-xs text-text-muted" aria-live="polite">
+                {readiness}
+                <span className="truncate whitespace-nowrap">{saveText}</span>
               </p>
             </div>
             <div className="mt-1 flex gap-2">
-              {steps && step > 0 && (
+              {step > 0 && (
                 <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => goStep(step - 1)}>
                   {t.prev}
                 </Button>
               )}
-              {steps && step < STEP_COUNT - 1 ? (
-                <Button type="button" size="lg" className="flex-2" onClick={() => goStep(step + 1)}>
+              {step < STEP_COUNT - 1 && (
+                <Button type="button" size="lg" variant={left === 0 && server ? "outline" : "primary"} className="flex-1" onClick={() => goStep(step + 1)}>
                   {t.next}
                 </Button>
-              ) : (
-                doneButton("flex-2")
               )}
+              {/* The last step is optional: once the contract can be signed, «Готово» is at hand on every step. */}
+              {(step === STEP_COUNT - 1 || (server && left === 0)) && doneButton("flex-1")}
             </div>
           </div>
         </>
@@ -334,7 +282,8 @@ export function DraftEditor({
                   {t.total}: {formatCurrency(total.total)}
                 </span>
               </p>
-              <p className="text-text-muted" aria-live="polite">
+              <p className="flex flex-wrap gap-x-3 text-text-muted" aria-live="polite">
+                {readiness}
                 {saveText}
               </p>
             </div>

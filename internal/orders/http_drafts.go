@@ -283,19 +283,18 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request, c *core.Caller) e
 		if err := checkRevision(o, in.Revision, a.zone()); err != nil {
 			return err
 		}
-		ps := problems(o)
-		if in.Partial {
-			ps = shortProblems(o)
+		no, err := needNumber(r.Context(), tx, o)
+		if err != nil {
+			return err
 		}
-		if len(ps) > 0 {
+		if ps := append(no, blocking(o)...); len(ps) > 0 {
 			return problemsError(ps)
 		}
 		now := a.Now()
 		if err := giveNumber(r.Context(), tx, &o); err != nil {
 			return err
 		}
-		o.Short = in.Partial
-		o.Short = o.Short && len(missing(o)) > 0
+		o.Short = len(missing(o)) > 0
 		if !o.Booking.Empty() {
 			if a.Bookings == nil {
 				return errNoBook

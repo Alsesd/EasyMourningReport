@@ -14,9 +14,8 @@ export const ordersApi = {
   release: (id: number) => api.delete<Order>(`${base}/${id}/hold`),
   /** Books the draft's slot to the end of its service date. */
   reserve: (id: number) => api.post<Order>(`${base}/${id}/reserve`, {}),
-  /** `partial` places a short order: what is missing is asked for later. */
-  complete: (id: number, revision: number, partial = false) => api.post<Order>(`${base}/${id}/complete`, partial ? { revision, partial } : { revision }),
-  /** Nothing more is needed on a short order. */
+  complete: (id: number, revision: number) => api.post<Order>(`${base}/${id}/complete`, { revision }),
+  /** Nothing more is needed on an order without a hall or cars. */
   settle: (id: number) => api.post<Order>(`${base}/${id}/settle`, {}),
   remove: (id: number) => api.delete<{ message: string }>(`${base}/${id}`),
   order: (id: number) => api.get<Order>(`${base}/${id}`),

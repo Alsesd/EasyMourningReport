@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Short orders, slots booked ahead, contract numbers, private providers and the one rituals schedule.
+// Minimal contracts, slots booked ahead, contract numbers, private providers and the one rituals schedule.
 
 func (f *ordersFixture) schedule(c string, t *testing.T) []map[string]any {
 	t.Helper()
@@ -30,35 +30,55 @@ func problemFields(d map[string]any) string {
 	return strings.Join(out, ",")
 }
 
-func TestShortOrderIsPlacedAndFilledInLater(t *testing.T) {
+// minimal is the owner's example of a contract that is valid to sign: no hall, no cars, no grave plot, no payment.
+func (f *ordersFixture) minimal(rev any) map[string]any {
+	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Олена Іванівна",
+		"details": map[string]any{"customer": "Коваль Марина", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00",
+			"service_address": "МОРГ СМЕ", "signer": "Т.П.Люлько"},
+		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}
+}
+
+func with(body map[string]any, key string, v any) map[string]any {
+	body[key] = v
+	return body
+}
+
+func TestMinimalContractIsPlacedAndTransportFollows(t *testing.T) {
 	f := newOrdersFixture(t)
 	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
 	path := orderPath(d)
-	// Even a short order needs the cemetery and something ordered; nothing else.
-	w := f.post(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"], "partial": true})
-	if w.Code != 422 || !strings.Contains(w.Body.String(), "cemetery_id") || !strings.Contains(w.Body.String(), "items") || strings.Contains(w.Body.String(), "customer") {
-		t.Fatalf("empty short order: %d %s", w.Code, w.Body)
+	// Each of the example's fields is needed.
+	for _, field := range []string{"customer", "certificate", "cemetery_id", "burial_time", "service_address", "signer"} {
+		body := f.minimal(d["revision"])
+		delete(body["details"].(map[string]any), field)
+		d = f.call(f.desk, "PUT", path+"/draft", body, 200)
+		if w := f.post(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"]}); w.Code != 422 || !strings.Contains(w.Body.String(), `"`+field+`"`) {
+			t.Fatalf("without %s: %d %s", field, w.Code, w.Body)
+		}
 	}
-	body := map[string]any{"revision": d["revision"], "service_date": day, "details": map[string]any{"cemetery_id": testCemetery},
-		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}
-	d = f.call(f.desk, "PUT", path+"/draft", body, 200)
-	// Without partial everything is still asked for.
-	if w := f.post(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"]}); w.Code != 422 {
-		t.Fatalf("a full order without a customer: %d", w.Code)
+	d = f.call(f.desk, "PUT", path+"/draft", f.minimal(d["revision"]), 200)
+	if problemFields(d) != "" {
+		t.Fatalf("minimal: %s", problemFields(d))
 	}
-	d = f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
-	if d["status"] != "placed" || d["short"] != true || problemFields(d) != "deceased,details.customer,booking" {
-		t.Fatalf("short order: %v %s", d["short"], problemFields(d))
+	d = f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if d["status"] != "placed" || d["short"] != true || problemFields(d) != "booking" {
+		t.Fatalf("placed: %v %s", d["short"], problemFields(d))
 	}
 	action := f.call(f.desk, "GET", "/api/v1/orders?status=action", nil, 200)["items"].([]any)
 	if f.e.now.Format("2006-01-02") <= day && len(action) != 1 {
 		t.Fatalf("not listed as unfinished: %v", action)
 	}
+	// It stands in the schedule at its hour, for its own division only.
+	if s := f.schedule("desk", t); len(s) != 1 || s[0]["kind"] != "order" || s[0]["start"] != "15:00" || num(s[0]["place_id"]) != 0 {
+		t.Fatalf("schedule: %v", s)
+	}
+	if s := f.schedule("other", t); len(s) != 0 {
+		t.Fatalf("other division: %v", s)
+	}
 
-	// Filling in needs no reason. A half-made choice keeps the hall but books no transport.
-	fill := f.draftBody(d["revision"], "12:00")
-	fill["items"] = keepItems(d)
-	fill["booking"] = map[string]any{"ritual": map[string]any{"place_id": testHall, "start": "12:00"}}
+	// Adding the hall needs no reason. A half-made choice keeps the hall but books no transport.
+	hall := map[string]any{"ritual": map[string]any{"place_id": testHall, "start": "12:00"}}
+	fill := with(with(f.minimal(d["revision"]), "items", keepItems(d)), "booking", hall)
 	d = f.call(f.desk, "POST", path+"/correction", fill, 200)
 	if d["short"] != true || problemFields(d) != "booking" || d["transport"] != nil || d["reservation"].(map[string]any)["start"] != "12:00" {
 		t.Fatalf("half-filled: %v %v", problemFields(d), d["reservation"])
@@ -66,14 +86,15 @@ func TestShortOrderIsPlacedAndFilledInLater(t *testing.T) {
 	if s := f.schedule("other", t); len(s) != 1 || s[0]["kind"] != "busy" || s[0]["start"] != "12:00" {
 		t.Fatalf("the hall is taken for others: %v", s)
 	}
-	// What was filled in cannot be lost again.
-	lost := f.draftBody(d["revision"], "12:00")
-	lost["items"], lost["deceased"] = keepItems(d), ""
-	if w := f.post(f.desk, "POST", path+"/correction", lost); w.Code != 422 || !strings.Contains(w.Body.String(), "deceased") {
-		t.Fatalf("losing the name: %d %s", w.Code, w.Body)
+	// What is written in the contract changes only with a reason, and cannot be lost even with one.
+	lost := with(with(f.minimal(d["revision"]), "items", keepItems(d)), "deceased", "")
+	for _, reason := range []string{"", "помилка в імені"} {
+		if w := f.post(f.desk, "POST", path+"/correction", with(lost, "reason", reason)); w.Code != 422 {
+			t.Fatalf("losing the name (%q): %d %s", reason, w.Code, w.Body)
+		}
 	}
-	fill = f.draftBody(d["revision"], "12:00")
-	fill["items"] = keepItems(d)
+	full := map[string]any{"ritual": hall["ritual"], "carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car}}
+	fill = with(with(f.minimal(d["revision"]), "items", keepItems(d)), "booking", full)
 	d = f.call(f.desk, "POST", path+"/correction", fill, 200)
 	if d["short"] != false || d["reserved"] != false || d["transport"].(map[string]any)["status"] != "submitted" {
 		t.Fatalf("complete: %v", d)
@@ -89,42 +110,27 @@ func TestShortOrderIsPlacedAndFilledInLater(t *testing.T) {
 	}
 }
 
-func TestShortOrderThatNeedsNothingMoreIsSettled(t *testing.T) {
-	f := newOrdersFixture(t)
-	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "details": map[string]any{"cemetery_id": testCemetery},
-		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}, 201)
-	path := orderPath(d)
-	f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
-	if w := f.post(f.other, "POST", path+"/settle", nil); w.Code != 404 {
-		t.Fatalf("another division: %d", w.Code)
-	}
-	d = f.call(f.desk, "POST", path+"/settle", nil, 200)
-	if d["short"] != false || len(d["problems"].([]any)) != 0 {
-		t.Fatalf("settled: %v", d)
-	}
-}
-
 // A private provider with its own car: the order takes only the hall, goods and services, and stays correctable.
 func TestSettledOrderKeepsItsHallWithoutTransport(t *testing.T) {
 	f := newOrdersFixture(t)
 	hall := map[string]any{"ritual": map[string]any{"place_id": testHall, "start": "12:00"}}
-	body := func(rev any, booking map[string]any, n int) map[string]any {
-		return map[string]any{"revision": rev, "service_date": day, "details": map[string]any{"cemetery_id": testCemetery}, "booking": booking,
-			"items": []map[string]any{{"product_id": f.coffin, "quantity": n}}}
-	}
-	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", body(nil, map[string]any{"ritual": hall["ritual"], "delivery": map[string]any{"time": "10:00"}}, 1), 201)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", with(f.minimal(nil), "booking",
+		map[string]any{"ritual": hall["ritual"], "delivery": map[string]any{"time": "10:00"}}), 201)
 	path := orderPath(d)
-	d = f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
+	d = f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"]}, 200)
 	if w := f.post(f.desk, "POST", path+"/settle", nil); w.Code != 409 {
 		t.Fatalf("a chosen delivery that nobody booked: %d", w.Code)
 	}
-	d = f.call(f.desk, "POST", path+"/correction", body(d["revision"], hall, 1), 200)
+	if w := f.post(f.other, "POST", path+"/settle", nil); w.Code != 404 {
+		t.Fatalf("another division: %d", w.Code)
+	}
+	d = f.call(f.desk, "POST", path+"/correction", with(with(f.minimal(d["revision"]), "booking", hall), "items", keepItems(d)), 200)
 	d = f.call(f.desk, "POST", path+"/settle", nil, 200)
-	if d["short"] != false || d["reservation"] == nil {
+	if d["short"] != false || d["reservation"] == nil || len(d["problems"].([]any)) != 0 {
 		t.Fatalf("settled: %v", d)
 	}
-	change := body(d["revision"], hall, 2)
-	change["reason"] = "ще один вінок"
+	change := with(with(f.minimal(d["revision"]), "booking", hall), "reason", "ще один вінок")
+	change["items"] = []map[string]any{{"product_id": f.coffin, "quantity": 2}}
 	d = f.call(f.desk, "POST", path+"/correction", change, 200)
 	if d["short"] != false || d["transport"] != nil || d["reservation"].(map[string]any)["start"] != "12:00" {
 		t.Fatalf("corrected: %v", d)
@@ -235,20 +241,26 @@ func TestContractNumbersAndProviders(t *testing.T) {
 	if cat["next_number"] != "А-118" || len(cat["providers"].([]any)) != 1 {
 		t.Fatalf("catalogue: %v", cat)
 	}
+	// Where numbers are typed by hand, a contract without one is not placed.
+	f.call(f.boss, "PUT", "/api/v1/order-settings/numbering/"+itoa(int(f.orgB)), map[string]any{"auto": false, "prefix": "", "next": 1}, 200)
+	theirs := f.call(f.other, "POST", "/api/v1/orders/drafts", f.minimal(nil), 201)
+	if w := f.post(f.other, "POST", orderPath(theirs)+"/complete", map[string]any{"revision": theirs["revision"]}); w.Code != 422 || !strings.Contains(w.Body.String(), "contract_no") {
+		t.Fatalf("no number: %d %s", w.Code, w.Body)
+	}
 	if c := f.call(f.other, "GET", "/api/v1/orders/catalog", nil, 200); c["next_number"] != "" {
 		t.Fatalf("another division's numbers: %v", c["next_number"])
 	}
 	place := func(no string, provider any) map[string]any {
-		det := map[string]any{"cemetery_id": testCemetery, "contract_no": no}
+		body := f.minimal(nil)
+		det := with(body["details"].(map[string]any), "contract_no", no)
 		if provider != nil {
 			det["provider_id"] = provider
 		}
-		return f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "details": det,
-			"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}, 201)
+		return f.call(f.desk, "POST", "/api/v1/orders/drafts", body, 201)
 	}
 	number := func(d map[string]any) string { return d["details"].(map[string]any)["contract_no"].(string) }
 	finish := func(d map[string]any) map[string]any {
-		return f.call(f.desk, "POST", orderPath(d)+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
+		return f.call(f.desk, "POST", orderPath(d)+"/complete", map[string]any{"revision": d["revision"]}, 200)
 	}
 	// A typed number wins and is skipped by the counter; an empty one is given.
 	one := finish(place("А-118", p["id"]))
@@ -259,7 +271,7 @@ func TestContractNumbersAndProviders(t *testing.T) {
 		t.Fatalf("given: %s", number(two))
 	}
 	dup := place("А-119", nil)
-	if w := f.post(f.desk, "POST", orderPath(dup)+"/complete", map[string]any{"revision": dup["revision"], "partial": true}); w.Code != 422 || !strings.Contains(w.Body.String(), "contract_no") {
+	if w := f.post(f.desk, "POST", orderPath(dup)+"/complete", map[string]any{"revision": dup["revision"]}); w.Code != 422 || !strings.Contains(w.Body.String(), "contract_no") {
 		t.Fatalf("a number twice: %d %s", w.Code, w.Body)
 	}
 	// Archived: no longer offered, but the order keeps its tag.
@@ -275,9 +287,8 @@ func TestContractNumbersAndProviders(t *testing.T) {
 
 func TestUnfinishedOrdersAreRemindedOnceADayWithoutNames(t *testing.T) {
 	f := newOrdersFixture(t)
-	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day, "deceased": "Таємний", "details": map[string]any{"cemetery_id": testCemetery},
-		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}, 201)
-	f.call(f.desk, "POST", orderPath(d)+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", with(f.minimal(nil), "deceased", "Таємний"), 201)
+	f.call(f.desk, "POST", orderPath(d)+"/complete", map[string]any{"revision": d["revision"]}, 200)
 	at, _ := time.Parse("2006-01-02 15:04", day+" 14:00")
 	count := func() (n int) {
 		if err := f.e.st.R.QueryRow("SELECT COUNT(*) FROM notifications WHERE kind = 'orders.unfinished'").Scan(&n); err != nil {

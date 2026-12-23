@@ -38,6 +38,7 @@ One order that ripens: **booked → draft → placed (something still to fill) �
 
 Order of work: schema+contract → orders API → pickers → form/quick booking → schedule → settings → docs.
 
-Built 2026-12-23 as planned; how it works is in `docs/modules/orders.md`. Sources: census.gov working paper rsm2026-08; nngroup.com
+The «Коротко» view was dropped the same day at the owner's word: one form whose required fields are those of their example
+contract. The rest was built 2026-12-23 as planned; how it works is in `docs/modules/orders.md`. Sources: census.gov working paper rsm2026-08; nngroup.com
 date-input; ec.europa.eu component library (datepicker); baymard.com time-booking-interface; support.passare.com glossary;
 design-system.service.gov.uk (complete multiple tasks, task list).

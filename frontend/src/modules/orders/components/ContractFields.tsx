@@ -96,8 +96,11 @@ export function ContractFields({
   /** The number an order without one gets when it is placed; "" when numbers are typed by hand. */
   nextNumber?: string;
   disabled?: boolean;
-  /** "people": the customer and the deceased (top of the form); "paper": the grave, arrivals, texts, payment. */
-  part: "people" | "paper";
+  /**
+   * "people": who signs and who is buried; "burial": the cemetery, the hour and where the organiser comes; "paper": the
+   * parts a contract is valid without.
+   */
+  part: "people" | "burial" | "paper";
 }) {
   const d = form.details;
   const [signers] = useState(recentSigners);
@@ -111,13 +114,13 @@ export function ContractFields({
     ...extra,
   });
   const time = (key: "burial_time" | "goods_time" | "body_time" | "service_time") => (
-    <TimeField value={d[key]} disabled={disabled} aria-label={t[key]} onChange={(v) => set({ [key]: v } as Partial<Details>)} />
+    <TimeField id={`field-${key}`} value={d[key]} disabled={disabled} aria-label={t[key]} onChange={(v) => set({ [key]: v } as Partial<Details>)} />
   );
 
   const people = (
     <Section id="general" title={t.parties}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t.contractNo} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
+        <Field label={t.contractNo} required={!nextNumber} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
           <Input id="field-contract_no" {...text("contract_no", 20)} />
         </Field>
         <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
@@ -134,11 +137,19 @@ export function ContractFields({
             onChange={(e) => update((f) => ({ ...f, deceased: e.target.value }), "text")}
           />
         </Field>
-        <Field label={t.contact}>
-          <Input {...text("contact", 100)} />
+        <Field label={t.certificate} required hint={t.certificateHint} error={problemFor(problems, "details.certificate")}>
+          <Input id="field-certificate" {...text("certificate", 300)} aria-required="true" />
         </Field>
-        <Field label={t.certificate} hint={t.certificateHint}>
-          <Input {...text("certificate", 300)} />
+        <Field label={t.signer} required hint={t.signerHint} error={problemFor(problems, "details.signer")}>
+          <Input id="field-signer" {...text("signer", 100, { list: "orders-signers", onBlur: () => rememberSigner(d.signer) })} aria-required="true" />
+          <datalist id="orders-signers">
+            {signers.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+        </Field>
+        <Field label={t.contact} className="sm:col-span-2">
+          <Input {...text("contact", 100)} />
         </Field>
         <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
           <input
@@ -165,20 +176,44 @@ export function ContractFields({
   );
   if (part === "people") return people;
 
-  // Points 3–5 come from the booking when left empty: folded away unless something is filled in.
-  const arrivalsFilled = Boolean(d.goods_address || d.goods_time || d.body_address || d.body_time || d.service_address || d.service_time);
+  const cremation = form.booking.carriers?.final_kind === "cremation";
+  const hall = Boolean(form.booking.ritual?.place_id);
+  if (part === "burial")
+    return (
+      <div className="grid gap-4 sm:grid-cols-[1fr_11rem]">
+        <Field label={t.cemetery} required={!cremation} hint={o.burialHint} error={problemFor(problems, "details.cemetery_id")}>
+          {disabled ? (
+            <p className="min-h-touch py-2.5 text-text-main">{d.cemetery || "—"}</p>
+          ) : (
+            <CemeterySelect form={form} update={update} problems={problems} availability={availability} />
+          )}
+        </Field>
+        <Field label={t.burial_time} required={!cremation} error={problemFor(problems, "details.burial_time")}>
+          {time("burial_time")}
+        </Field>
+        <Field label={t.service_address} required={!hall} hint={hall ? t.fromRitual : t.serviceHint} error={problemFor(problems, "details.service_address")}>
+          <Input id="field-service_address" {...text("service_address", 300, { list: "orders-arrivals" })} />
+          <datalist id="orders-arrivals">
+            {(availability?.places ?? [])
+              .filter((p) => p.kind !== "cemetery")
+              .map((p) => (
+                <option key={p.id} value={p.name} />
+              ))}
+          </datalist>
+        </Field>
+        <Field label={t.service_time} hint={hall ? undefined : t.serviceTimeHint} error={problemFor(problems, "details.service_time")}>
+          {time("service_time")}
+        </Field>
+      </div>
+    );
+
+  // Points 3–4 come from the booking when left empty: folded away unless something is filled in.
+  const arrivalsFilled = Boolean(d.goods_address || d.goods_time || d.body_address || d.body_time);
   return (
     <>
-      <Section id="grave" title={t.grave} hint={t.graveHint}>
+      <Section id="grave" title={t.grave}>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 sm:gap-4">
-          <Field label={t.cemetery} error={problemFor(problems, "details.cemetery_id")} className="col-span-3 sm:col-span-2">
-            {disabled ? (
-              <p className="min-h-touch py-2.5 text-text-main">{d.cemetery || "—"}</p>
-            ) : (
-              <CemeterySelect form={form} update={update} problems={problems} availability={availability} />
-            )}
-          </Field>
-          <Field label={t.street} hint={d.cemetery_address ? t.streetFromCemetery(d.cemetery_address) : undefined} className="col-span-3 sm:col-span-2">
+          <Field label={t.street} hint={d.cemetery_address ? t.streetFromCemetery(d.cemetery_address) : undefined} className="col-span-3 sm:col-span-4">
             <Input {...text("street", 200)} />
           </Field>
           <Field label={t.row}>
@@ -189,9 +224,6 @@ export function ContractFields({
           </Field>
           <Field label={t.plot}>
             <Input {...text("plot", 20)} />
-          </Field>
-          <Field label={t.burial_time} hint={t.fromBooking} className="col-span-3 sm:col-span-1" error={problemFor(problems, "details.burial_time")}>
-            {time("burial_time")}
           </Field>
           <Field label={t.graveSize} hint={t.graveSizeHint} className="col-span-3 sm:col-span-1">
             <Input {...text("grave_size", 100, { list: "orders-grave-sizes" })} />
@@ -230,10 +262,6 @@ export function ContractFields({
               <Input {...text("body_address", 300)} />
             </Field>
             <Field label={t.body_time}>{time("body_time")}</Field>
-            <Field label={t.service_address} hint={t.fromRitual}>
-              <Input {...text("service_address", 300)} />
-            </Field>
-            <Field label={t.service_time}>{time("service_time")}</Field>
           </div>
         </div>
       </details>
@@ -333,14 +361,6 @@ export function ContractFields({
               </div>
             </>
           )}
-          <Field label={t.signer} hint={t.signerHint} className="sm:col-span-3">
-            <Input {...text("signer", 100, { list: "orders-signers", onBlur: () => rememberSigner(d.signer) })} />
-            <datalist id="orders-signers">
-              {signers.map((v) => (
-                <option key={v} value={v} />
-              ))}
-            </datalist>
-          </Field>
         </div>
       </Section>
     </>

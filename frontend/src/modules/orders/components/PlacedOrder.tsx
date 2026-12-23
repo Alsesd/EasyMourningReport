@@ -162,6 +162,7 @@ function ContractSummary({ order }: { order: Order }) {
     [c.certificate, d.certificate],
     [c.cemetery, grave],
     [c.burial_time, d.burial_time],
+    [c.arrival, [d.service_address, d.service_time].filter(Boolean).join(", ")],
     [c.marker, d.marker],
     [c.ribbons, d.ribbons.join(" · ")],
     [c.other, d.other],
@@ -188,7 +189,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const qc = useQueryClient();
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
   const [asking, setAsking] = useState<"correction" | "cancel" | null>(null);
-  // null: a short order is being filled in, which needs no reason.
+  // null: the hall, cars or empty fields are being added, which needs no reason.
   const [reason, setReason] = useState<string | null>("");
   const [firstStep, setFirstStep] = useState(0);
   const confirm = useConfirm();
@@ -440,7 +441,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       </section>
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        {editable && !order.short && (
+        {editable && (
           <Button type="button" className="max-sm:px-2" onClick={() => setAsking("correction")}>
             <PencilLine className="h-4 w-4" aria-hidden="true" />
             {t.correction}
@@ -452,7 +453,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             {t.payNow}
           </Button>
         )}
-        <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", (editable && !order.short) === canPay && "max-sm:col-span-2")}>
+        <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", editable === canPay && "max-sm:col-span-2")}>
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t.print}
         </Link>

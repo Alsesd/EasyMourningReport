@@ -25,7 +25,7 @@ type Props = {
   catalog: Catalog | undefined;
   availability: Availability | undefined;
   problems: Problem[];
-  /** Why the order changes; null when a short order is being filled in. */
+  /** Why the order changes; null when only what is missing is added. */
   reason: string | null;
   notice: NoticeMessage | null;
   onDismiss: () => void;

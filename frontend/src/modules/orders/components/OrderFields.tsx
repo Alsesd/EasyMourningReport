@@ -1,7 +1,7 @@
 /**
  * The order form's sections, shared by a draft (autosaved) and «Коригування» (saved in one step):
- * the contract's general fields (ContractFields), «Обряд і транспорт» with the hold slot, «Товари»,
- * «Послуги».
+ * who (ContractFields), the date and place, «Зал і транспорт» with the hold slot, «Товари», «Послуги», and last the
+ * parts a contract is valid without.
  */
 
 import type { ReactNode } from "react";
@@ -50,7 +50,7 @@ export function OrderFields({
       </div>
 
       <div className={pane(1)}>
-        <Section id="booking" title={t.ritualSection}>
+        <Section id="burial" title={t.burialSection}>
           {/* The funeral date comes first: it decides which hall times and cars are free below. */}
           <div id="field-service_date">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{t.funeralDate}</span>
@@ -60,6 +60,9 @@ export function OrderFields({
               <DayPicker strip value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
             )}
           </div>
+          <ContractFields part="burial" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+        </Section>
+        <Section id="booking" title={t.ritualSection} hint={disabled ? undefined : t.transportLater}>
           {catalog && !catalog.bookings ? (
             <p className="text-sm text-text-muted">{t.noTransport}</p>
           ) : (

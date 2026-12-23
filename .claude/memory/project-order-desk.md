@@ -29,13 +29,16 @@ false on `main`; CI refuses DEV markers in anything that goes to `main`. Local d
 Testing needs an account **inside a division** with the orders codes: the admin `alsesd` has no division, so division
 roles can't be assigned to it and the desk's routes (`Member`) refuse it.
 
-**Short orders, advance booking, numbers, providers (2026-12-23, owner request):** the desk worked from Excel files that differ
-per case. One order ripens: booked (`reserved`) → draft → placed `short` → complete; never a second entity. An advance booking
+**Minimal contract, advance booking, numbers, providers (2026-12-23, owner request):** the desk worked from Excel files that differ
+per case. One order ripens: booked (`reserved`) → draft → placed `short` (no hall or cars yet) → complete; never a second entity. An advance booking
 holds the hall, not cars (a held car refuses even military orders). Four private ritual providers tag orders (name on top, on the
 contract too); numbering per division is an assumption. The schedule is a sum of sources (`api.sources`). `incomplete(o)` lets
 an order settled with gaps be corrected.
 **Why:** private providers often need only a hall, goods and services and come with their own car.
-**How to apply:** a new required field must be marked `Later` in `problems` unless a short order cannot live without it.
+The owner rejected a separate short form (2026-12-23): one form, and «Готово» needs exactly what their example contract has
+filled in (number, customer, deceased, certificate, cemetery, burial time, п. 5 address, signer, one line).
+**How to apply:** do not add a second form or mode; a new field is optional or `Later` unless the owner's paper needs it.
+Never commit the owner's example file: it has real names.
 Research behind it: `.claude/notes/order-desk-research.md`.
 
 **Lost transport (2026-12-23):** a rejected or bumped client order carries `needs_action` + `note` (`core.BookingState.Attention`),
