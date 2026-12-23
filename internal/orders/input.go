@@ -30,14 +30,19 @@ type Input struct {
 }
 
 // ItemIn is a line as the desk sends it: the product and the quantity; the name and the price come from the
-// catalogue (the desk never sets a price), refresh_price takes the catalogue's current price again.
+// catalogue (the desk never sets a price), refresh_price takes the catalogue's current price again. Only a product
+// without a fixed price («Доплата») takes unit_price_cents from the desk; for any other it is ignored.
 type ItemIn struct {
 	ID           int64  `json:"id"`
 	ProductID    int64  `json:"product_id"`
 	Quantity     int64  `json:"quantity"`
 	ReadyBy      string `json:"ready_by"`
 	RefreshPrice bool   `json:"refresh_price"`
+	UnitPrice    *int64 `json:"unit_price_cents"`
 }
+
+// maxFreePriceCents bounds a typed price as the catalogue bounds its own.
+const maxFreePriceCents = 1_000_000_000
 
 func optTime(s string) bool { return s == "" || core.ValidTime(s) }
 
@@ -138,6 +143,12 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 				it.UnitPriceCents = *p.PriceCents
 			}
 		}
+		if inCatalog && p.FreePrice && li.UnitPrice != nil {
+			if *li.UnitPrice < 0 || *li.UnitPrice > maxFreePriceCents {
+				errs.add("Сума — від 0 до 10 000 000 грн", "items", i, "unit_price_cents")
+			}
+			it.UnitPriceCents = *li.UnitPrice
+		}
 		if had && prev.ProductID == it.ProductID && prev.Quantity == it.Quantity {
 			it.PreparedAt, it.PreparedBy = prev.PreparedAt, prev.PreparedBy
 		}
@@ -181,7 +192,7 @@ func problems(o Order) []Problem {
 	need(d.Signer != "", "details.signer", "Вкажіть, хто підписує від виконавця")
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
-			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: ціни немає в каталозі", false})
+			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: не вказано ціни", false})
 		}
 	}
 	return append(out, bookingProblems(o.Booking)...)

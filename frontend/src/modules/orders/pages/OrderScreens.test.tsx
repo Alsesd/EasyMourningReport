@@ -510,6 +510,28 @@ describe("the contract", () => {
     });
   });
 
+  it("takes the amount of a position without a fixed price and sends it with the line", async () => {
+    const line = { id: 31, kind: "service" as const, product_id: 21, name: "Доплата", unit_price_cents: 0, quantity: 1, ready_by: "", prepared_at: 0, prepared_by: "", sum_cents: 0, catalog_price_cents: null, free_price: true, due: "", overdue: false };
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ items: [line] }), "PUT /api/v1/orders/5/draft": order({ items: [line], revision: 2 }) });
+    const field = (await screen.findByRole("textbox", { name: "Сума, грн: Доплата" })) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "1250,50" } });
+    expect(field.value).toBe("1250,50");
+    await waitFor(() => {
+      const put = calls.filter((c) => c.method === "PUT").pop();
+      expect((put?.body as { items?: unknown[] })?.items).toEqual([{ id: 31, product_id: 21, quantity: 1, ready_by: "", unit_price_cents: 125050 }]);
+    });
+    fireEvent.blur(field);
+    expect(field.value).toBe("1250.50");
+  });
+
+  it("shows whether a placed order is paid", async () => {
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ status: "placed" }) });
+    expect(await screen.findByText("Не оплачено")).toBeDefined();
+    cleanup();
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ status: "placed", details: { ...emptyDetails(), payment: "cash" } }) });
+    expect(await screen.findByText("Оплачено")).toBeDefined();
+  });
+
   it("prints the filled contract: parties, lines, sum in words, ribbons, payment", async () => {
     const placed = order({
       status: "placed",

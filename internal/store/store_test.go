@@ -543,7 +543,7 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		"order_items":      {"id", "order_id", "position", "kind", "product_id", "name", "unit_price_cents", "quantity", "ready_by", "prepared_at", "prepared_by_name"},
 		"order_events":     {"id", "order_id", "at", "user_id", "user_name", "kind", "note", "lines"},
 		"transport_holds":  {"id", "ref", "organisation_id", "service_date", "part", "car_id", "place_id", "start_at", "end_at", "until"},
-		"products":         {"kind"},
+		"products":         {"kind", "free_price"},
 		"transport_orders": {"source_ref"},
 	}
 	check := func(s *Store, label string) {

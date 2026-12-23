@@ -50,6 +50,31 @@ describe("ProductsSection", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Зберегти" })).toBeNull());
   });
 
+  it("creates a position without a fixed price", async () => {
+    vi.spyOn(reportsApi, "products").mockResolvedValue([product({ id: 9, name: "Доплата", price_cents: 100, kind: "service", free_price: true })]);
+    const create = vi.spyOn(reportsApi, "createProduct").mockResolvedValue(product({ id: 9, name: "Доплата", kind: "service", free_price: true }));
+    renderSection();
+    expect(await screen.findByRole("button", { name: /Вільна ціна.*Змінити/ })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Створити товар" }));
+    fireEvent.change(screen.getByLabelText("Назва товару"), { target: { value: "Доплата" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Вільна ціна" }));
+    fireEvent.click(screen.getByRole("button", { name: "Додати товар" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith({ name: "Доплата", kind: "goods", free_price: true }));
+  });
+
+  it("gives a position a fixed price again only with a price", async () => {
+    vi.spyOn(reportsApi, "products").mockResolvedValue([product({ id: 9, name: "Доплата", price_cents: 100, free_price: true })]);
+    const update = vi.spyOn(reportsApi, "updateProduct").mockResolvedValue(product({ id: 9, name: "Доплата", price_cents: 50000 }));
+    renderSection();
+    fireEvent.click(await screen.findByRole("button", { name: /Вільна ціна.*Змінити/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Вільна ціна: Доплата" }));
+    const save = screen.getByRole("button", { name: "Зберегти ціну" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Нова ціна за одиницю:"), { target: { value: "500" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(update).toHaveBeenCalledWith(9, { name: "Доплата", price: "500", active: true, kind: "goods", free_price: false }));
+  });
+
   it("creates a service when the new product's kind is set", async () => {
     vi.spyOn(reportsApi, "products").mockResolvedValue([]);
     const create = vi.spyOn(reportsApi, "createProduct").mockResolvedValue(product({ id: 9, name: "Катафалк", kind: "service" }));

@@ -12,8 +12,9 @@ import (
 type itemDTO struct {
 	Item
 	SumCents          int64  `json:"sum_cents"`
-	CatalogPriceCents *int64 `json:"catalog_price_cents"` // the catalogue's price now (nil: not in the catalogue any more)
-	Due               string `json:"due"`                 // the effective ready-by time: its own, else the order's first booked time
+	CatalogPriceCents *int64 `json:"catalog_price_cents"`  // the catalogue's price now (nil: not in the catalogue any more)
+	FreePrice         bool   `json:"free_price,omitempty"` // the desk types this line's price
+	Due               string `json:"due"`                  // the effective ready-by time: its own, else the order's first booked time
 	Overdue           bool   `json:"overdue"`
 }
 
@@ -132,7 +133,7 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 	for _, it := range o.Items {
 		x := itemDTO{Item: it, SumCents: it.Sum(), Due: it.ReadyBy}
 		if p, ok := catalog[it.ProductID]; ok {
-			x.CatalogPriceCents = p.PriceCents
+			x.CatalogPriceCents, x.FreePrice = p.PriceCents, p.FreePrice
 		}
 		if it.Kind != core.ProductService {
 			d.GoodsCount++

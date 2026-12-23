@@ -1470,9 +1470,11 @@ export interface components {
             /** Name */
             name: string;
             /** Price */
-            price: string;
+            price?: string;
             /** Kind: goods (default) or service */
             kind?: "goods" | "service";
+            /** No fixed price: the desk types the amount on each order; `price` is then not needed */
+            free_price?: boolean;
         };
         /** ProductDTO */
         ProductDTO: {
@@ -1488,6 +1490,8 @@ export interface components {
             archived: boolean;
             /** Kind: goods are prepared for an order, services are only listed */
             kind: "goods" | "service";
+            /** No fixed price; left out = false */
+            free_price?: boolean;
             /**
              * Used Count
              * @default 0
@@ -1508,6 +1512,8 @@ export interface components {
             active: boolean;
             /** Kind; left out = unchanged */
             kind?: "goods" | "service";
+            /** No fixed price; left out = unchanged */
+            free_price?: boolean;
         };
         /** ReportInputDTO */
         ReportInputDTO: {
@@ -1527,6 +1533,8 @@ export interface components {
             label: string;
             /** Sum Cents */
             sum_cents: number;
+            /** The quantity is an amount in hryvnias (a product without a fixed price) */
+            free_price?: boolean;
         };
         /** ReportLineDTO */
         ReportLineDTO: {
@@ -1712,6 +1720,8 @@ export interface components {
             calculation_quantity: number;
             /** Sum Cents */
             sum_cents: number;
+            /** The quantities are amounts in hryvnias, not pieces */
+            free_price?: boolean;
         };
         /** SummaryStoreDTO */
         SummaryStoreDTO: {

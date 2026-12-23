@@ -81,6 +81,8 @@ export interface OrderItem {
   sum_cents: number;
   /** The catalogue's price now; null when the product left the catalogue. */
   catalog_price_cents: number | null;
+  /** A product without a fixed price: the desk types this line's. */
+  free_price?: boolean;
   /** The effective ready-by time (its own, else the order's first booked time); "" for services. */
   due: string;
   overdue: boolean;
@@ -176,6 +178,8 @@ export interface ItemInput {
   quantity: number;
   ready_by: string;
   refresh_price?: boolean;
+  /** Only for a product without a fixed price; the server ignores it for any other. */
+  unit_price_cents?: number;
 }
 
 export interface OrderInput {
@@ -200,6 +204,7 @@ export interface CatalogEntry {
   id: number;
   name: string;
   price_cents: number | null;
+  free_price?: boolean;
 }
 
 export interface Catalog {

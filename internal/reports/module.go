@@ -72,7 +72,11 @@ func catalog(ctx context.Context, q core.Querier) ([]core.CatalogProduct, error)
 	}
 	out := make([]core.CatalogProduct, 0, len(list))
 	for _, p := range list {
-		item := core.CatalogProduct{ID: p.ID, Name: p.Name, Kind: p.Kind}
+		item := core.CatalogProduct{ID: p.ID, Name: p.Name, Kind: p.Kind, FreePrice: p.FreePrice}
+		if p.FreePrice {
+			out = append(out, item)
+			continue
+		}
 		if cents, err := LatestPrice(HistoryOf(hist, p)); err == nil && cents > 0 {
 			item.PriceCents = &cents
 		}
