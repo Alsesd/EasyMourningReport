@@ -55,7 +55,7 @@ export function CorrectionEditor({ form, update, catalog, availability, problems
       <Notice message={notice} onDismiss={onDismiss} dismissLabel={uk.common.close} />
       <ProviderRow form={form} update={update} providers={catalog?.providers ?? []} tagOnly={phone && step > 0} />
       <StepIndicator step={step} flagged={stepsWithProblems(problems)} onGo={goStep} />
-      <OrderFields step={phone ? step : undefined} form={form} update={update} catalog={catalog} availability={availability} problems={problems} />
+      <OrderFields step={phone ? step : undefined} form={form} update={update} catalog={catalog} availability={availability} problems={problems} placed />
 
       <ProblemList problems={problems} title={t.correctionProblems} phone={phone} onStep={goStep} />
 

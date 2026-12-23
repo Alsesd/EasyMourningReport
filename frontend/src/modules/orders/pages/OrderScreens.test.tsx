@@ -373,17 +373,17 @@ describe("contracts without transport, slots booked ahead and providers", () => 
   const later = [{ field: "booking", message: "Прощання й транспорт не обрано", later: true }];
 
   it("needs only the contract's own fields; the hall and the cars can follow", async () => {
-    localStorage.setItem("legkyi.orders.signers", JSON.stringify(["Т.П.Люлько"]));
     const calls = renderAt("/admin/orders/new", {
       "POST /api/v1/orders/drafts": [201, order({ problems: later })],
       "GET /api/v1/orders/5": order({ problems: later }),
       "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }),
     });
     expect(await screen.findByText(/Порожньо — буде № А-118/)).toBeDefined();
-    // Whoever signed last on this device is filled in.
-    expect((screen.getByRole("combobox", { name: /Підписує від виконавця/ }) as HTMLInputElement).value).toBe("Т.П.Люлько");
+    // Who signs is not typed: the server writes the name of whoever presses «Готово».
+    expect(screen.queryByRole("combobox", { name: /Підписує від виконавця/ })).toBeNull();
+    expect(screen.getByText("Олена — підставиться після «Готово»")).toBeDefined();
     fireEvent.change(screen.getByRole("combobox", { name: /Звідки винос/ }), { target: { value: "МОРГ СМЕ" } });
-    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "Т.П.Люлько" } }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "" } }));
     expect(await screen.findByText("Досить для підпису")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1 }));

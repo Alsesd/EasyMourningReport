@@ -31,7 +31,6 @@ const controls: Record<string, string> = {
   "details.customer": "field-customer",
   "details.contract_no": "field-contract_no",
   "details.certificate": "field-certificate",
-  "details.signer": "field-signer",
   "details.cemetery_id": "field-cemetery",
   "details.burial_time": "field-burial_time",
   "details.service_address": "field-service_address",

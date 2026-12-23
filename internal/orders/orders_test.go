@@ -117,8 +117,8 @@ func TestValidationErrorsComeInTheFormsOrder(t *testing.T) {
 
 func TestDetailsClean(t *testing.T) {
 	var errs fieldErrs
-	if d := (Details{ContractNo: " 1335 ", GraveSize: " дитячий ", Signer: " Т.П.Люлько "}).clean(&errs); len(errs) != 0 ||
-		d.ContractNo != "1335" || d.GraveSize != "дитячий" || d.Signer != "Т.П.Люлько" {
+	if d := (Details{ContractNo: " 1335 ", GraveSize: " дитячий "}).clean(&errs); len(errs) != 0 ||
+		d.ContractNo != "1335" || d.GraveSize != "дитячий" {
 		t.Fatalf("new fields: %+v, %v", d, errs)
 	}
 	d := Details{Customer: "  Олена  ", BurialTime: " 09:30 ", Ribbons: []string{" Від дітей ", " ", ""}, ReceiptDate: " 2026-11-06 ", Payment: "cash"}.clean(&errs)
@@ -141,7 +141,6 @@ func TestDetailsClean(t *testing.T) {
 		{"long customer", Details{Customer: strings.Repeat("я", 201)}, "details.customer"},
 		{"long grave size", Details{GraveSize: strings.Repeat("я", 101)}, "details.grave_size"},
 		{"long burial kind", Details{BurialKind: strings.Repeat("я", 201)}, "details.burial_kind"},
-		{"long signer", Details{Signer: strings.Repeat("я", 101)}, "details.signer"},
 		{"negative cemetery", Details{CemeteryID: -1}, "details.cemetery_id"},
 		{"receipt date", Details{ReceiptDate: "06.11.2026"}, "details.receipt_date"},
 		{"payment", Details{Payment: "later"}, "details.payment"},
@@ -153,6 +152,19 @@ func TestDetailsClean(t *testing.T) {
 		if got := locs(t, core.ValidationError{Errs: errs}); !reflect.DeepEqual(got, []string{c.want}) {
 			t.Errorf("%s: %v", c.name, got)
 		}
+	}
+}
+
+// The desk never sets who signs for the executor: a typed value is dropped and the saved one kept.
+func TestApplyKeepsTheSigner(t *testing.T) {
+	in := input()
+	in.Details.Signer = "Хтось інший"
+	n, err := apply(Order{Details: Details{Signer: "Ірина Коваль"}}, in, testCatalog)
+	if err != nil || n.Details.Signer != "Ірина Коваль" {
+		t.Fatalf("%q, %v", n.Details.Signer, err)
+	}
+	if n, _ := apply(Order{}, in, testCatalog); n.Details.Signer != "" {
+		t.Fatalf("a new draft got a signer: %q", n.Details.Signer)
 	}
 }
 
@@ -171,7 +183,7 @@ func TestProblems(t *testing.T) {
 		{"goods only", func(o *Order) { o.Booking = Booking{} }, nil},
 		{"names", func(o *Order) { o.Deceased, o.Details.Customer = "", "" }, []string{"details.customer", "deceased"}},
 		{"an empty contract", func(o *Order) { *o = Order{} }, []string{"details.customer", "deceased", "details.certificate", "details.cemetery_id",
-			"details.burial_time", "details.service_address", "items", "details.signer"}},
+			"details.burial_time", "details.service_address", "items"}},
 		{"the chosen hall is the address", func(o *Order) { o.Details.ServiceAddress = "" }, nil},
 		{"cremation", func(o *Order) {
 			o.Booking.Carriers.FinalKind, o.Details.CemeteryID, o.Details.BurialTime = "cremation", 0, ""

@@ -53,7 +53,7 @@ type Details struct {
 	Payment         string   `json:"payment"`         // "", "cash", "cashless"
 	ReceiptNo       string   `json:"receipt_no"`
 	ReceiptDate     string   `json:"receipt_date"` // YYYY-MM-DD
-	Signer          string   `json:"signer"`       // who signs for the executor (e.g. «Т.П.Люлько»)
+	Signer          string   `json:"signer"`       // who signs for the executor: set by the server at «Готово» (the placing employee's name), never by the desk
 }
 
 // The grave size and the kind of burial printed when the order leaves them empty (the wording of the owner's form).
@@ -98,7 +98,6 @@ func (d Details) clean(errs *fieldErrs) Details {
 	text("marker", &d.Marker, 1000)
 	text("other", &d.Other, 1000)
 	text("receipt_no", &d.ReceiptNo, 50)
-	text("signer", &d.Signer, 100)
 	// In the form's order, never over a map: the first error is the one the desk is shown.
 	clock := func(name string, t *string) {
 		*t = strings.TrimSpace(*t)

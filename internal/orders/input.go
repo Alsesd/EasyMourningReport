@@ -72,6 +72,9 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	}
 	n.Military = in.Military
 	n.Details = in.Details.clean(&errs)
+	// Who signs for the executor is not the desk's to type: «Готово» sets it to the employee who places the order
+	// and it stays theirs, through corrections too.
+	n.Details.Signer = old.Details.Signer
 	b := in.Booking
 	if r := b.Ritual; r != nil && !optTime(r.Start) {
 		errs.add("Час має мати вигляд 09:30", "booking", "ritual", "start")
@@ -189,7 +192,6 @@ func problems(o Order) []Problem {
 	// п. 5; a chosen hall is that address.
 	need(d.ServiceAddress != "" || (b.Ritual != nil && b.Ritual.PlaceID != 0), "details.service_address", "Вкажіть, куди прибути транспорту й організатору")
 	need(len(o.Items) > 0, "items", "Додайте товари або послуги")
-	need(d.Signer != "", "details.signer", "Вкажіть, хто підписує від виконавця")
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
 			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: не вказано ціни", false})

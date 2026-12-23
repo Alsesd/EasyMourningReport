@@ -3,7 +3,6 @@
  * back while the desk keeps typing, which booking parts are chosen, and the times the pickers compare.
  */
 
-import { recentSigners } from "./signers";
 import type { Booking, Details, Order, OrderInput, PlaceSlots, ProductKind, TripPick } from "./types";
 
 /** A line as the form holds it; `key` is stable across saves (new lines have id 0 until the server answers). */
@@ -91,7 +90,7 @@ export function emptyDetails(): Details {
   };
 }
 
-/** A new form; the signer is whoever signed last on this device. */
+/** A new form (who signs is set by the server at «Готово»). */
 export function emptyForm(date: string): OrderForm {
   return {
     service_date: date,
@@ -99,7 +98,7 @@ export function emptyForm(date: string): OrderForm {
     notes: "",
     military: false,
     booking: emptyBooking(),
-    details: { ...emptyDetails(), signer: recentSigners()[0] ?? "" },
+    details: emptyDetails(),
     lines: [],
   };
 }
