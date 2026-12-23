@@ -20,6 +20,9 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 	if _, err := v.e.st.W.Exec("UPDATE products SET kind = 'service' WHERE id = ?", v.cross); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := v.e.st.W.Exec("INSERT INTO order_numbering (organisation_id, auto, prefix, next) VALUES (?, 1, 'Т-', 1), (?, 1, 'Т-', 1)", v.orgA, v.orgB); err != nil {
+		t.Fatal(err)
+	}
 	v.e.addUser("od_a", "Ірина Коваль", "Order-desk-a1", &v.orgA, "organisation", "orders.create", "orders.view")
 	v.e.addUser("od_b", "Богдан", "Order-desk-b1", &v.orgB, "organisation", "orders.create", "orders.view")
 	v.e.addUser("cook_a", "Склад А", "Store-keeper-a1", &v.orgA, "organisation", "orders.prepare", "orders.view")
@@ -31,7 +34,7 @@ func newOrdersFixture(t *testing.T) *ordersFixture {
 
 func (f *ordersFixture) draftBody(rev any, at string) map[string]any {
 	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Петро", "notes": "",
-		"details": map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "3", "ribbons": []string{"Від дружини", " "}},
+		"details": map[string]any{"customer": "Петренко Олена", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00", "signer": "Т.П.Люлько", "row": "3", "ribbons": []string{"Від дружини", " "}},
 		"booking": map[string]any{
 			"ritual":   map[string]any{"place_id": testHall, "start": at},
 			"carriers": map[string]any{"count": 4, "final_kind": "cemetery", "place_id": testCemetery, "car_id": f.car},
@@ -118,7 +121,7 @@ func TestOrderDeskFlow(t *testing.T) {
 	if w := f.post(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body); w.Code != 422 {
 		t.Fatalf("correction without a reason: %d %s", w.Code, w.Body)
 	}
-	body["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testCemetery, "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
+	body["details"] = map[string]any{"customer": "Петренко Олена", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00", "signer": "Т.П.Люлько", "row": "4", "ribbons": []string{"Від дружини", "Від дітей"}}
 	bad := f.draftBody(d["revision"], "13:00")
 	bad["details"] = map[string]any{"customer": "Петренко Олена", "cemetery_id": testHall}
 	bad["reason"] = "перевірка кладовища"

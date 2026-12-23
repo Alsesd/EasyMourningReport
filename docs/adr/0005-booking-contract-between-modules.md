@@ -16,7 +16,8 @@ transport logic, because more order features are coming.
 ## Decision
 
 - `internal/core/bookings.go` defines the interface `core.Bookings` with plain types: `Availability`, `Hold`, `Release`,
-  `Confirm`, `Amend`, `Cancel`, `State`. Transport implements it (`internal/transport/provider.go`) and offers it as
+  `Confirm`, `Amend`, `Cancel`, `State`, and since 2026-12-23 `Reserve` (a hall to the end of the day) and `Rituals` (every
+  use of a hall in a range, whoever made it). Transport implements it (`internal/transport/provider.go`) and offers it as
   `core.Module.Bookings`; the shell hands the first provider to every module as `core.Services.Bookings`, the way
   `Catalog` already works for products.
 - Calls that change something take the **caller's write transaction** (`*sql.Tx`).

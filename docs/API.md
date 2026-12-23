@@ -55,14 +55,19 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | DELETE | `/admin/tunnel` | `platform.system.manage` | Disconnect now (autostart preference unchanged) |
 | GET | `/admin/backups?limit=20` | `platform.system.manage` | Newest backups: name, size, time |
 | GET | `/push/key` | any signed-in user | The server's VAPID public key (base64url); `""` when Web Push is not configured |
-| POST | `/push/subscriptions` | any signed-in user | A browser `PushSubscription` (`{endpoint, keys: {p256dh, auth}}`). The endpoint must be https on port 443 at a known push service (Google, Mozilla, Apple, Windows), never an IP address; `422` for a bad subscription, `404` when push is off. A browser registered by someone else moves to the caller |
-| DELETE | `/push/subscriptions?endpoint=` | any signed-in user | Remove the caller's own subscription (idempotent; the page does it before signing out) |
+| POST | `/push/subscriptions` | any signed-in user | A browser `PushSubscription` (`{endpoint, keys: {p256dh, auth}, enable?, replaces?}`) → a `PushDevice` `{id, device, current, state, last_ok_at, synced_at}` (`state`: `ok`, `unconfirmed`, `failing`, `muted`; `current` = registered from the caller's own session). The endpoint must be https on port 443 at a known push service (Google, Mozilla, Apple, Windows), never an IP address; `422` for a bad subscription, `404` when push is off. A browser registered by someone else moves to the caller with confirmation, mute and failures reset and its pending deliveries deleted. A muted device stays muted on a plain sync; `enable: true` unmutes it. `replaces`: the caller's own previous endpoint of this browser; its confirmation and mute move to the new row and the old row goes (another user's endpoint is ignored). At most 20 devices per user, the least recently synced go first |
+| DELETE | `/push/subscriptions?endpoint=` | any signed-in user | Remove the caller's own subscription (idempotent; the page does it before signing out; signing out also deletes it on the server) |
+| GET | `/push/devices` | any signed-in user | The caller's devices as `PushDevice[]`, muted ones left out |
+| DELETE | `/push/devices/{did}` | any signed-in user | Remove a device from the list by muting it (the browser registers itself on every load, so the row stays); its pending deliveries are deleted. `404` when it is not the caller's |
+| POST | `/push/devices/{did}/test` | any signed-in user | Send a test notification to that one device (bell row plus one delivery that lives 10 minutes; the pushed link is `/?push-ok=1`). `429` with `Retry-After` within 10 s of that device's previous test, `404` when it is muted, not the caller's or push is off |
+| POST | `/push/devices/{did}/confirm` | any signed-in user | A person saw a message arrive on the device: sets its confirmation → `PushDevice` (`404` muted or not the caller's) |
+| GET | `/admin/push/coverage` | `platform.users.manage` | `{push_configured, users: [{user_id, login, full_name, organisation: {id, name}\|null, devices}]}`: active users without a working device (not muted, confirmed, no failed sends); `devices` = their unmuted devices |
 | GET | `/notifications?limit=30` | any signed-in user | The caller's own notifications, newest first, with the unread count across all |
 | POST | `/notifications/{id}/read` | any signed-in user | Mark one of the caller's notifications read (someone else's id changes nothing); answers with the refreshed list |
 | POST | `/notifications/test` | signed in | Sends the caller a test notification (bell and, where this device subscribed, Web Push), once a minute at most: `{push_configured, devices}`. For checking that a phone receives messages with the app closed |
 | POST | `/notifications/read-all` | any signed-in user | Mark all of the caller's notifications read; answers with the refreshed list |
 | GET | `/admin/system/health` | `platform.system.manage` | Integrity check result, journal mode, database size, backup count and time, schedule |
-| GET | `/admin/system/metrics` | `platform.system.manage` | Technical health for the «Стан програми» page: build (release tag, or for a build without a tag the git revision the compiler recorded and whether the tree was modified; Go and SQLite engine and driver versions) and uptime, runtime, database (file/WAL size, pages, free pages, row counts of the main tables), disk, backups (`last_run_at`/`last_error`/`run_overdue`: the job's own record, because a copy is skipped when nothing changed), background jobs, push (subscriptions, backlog, browsers reached / failed / cancelled since start, last failure), live sessions, HTTP counters since start (`client_errors` = 4xx refusals, `server_errors` = 5xx faults). The integrity verdict is cached for 10 minutes, so the page can poll |
+| GET | `/admin/system/metrics` | `platform.system.manage` | Technical health for the «Стан програми» page: build (release tag, or for a build without a tag the git revision the compiler recorded and whether the tree was modified; Go and SQLite engine and driver versions) and uptime, runtime, database (file/WAL size, pages, free pages, row counts of the main tables), disk, backups (`last_run_at`/`last_error`/`run_overdue`: the job's own record, because a copy is skipped when nothing changed), background jobs, push (subscriptions, backlog = notifications not yet fanned out plus deliveries still to send or retry, browsers reached / failed / cancelled since start, last failure), live sessions, HTTP counters since start (`client_errors` = 4xx refusals, `server_errors` = 5xx faults). The integrity verdict is cached for 10 minutes, so the page can poll |
 | POST | `/admin/system/integrity-check` | `platform.system.manage` | Runs `quick_check` now: `{verdict, ok, checked_at}` |
 | GET | `/admin/system/logs` | `platform.system.manage` | Recent warnings and errors of the program's own log (`level=error` or `warning`, `limit` up to 300): `{entries: [{at, level, message, count}], errors_24h, warnings_24h, persisted}`. Identical consecutive lines are merged (`count`), URLs are reduced to their host. Entries are also kept in `<data>/logs/legkyi.log` (0600, about 1 MB, one rotation) and reloaded at start. Every 500 response is logged as `server error: METHOD /path: cause` (no query string) and its cause is `last_server_error.message` in the metrics; a panic in a handler becomes a logged 500. Level comes from the words of the message («failed», «error», «warning»): a heuristic, because the standard log has no levels |
 | GET | `/admin/backups/{name}/download` | `platform.system.manage` | Download one listed copy (`404` for a name that is not in the list) |
@@ -181,8 +186,8 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 
 ## Orders module endpoints
 
-Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare`, `orders.payment` (organisation) and
-`orders.view_all` (platform); behaviour in [modules/orders.md](modules/orders.md). "Desk" below means `orders.create` and
+Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare`, `orders.payment` (organisation),
+`orders.view_all` and `orders.settings.manage` (platform); behaviour in [modules/orders.md](modules/orders.md). "Desk" below means `orders.create` and
 membership of a division; a desk reaches only its own division's orders, anything else answers `404`.
 
 ```
@@ -192,16 +197,22 @@ Body       {revision, service_date, deceased, notes, military, booking: Booking,
             // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
 Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
 Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
-Details    {contract_no, customer, certificate, cemetery_id, street, row, sector, plot, burial_time, grave_size,
+Details    {contract_no, provider_id (0: the division's own order), customer, certificate, certificate_issuer,
+            death_cause, contact, contact_reserve, address, cemetery_id, street, row, sector, plot, burial_time, grave_size,
             burial_kind, goods_address, goods_time, body_address, body_time, service_address, service_time, marker,
             ribbons: string[] (up to 10), other, payment: "cash"|"cashless"|"", receipt_no, receipt_date, signer}
             // contract_no ≤ 20, grave_size ≤ 100, burial_kind ≤ 200, signer ≤ 100 characters; an empty grave_size or
             // burial_kind prints the form's own wording («стандартний», «закопування в могилі труни з тілом померлого»)
-            // answers add cemetery and cemetery_address: the server's snapshot of the chosen place
+            // death_cause, contact, contact_reserve and address are for the desk: no contract prints them; answers add cemetery, cemetery_address and provider: the server's snapshot of the
+            // chosen place and private provider, kept when they are renamed or archived later
 Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisation_name, service_date, deceased, notes,
             military, booking, details, items: Item[], goods_sum_cents, services_sum_cents, sum_cents, goods_count,
             prepared_count, first_time, revision, created_by, updated_by, updated_at, placed_at, hold_until|null,
-            stale (a draft untouched for 7 days), problems: [{field, message}] (what keeps a draft from «Готово»),
+            reserved (the slot is booked ahead, hold_until is the end of the service date), reservation: {place_id, name,
+            start, end}|null (the hall really kept; null: a slot without a hall), reserve_note? (why a changed choice did not
+            move it), short (placed, its hall or cars not chosen yet), stale (a draft untouched for 7 days),
+            problems: [{field, message, later}] (what keeps a draft from «Готово»; later: the order is placed without it
+            and reminded of; on a short order: what is still to choose),
             transport: {status, status_label, ritual, delivery, carriers, changes: string[],
              needs_action, note}|null (the live booking; `needs_action`: rejected or lost its car, `note` says why),
             history?: [{at, user_name, kind, note, lines}], hold_dropped?, mine}
@@ -219,24 +230,30 @@ Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `da
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time. `status=action`: every order from today on (a year ahead, `from`/`days` ignored) whose transport was refused or lost its car |
+| GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time. `status=action`: every order from today on (a year ahead, `from`/`days` ignored) whose transport was refused or lost its car, or that is still `short` |
 | GET | `/orders/{id}` | any `orders.*` code | One order with its history. Someone else's division (without `orders.view_all`) and a draft for anyone but its own desk → `404` |
 | GET | `/orders/{id}/contract.xlsx` | any `orders.*` code | The contract as an Excel file in the grid of the owner's paper form (same values as the printed contract, a draft marked «ЧЕРНЕТКА»), `dogovir-<contract_no or id>.xlsx`; who may download it is who may read the order (`404` otherwise) |
-| GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
+| GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings, providers: [{id, name, archived}] (active private providers), next_number (the contract number the division's next order gets; "" while typed by hand)}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
 | GET | `/orders/preparation` | any `orders.*` code | Placed orders of the range that have goods, by date and first booked time; `unready=1` leaves out the fully prepared ones |
-| GET | `/orders/rituals` | any `orders.*` code | The range's rituals as transport holds them now: `{order_id, date, start, end, place_id, place, deceased, organisation, status, status_label, route, cars, sum_cents, items_count, prepared: "2/5", mine, hidden}`. Another division's ritual comes with `hidden: true` and only its time and place |
+| GET | `/orders/rituals` | any `orders.*` code | The schedule: everything that takes a hall or a time in the range. `kind`: `order` (placed), `reservation` (booked ahead, `place_id: 0` without a hall), `hold` (a draft's 20 minutes), `transport` (made in the transport form; `order_id: 0`), `busy` (another division's). `{kind, provider, contact, order_id, date, start, end, place_id, place, deceased, organisation, status, status_label, route, cars, sum_cents, items_count, prepared: "2/5", mine, hidden}`. Another division's ritual comes with `hidden: true` and only its time and place |
 | GET | `/orders/availability` | desk | `date` (required, else `400`), `order?` (its own hold counts as `mine`): `{date, step_minutes, ritual_minutes, trip_minutes, places: [{id, kind, name, address, busy, free_starts}], cars: [{id, plate, label, busy}]}`, `busy: [{start, end, hold, mine, label}]` (`label` is empty for other divisions) |
 | GET | `/orders/drafts` | desk | `{items: Order[]}`: the division's drafts, last changed first, without history |
 | POST | `/orders/drafts` | desk | A new draft from `Body` without `revision` (`service_date` defaults to today) → `201`. `client_key?` (8–64 of `A-Z a-z 0-9 _ -`, chosen by the device): when the same user already made a draft with that key it is returned (`200`, the body saved over it while its revision is 1) instead of a second one; a malformed key → `422` |
-| PUT | `/orders/{id}/draft` | desk | Autosave: `Body`. Incomplete content is accepted and listed in `problems`. Changing the date or the booking releases a live hold (`hold_dropped: true`) |
-| POST | `/orders/{id}/hold` | desk | No body. Reserves the draft's saved hall and cars for 20 minutes, or extends the hold to 20 minutes from now; nothing chosen to reserve → `422` |
+| PUT | `/orders/{id}/draft` | desk | Autosave: `Body`. Incomplete content is accepted and listed in `problems`. Changing the date or the booking releases a live 20-minute hold (`hold_dropped: true`). A slot booked ahead moves with the choice; when the new one is taken the old one stays and `reserve_note` says so |
+| POST | `/orders/{id}/hold` | desk | No body. Reserves the draft's saved hall and cars for 20 minutes, or extends the hold to 20 minutes from now; nothing chosen to reserve → `422`; a slot booked ahead → `409` |
+| POST | `/orders/{id}/reserve` | desk | No body. Books the draft's slot ahead: needs a start time and a name or contact (`422`). A chosen hall is kept to the end of the service date (never a car); without a hall the slot only stands in the schedule. A past date → `422`, a taken hall → `409`. `POST /orders/drafts` with `reserve: true` does both at once |
+| POST | `/orders/{id}/settle` | desk | An order without a hall or cars needs nothing more: ends its reminders. A chosen delivery or carrying-out that is not booked → `409` |
 | DELETE | `/orders/{id}/hold` | desk | Releases the hold; harmless when there is none |
-| POST | `/orders/{id}/complete` | desk | «Готово»: `{revision}`. The order becomes `placed` and its cars and hall are booked in one transaction; anything missing → `422` with the field paths, nothing is booked |
+| POST | `/orders/{id}/complete` | desk | «Готово»: `{revision}`. Needs what makes the contract valid to sign: `contract_no` (unless given automatically), `customer`, `deceased`, `certificate`, `cemetery_id` and `burial_time` (not for a cremation), `service_address` (or a chosen hall), `signer`, at least one priced line. Transport is booked if its choice is complete; else a chosen hall is kept and the order is `short`. An empty `contract_no` is numbered when the division's numbers are automatic; a number the division already uses → `422`. The order becomes `placed` and its cars and hall are booked in one transaction; anything missing → `422` with the field paths, nothing is booked |
 | DELETE | `/orders/{id}` | desk | Deletes a draft and its hold → `{message}`; a placed order → `409` |
-| POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500) and `rebook?`: a placed order changed in one step. `rebook: true` sends a rejected or bumped transport again even when nothing in it changed (a rejected one becomes a new transport order). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
+| POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500; not needed while the order is `short` and the change only adds the hall, cars, notes or empty contract fields; the history kind is then `filled`) and `rebook?`: a placed order changed in one step. `rebook: true` sends a rejected or bumped transport again even when nothing in it changed (a rejected one becomes a new transport order). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
 | POST | `/orders/{id}/payment` | `orders.payment` or desk (own division) | Records the payment of a placed order: `payment` (`""`, `cash`, `cashless`), `receipt_no`, `receipt_date`. Touches no other field, works in any transport status, adds a `payment` history event; no change → `422` |
 | POST | `/orders/{id}/cancel` | desk | `{reason}` (3–500): cancels a placed order together with its transport booking; `409` once the car is on the road or the transport is done |
 | PUT | `/orders/{id}/items/{item_id}/prepared` | `orders.prepare` (organisation member) | `{prepared: bool}` ticks or unticks a goods line of a placed order (logged in its history; repeating it changes nothing). A service or an unknown line → `404` |
+| GET | `/order-settings` | `orders.settings.manage` | `{providers: [{id, name, archived}], numbering: [{organisation_id, organisation_name, auto, prefix, next}]}`; every change below answers the same |
+| PUT | `/order-settings/numbering/{organisation_id}` | `orders.settings.manage` | `{auto, prefix (≤ 10), next (1–99 999 999)}`: the division's contract numbers |
+| POST | `/order-settings/providers` | `orders.settings.manage` | `{name}` (2–60, unique whatever the case, else `409`): a private ritual provider |
+| PUT | `/order-settings/providers/{id}` | `orders.settings.manage` | `{name, archived}`: rename, take off the list or put back |
 
 ## Example requests
 

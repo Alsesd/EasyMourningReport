@@ -119,13 +119,12 @@ func (a *App) endSessionByID(w http.ResponseWriter, r *http.Request, p *platform
 			}
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM session_devices WHERE token_hash = ?", hash); err != nil {
+		if err := endSessionHash(tx, hash); err != nil {
 			return err
 		}
-		if _, err := tx.Exec("DELETE FROM user_sessions WHERE token_hash = ?", hash); err != nil {
-			return err
-		}
-		if err := dropPushSubscriptions(tx, uid); err != nil {
+		// Also the devices of this user that belong to no live session (a lost phone whose session expired); the
+		// other signed-in devices keep theirs.
+		if err := platform.DeleteUntiedPush(tx, uid, a.now()); err != nil {
 			return err
 		}
 		return a.auditTx(tx, ip, p, "завершено сеанс користувача", login)

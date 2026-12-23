@@ -29,6 +29,20 @@ false on `main`; CI refuses DEV markers in anything that goes to `main`. Local d
 Testing needs an account **inside a division** with the orders codes: the admin `alsesd` has no division, so division
 roles can't be assigned to it and the desk's routes (`Member`) refuse it.
 
+**Minimal contract, advance booking, numbers, providers (2026-12-23, owner request):** the desk worked from Excel files that differ
+per case. One order ripens: booked (`reserved`) → draft → placed `short` (no hall or cars yet) → complete; never a second entity. An advance booking
+holds the hall, not cars (a held car refuses even military orders). Four private ritual providers tag orders (name on top, on the
+contract too); numbering per division is an assumption. The schedule is a sum of sources (`api.sources`). `incomplete(o)` lets
+an order settled with gaps be corrected.
+**Why:** private providers often need only a hall, goods and services and come with their own car.
+The owner rejected a separate short form (2026-12-23): one form, and «Готово» needs exactly what their example contract has
+filled in (number, customer, deceased, certificate, cemetery, burial time, п. 5 address, signer, one line).
+**How to apply:** do not add a second form or mode; a new field is optional or `Later` unless the owner's paper needs it.
+Order of the form (owner, 2026-12-23): who (certificate, issuer, cause of death, phone, reserve contact, address: desk only, never
+printed) → date, time, carrying-out → services, then goods, usual ones first (`suggest.ts`) → optional transport.
+Never commit the owner's example file: it has real names.
+Research behind it: `.claude/notes/order-desk-research.md`.
+
 **Lost transport (2026-12-23):** a rejected or bumped client order carries `needs_action` + `note` (`core.BookingState.Attention`),
 is listed by `GET /orders?status=action` and in «Потрібна дія», and is sent again by a correction with `rebook` (a rejected one
 becomes a NEW transport order, so an order can have several `source_ref` rows: always read the newest).

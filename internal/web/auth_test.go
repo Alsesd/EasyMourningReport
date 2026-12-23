@@ -407,7 +407,7 @@ func TestEffectivePermissions(t *testing.T) {
 	var dto sessionDTO
 	json.Unmarshal(r.Body.Bytes(), &dto)
 	// The administrator holds every platform-scope code implicitly, the order desk's orders.view_all included.
-	want := "management.dashboard.view,orders.view_all,platform.audit.view,platform.organisations.manage,platform.roles.manage,platform.system.manage,platform.users.manage,reports.catalog.manage,reports.review,reports.settings.manage,transport.orders.manage,transport.orders.override,transport.orders.view_all"
+	want := "management.dashboard.view,orders.settings.manage,orders.view_all,platform.audit.view,platform.organisations.manage,platform.roles.manage,platform.system.manage,platform.users.manage,reports.catalog.manage,reports.review,reports.settings.manage,transport.orders.manage,transport.orders.override,transport.orders.view_all"
 	if strings.Join(dto.Permissions, ",") != want {
 		t.Fatalf("%v", dto.Permissions)
 	}

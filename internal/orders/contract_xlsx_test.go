@@ -55,6 +55,9 @@ func TestContractXLSX(t *testing.T) {
 	}
 	f, cell := readContract(t, data)
 	defer f.Close()
+	if tag := cell("E1"); tag != "" {
+		t.Errorf("an order without a provider is tagged %q", tag)
+	}
 	for ref, want := range map[string]string{
 		"A2": "ДОГОВІР-ЗАМОВЛЕННЯ №", "J2": "1335", "D6": "Коваль Марина Олександрівна", "A9": "Петренко Олена Іванівна",
 		"A11": "1-СР №000000", "C13": "9", "B16": "", "E16": "17", "I16": "10", "N16": "2026 року",
@@ -101,5 +104,64 @@ func TestContractXLSXLongTableAndDraft(t *testing.T) {
 	}
 	if contractFileName(o) != "dogovir-42.xlsx" {
 		t.Error(contractFileName(o))
+	}
+}
+
+func TestContractXLSXNamesTheProviderOnTop(t *testing.T) {
+	d := exampleOrder()
+	d.Details.Provider = "Служба «Спокій»"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if cell("E1") != "Служба «Спокій»" || cell("J2") != "1335" {
+		t.Fatalf("top of the contract: %q, %q", cell("E1"), cell("J2"))
+	}
+}
+
+// Without a hall of ours п. 5 is the typed address; its time, when left empty, is the burial's (as in the owner's example).
+func TestContractXLSXArrivalWithoutAHall(t *testing.T) {
+	d := exampleOrder()
+	d.Booking, d.Transport = Booking{}, nil
+	d.Details.ServiceAddress, d.Details.BurialTime = "МОРГ СМЕ", "15:00"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if cell("B16") != "15-00" || cell("A51") != "МОРГ СМЕ" || cell("B52") != "15-00" || cell("E52") != "17" {
+		t.Fatalf("arrival: %q %q %q %q", cell("B16"), cell("A51"), cell("B52"), cell("E52"))
+	}
+}
+
+// The paper has one line for the certificate and who issued it, and no place for what only the desk needs.
+func TestContractXLSXKeepsTheDesksOwnFieldsOut(t *testing.T) {
+	d := exampleOrder()
+	d.Details.CertificateIssuer = "Перший ВДРАЦС"
+	d.Details.DeathCause, d.Details.Contact, d.Details.ContactReserve, d.Details.Address = "таємна причина", "067 000", "050 000", "вул. Таємна, 1"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if got := cell("A11"); got != "1-СР №000000, Перший ВДРАЦС" {
+		t.Fatalf("certificate: %q", got)
+	}
+	rows, err := f.GetRows("Договір")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		for _, v := range r {
+			for _, secret := range []string{"таємна причина", "067 000", "050 000", "Таємна, 1"} {
+				if strings.Contains(v, secret) {
+					t.Errorf("printed: %q", v)
+				}
+			}
+		}
 	}
 }

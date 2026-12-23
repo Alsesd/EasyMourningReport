@@ -71,6 +71,10 @@ type orderDTO struct {
 	UpdatedAt        int64         `json:"updated_at"`
 	PlacedAt         int64         `json:"placed_at"`
 	HoldUntil        *int64        `json:"hold_until"`
+	Reserved         bool          `json:"reserved"`    // booked ahead: hold_until is the end of the service date
+	Reservation      *placeDTO     `json:"reservation"` // the hall it really keeps (nil: a slot without a hall)
+	ReserveNote      string        `json:"reserve_note,omitempty"`
+	Short            bool          `json:"short"` // placed, problems is what is still to fill in
 	Stale            bool          `json:"stale"`
 	Problems         []Problem     `json:"problems"`
 	Transport        *transportDTO `json:"transport"`
@@ -114,10 +118,15 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 	d.FirstTime = firstTime(o, st)
 	if o.Status == Draft {
 		d.Problems = problems(o)
-		d.Stale = now.Sub(time.Unix(o.UpdatedAt, 0)) > 7*24*time.Hour
-		if o.HoldUntil > now.Unix() {
-			u := o.HoldUntil
-			d.HoldUntil = &u
+		d.Stale = !o.Reserved && now.Sub(time.Unix(o.UpdatedAt, 0)) > 7*24*time.Hour
+	} else if o.Status == Placed && o.Short {
+		d.Short, d.Problems = true, missing(o)
+	}
+	if o.HoldUntil > now.Unix() {
+		u := o.HoldUntil
+		d.HoldUntil, d.Reserved = &u, o.Reserved
+		if st != nil && st.Status == "hold" && o.Reserved && st.Ritual != nil {
+			d.Reservation = &placeDTO{st.Ritual.PlaceID, st.Ritual.Name, st.Ritual.Start, st.Ritual.End}
 		}
 	}
 	for _, it := range o.Items {

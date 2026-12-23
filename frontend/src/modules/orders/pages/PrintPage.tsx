@@ -76,7 +76,7 @@ export function Contract({ order }: { order: Order }) {
   const bodyAddress = d.body_address || tr?.delivery?.from || b.delivery?.departure || "";
   const bodyTime = d.body_time || b.delivery?.time || "";
   const serviceAddress = d.service_address || tr?.ritual?.name || "";
-  const serviceTime = d.service_time || tr?.ritual?.start || b.ritual?.start || "";
+  const serviceTime = d.service_time || tr?.ritual?.start || b.ritual?.start || (serviceAddress ? d.burial_time : "");
   const signed = order.placed_at ? isoOf(order.placed_at) : "";
 
   return (
@@ -84,6 +84,7 @@ export function Contract({ order }: { order: Order }) {
       {order.status === "draft" && (
         <p className="pointer-events-none absolute right-0 top-8 rotate-[-8deg] border-2 border-red-600 px-2 text-sm font-bold text-red-600">{t.printDraft}</p>
       )}
+      {d.provider && <p className="text-center text-[14pt] font-bold uppercase">{d.provider}</p>}
       <p className="text-right">Стіл замовлень{order.id ? ` · №${order.id}` : ""}</p>
       <h1 className="pt-2 text-center font-bold">
         ДОГОВІР-ЗАМОВЛЕННЯ № <Blank value={d.contract_no} width="5rem" />
@@ -96,7 +97,7 @@ export function Contract({ order }: { order: Order }) {
       </P>
       <P>
         Предметом укладання договору-замовлення є: організація та проведення поховання померлого <Blank value={order.deceased} width="24rem" /> (прізвище, ім’я
-        та по батькові), свідоцтво про смерть: <Blank value={d.certificate} width="24rem" /> (номер та дата видачі, ким видано)
+        та по батькові), свідоцтво про смерть: <Blank value={[d.certificate, d.certificate_issuer].filter(Boolean).join(", ")} width="24rem" /> (номер та дата видачі, ким видано)
       </P>
       <P>
         на кладовищі <Blank value={cemetery} width="22rem" /> (назва населеного пункту) на вул. <Blank value={d.street || d.cemetery_address} width="8rem" />,
