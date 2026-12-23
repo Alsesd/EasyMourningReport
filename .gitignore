@@ -1,7 +1,10 @@
 # Runtime data
-reports.db
+reports.db*
 backups/
 secret.key
+vapid.key
+/tunnel/
+.tunnel-*
 
 # Build output
 dist/

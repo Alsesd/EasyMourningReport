@@ -4,21 +4,24 @@
  * A tab is offered only to people whose permissions allow it; an unknown or forbidden `?tab=` opens the first one.
  */
 
-import { TabHighlight } from "@/ui/TabHighlight";
-import { useRef } from "react";
+import { Suspense, lazy } from "react";
 import { useSearchParams } from "react-router-dom";
-import { BoardPanel } from "@/modules/transport/components/BoardPanel";
 import { ProductsPanel } from "@/modules/transport/components/ProductsPanel";
-import { FleetPanel } from "@/modules/transport/components/FleetPanel";
 import { OrdersPanel } from "@/modules/transport/components/OrdersPanel";
-import { PlacesPanel } from "@/modules/transport/components/PlacesPanel";
-import { TimesheetPanel } from "@/modules/transport/components/TimesheetPanel";
 import { uk } from "@/modules/transport/i18n";
 import { ANY_TRANSPORT, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { PageHeader } from "@/ui/PageHeader";
+import { SkeletonRows } from "@/ui/Skeleton";
+import { ViewTabs } from "@/ui/ViewTabs";
 
 const t = uk.transport;
+
+// Loaded when their tab is first opened: desks work in the orders and products tabs.
+const BoardPanel = lazy(() => import("@/modules/transport/components/BoardPanel").then((m) => ({ default: m.BoardPanel })));
+const TimesheetPanel = lazy(() => import("@/modules/transport/components/TimesheetPanel").then((m) => ({ default: m.TimesheetPanel })));
+const FleetPanel = lazy(() => import("@/modules/transport/components/FleetPanel").then((m) => ({ default: m.FleetPanel })));
+const PlacesPanel = lazy(() => import("@/modules/transport/components/PlacesPanel").then((m) => ({ default: m.PlacesPanel })));
 
 type TabId = "orders" | "timesheet" | "products" | "board" | "fleet" | "places";
 
@@ -37,57 +40,30 @@ export default function TransportPage() {
   const allowed = TABS.filter((tab) => can(...tab.permissions));
   const asked = params.get("tab");
   const current = allowed.find((tab) => tab.id === asked) ?? allowed[0];
-  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
-
-  const open = (id: TabId) => setParams({ tab: id }, { replace: true });
-  const onKey = (e: React.KeyboardEvent, index: number) => {
-    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-    const edge = e.key === "Home" ? 0 : e.key === "End" ? allowed.length - 1 : null;
-    const next = edge ?? (step ? (index + step + allowed.length) % allowed.length : null);
-    if (next === null) return;
-    e.preventDefault();
-    const tab = allowed[next];
-    open(tab.id);
-    refs.current[tab.id]?.focus();
-  };
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 sm:space-y-5">
       <PageHeader title={t.title} className="pb-0" />
       {allowed.length > 1 && (
-        <div role="tablist" aria-label={t.tabsLabel} className="view-tabs max-sm:[&>button]:basis-[30%]">
-          <TabHighlight active={current?.id ?? ""} />
-          {allowed.map((tab, i) => {
-            const selected = tab.id === current?.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  refs.current[tab.id] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`transport-tab-${tab.id}`}
-                aria-selected={selected}
-                aria-controls={`transport-panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => open(tab.id)}
-                onKeyDown={(e) => onKey(e, i)}
-              >
-                {t.tabs[tab.id]}
-              </button>
-            );
-          })}
-        </div>
+        <ViewTabs
+          idPrefix="transport"
+          label={t.tabsLabel}
+          tabs={allowed.map(({ id }) => ({ id, label: t.tabs[id] }))}
+          active={current?.id}
+          onChange={(id) => setParams({ tab: id }, { replace: true })}
+          className="max-sm:[&>button]:basis-[30%]"
+        />
       )}
       {current && (
         <div role="tabpanel" id={`transport-panel-${current.id}`} aria-labelledby={`transport-tab-${current.id}`} tabIndex={-1} className="focus-visible:outline-none">
-          {current.id === "orders" && <OrdersPanel />}
-          {current.id === "products" && <ProductsPanel />}
-          {current.id === "board" && <BoardPanel />}
-          {current.id === "timesheet" && <TimesheetPanel />}
-          {current.id === "fleet" && <FleetPanel />}
-          {current.id === "places" && <PlacesPanel />}
+          <Suspense fallback={<SkeletonRows rows={6} />}>
+            {current.id === "orders" && <OrdersPanel />}
+            {current.id === "products" && <ProductsPanel />}
+            {current.id === "board" && <BoardPanel />}
+            {current.id === "timesheet" && <TimesheetPanel />}
+            {current.id === "fleet" && <FleetPanel />}
+            {current.id === "places" && <PlacesPanel />}
+          </Suspense>
         </div>
       )}
     </div>

@@ -287,3 +287,71 @@ func TestOrderDeskTwoStaffOneDraft(t *testing.T) {
 		t.Fatalf("placed from a stale revision: %v, %d bookings", got["status"], booked)
 	}
 }
+
+// A correction carries over only what the desk changed: the ritual the dispatcher moved, the car they gave and the
+// manual trip length stay when the desk fixes a name, and stay in the parts it left alone when it changes another.
+func TestCorrectionKeepsTheDispatchersChanges(t *testing.T) {
+	f := newOrdersFixture(t)
+	other := f.v2.car("АА 7002 АА")
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if _, err := f.e.st.W.Exec(`UPDATE transport_orders SET ritual_time = '13:00', carriers_time = '14:00', trip_minutes = 150,
+		carriers_car_id = ?, carriers_car = 'АА 7002 АА' WHERE source_ref = ?`, other, "orders:"+id); err != nil {
+		t.Fatal(err)
+	}
+	correct := func(change func(map[string]any)) (ritual, name string, carID int64, count, trip int) {
+		t.Helper()
+		body := f.draftBody(d["revision"], "10:00")
+		body["items"] = keepItems(d)
+		body["reason"] = "уточнення родини"
+		change(body)
+		d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+		if err := f.e.st.R.QueryRow("SELECT ritual_time, deceased, carriers_car_id, carriers_count, trip_minutes FROM transport_orders WHERE source_ref = ?",
+			"orders:"+id).Scan(&ritual, &name, &carID, &count, &trip); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	ritual, name, car, count, trip := correct(func(b map[string]any) { b["deceased"] = "Петренко Павло" })
+	if ritual != "13:00" || name != "Петренко Павло" || car != other || count != 4 || trip != 150 {
+		t.Fatalf("name only: ritual %s name %s car %d count %d trip %d", ritual, name, car, count, trip)
+	}
+	ritual, _, car, count, trip = correct(func(b map[string]any) {
+		b["deceased"] = "Петренко Павло"
+		b["booking"].(map[string]any)["carriers"].(map[string]any)["count"] = 6
+	})
+	if ritual != "13:00" || car != other || count != 6 || trip != 150 {
+		t.Fatalf("crew only: ritual %s car %d count %d trip %d", ritual, car, count, trip)
+	}
+	ritual, _, car, _, _ = correct(func(b map[string]any) {
+		b["deceased"] = "Петренко Павло"
+		b["booking"].(map[string]any)["ritual"].(map[string]any)["start"] = "11:00"
+		b["booking"].(map[string]any)["carriers"].(map[string]any)["count"] = 6
+	})
+	if ritual != "11:00" || car != other {
+		t.Fatalf("the desk's own new time wins: ritual %s car %d", ritual, car)
+	}
+}
+
+func keepItems(d map[string]any) []map[string]any {
+	var out []map[string]any
+	for _, x := range d["items"].([]any) {
+		it := x.(map[string]any)
+		out = append(out, map[string]any{"id": it["id"], "product_id": it["product_id"], "quantity": it["quantity"]})
+	}
+	return out
+}
+
+// A product that is only in client orders is archived, not deleted for good.
+func TestProductInAnOrderIsArchived(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("cat", "Каталог", "Catalog-pass1", nil, "platform", "reports.catalog.manage")
+	cat := sessionCookie(f.e.login("cat", "Catalog-pass1"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	f.call(f.desk, "PUT", "/api/v1/orders/"+strconv.Itoa(int(num(d["id"])))+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	if out := f.call(cat, "DELETE", "/api/v1/admin/products/"+strconv.FormatInt(int64(f.coffin), 10), nil, 200); out["archived"] != true {
+		t.Fatalf("deleted for good: %v", out)
+	}
+}

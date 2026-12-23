@@ -637,13 +637,7 @@ func (a *api) listDailyReports(w http.ResponseWriter, r *http.Request, p *core.C
 		return err
 	}
 	ctx := r.Context()
-	type state struct {
-		reportID int64
-		day      *Day
-		total    int64
-		count    int
-	}
-	byStore := map[int64]*state{}
+	reportOf := map[int64]int64{} // store -> its report of the month
 	rows, err := a.Read.QueryContext(ctx, "SELECT id, store_id FROM reports WHERE period = ?", day[:7])
 	if err != nil {
 		return err
@@ -654,23 +648,15 @@ func (a *api) listDailyReports(w http.ResponseWriter, r *http.Request, p *core.C
 			rows.Close()
 			return err
 		}
-		byStore[sid] = &state{reportID: id}
+		reportOf[sid] = id
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	for _, st := range byStore {
-		if st.day, err = LoadDay(ctx, a.Read, st.reportID, day); err != nil {
-			return err
-		}
-		if st.day == nil {
-			continue
-		}
-		if err := a.Read.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity * unit_price_cents), 0), COUNT(id)
-			FROM report_day_items WHERE report_id = ? AND day = ?`, st.reportID, day).Scan(&st.total, &st.count); err != nil {
-			return err
-		}
+	days, err := DayOfStores(ctx, a.Read, day)
+	if err != nil {
+		return err
 	}
 	orgs, err := a.Read.QueryContext(ctx, "SELECT id, name, archived FROM organisations ORDER BY name")
 	if err != nil {
@@ -685,25 +671,27 @@ func (a *api) listDailyReports(w http.ResponseWriter, r *http.Request, p *core.C
 		if err := orgs.Scan(&id, &name, &arch); err != nil {
 			return err
 		}
-		st := byStore[id]
-		has := st != nil && st.day != nil
+		rid, hasReport := reportOf[id]
+		st, has := days[rid]
 		if arch != 0 && !has {
 			continue
 		}
 		d := dailyListItemDTO{StoreID: id, StoreName: name, StoreArchived: arch != 0, Day: day, Status: "none"}
-		if st != nil {
-			rid := st.reportID
+		if hasReport {
 			d.ReportID = &rid
 		}
 		if has {
-			d.Status, d.TotalCents, d.ItemCount = st.day.Status, st.total, st.count
-			d.signedDTO = signedOf(st.day.Status, st.day.Signatures)
-			d.Missed, d.AutoLockedAt = st.day.Missed, autoLockedAt(*st.day)
+			d.Status, d.TotalCents, d.ItemCount = st.Status, st.Total, st.Count
+			d.signedDTO = signedOf(st.Status, st.Signatures)
+			d.Missed, d.AutoLockedAt = st.Missed, autoLockedAt(st.Day)
 		}
 		out = append(out, d)
 	}
+	if err := orgs.Err(); err != nil {
+		return err
+	}
 	core.WriteJSON(w, http.StatusOK, out)
-	return orgs.Err()
+	return nil
 }
 
 // listMissedDays lists, per store, the days of a month that were not submitted before midnight (the reviewer's

@@ -9,17 +9,35 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"testing"
 	"unicode"
 )
 
 const (
-	pbkdf2Iterations = 600_000 // OWASP's figure for PBKDF2-HMAC-SHA256
-	maxIterations    = 5_000_000
-	hashPrefix       = "pbkdf2_sha256$"
+	productionIterations = 600_000 // OWASP's figure for PBKDF2-HMAC-SHA256
+	maxIterations        = 5_000_000
+	hashPrefix           = "pbkdf2_sha256$"
 
 	// MinPasswordLength applies to every password that is set or changed (existing passwords are not checked).
 	MinPasswordLength = 8
 )
+
+// pbkdf2Iterations is the work factor of new hashes: always productionIterations outside tests.
+var pbkdf2Iterations = productionIterations
+
+// SetTestIterations changes the work factor (0 = the production one) and returns a func that puts the old one back.
+// It panics outside a test binary, so a running server can never store a weaker hash.
+func SetTestIterations(n int) (restore func()) {
+	if !testing.Testing() {
+		panic("platform.SetTestIterations called outside tests")
+	}
+	if n == 0 {
+		n = productionIterations
+	}
+	old := pbkdf2Iterations
+	pbkdf2Iterations = n
+	return func() { pbkdf2Iterations = old }
+}
 
 // PasswordProblem returns why a new password is not acceptable ("" when it is): at least MinPasswordLength
 // characters with a lowercase letter, an uppercase letter and a digit (any alphabet, Cyrillic included).

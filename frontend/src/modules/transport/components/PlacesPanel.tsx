@@ -16,13 +16,12 @@ import { ItemDialog } from "@/modules/transport/components/ItemDialog";
 import { Input } from "@/ui/Input";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 import { Field } from "./Field";
 
 const t = uk.transport;
 export const PLACE_KINDS: PlaceKind[] = ["mourning_house", "morgue", "cemetery"];
-
-const selectClass = "h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main";
 
 function placeError(err: Error): string {
   return err instanceof ApiError && err.status === 409 ? t.placeDuplicate : err.message;
@@ -123,13 +122,13 @@ export function PlacesPanel() {
           }}
         >
           <Field id="place-kind" label={t.placeKind}>
-            <select id="place-kind" className={selectClass} value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlaceKind }))}>
+            <Select id="place-kind" value={form.kind} onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value as PlaceKind }))}>
               {PLACE_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {t.placeKinds[k]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className={cn("contents", tried && !nameOk(form.name) && "[&_#place-new-name]:border-destructive")}>
             <PlaceFields prefix="place-new" name={form.name} address={form.address} note={form.note} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} />

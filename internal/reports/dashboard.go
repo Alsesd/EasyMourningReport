@@ -34,9 +34,11 @@ func Dashboard(ctx context.Context, q core.Querier, period string, now time.Time
 	from := shiftMonth(period, -(months - 1))
 	byMonth := map[string]map[string]int64{} // period -> status -> cents
 	// Only the days the stores submitted count as "submitted" (statusItemsSQL).
-	rows, err := q.QueryContext(ctx, `SELECT i.period, i.status, COALESCE(SUM(i.quantity * i.unit_price_cents), 0)
-		FROM (`+statusItemsSQL+`) i
-		WHERE i.period BETWEEN ? AND ? GROUP BY i.period, i.status`, from, period)
+	// Summed per day first, so the rows are read by their primary key order instead of being sorted as a whole.
+	rows, err := q.QueryContext(ctx, `SELECT r.period, CASE WHEN `+submittedByStore+` THEN 'submitted' ELSE 'draft' END AS st,
+			COALESCE(SUM((SELECT SUM(x.quantity * x.unit_price_cents) FROM report_day_items x WHERE x.report_id = d.report_id AND x.day = d.day)), 0)
+		FROM reports r JOIN report_days d ON d.report_id = r.id
+		WHERE r.period BETWEEN ? AND ? GROUP BY r.period, st`, from, period)
 	if err != nil {
 		return nil, err
 	}

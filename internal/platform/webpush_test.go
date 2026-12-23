@@ -179,7 +179,7 @@ func TestSendPostsAVapidSignedEncryptedBodyAndReportsGoneSubscriptions(t *testin
 	rand.Read(auth)
 	sub := PushSubscription{Endpoint: srv.URL + "/send/abc", P256dh: b64.EncodeToString(ua.PublicKey().Bytes()), Auth: b64.EncodeToString(auth)}
 	s := &PushSender{Key: key, Subject: "https://example.org", Allow: func(*url.URL) error { return nil }}
-	if err := s.Send(context.Background(), sub, []byte(`{"title":"x"}`)); err != nil {
+	if err := s.Send(context.Background(), sub, []byte(`{"title":"x"}`), UrgencyNormal); err != nil {
 		t.Fatal(err)
 	}
 	if got.Method != "POST" || got.Header.Get("Content-Encoding") != "aes128gcm" || got.Header.Get("TTL") == "" ||
@@ -187,11 +187,11 @@ func TestSendPostsAVapidSignedEncryptedBodyAndReportsGoneSubscriptions(t *testin
 		t.Fatalf("request: %v body %d", got.Header, gotBody)
 	}
 	status = 410
-	if err := s.Send(context.Background(), sub, []byte("x")); err != ErrSubscriptionGone {
+	if err := s.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err != ErrSubscriptionGone {
 		t.Fatalf("410: %v", err)
 	}
 	status = 500
-	if err := s.Send(context.Background(), sub, []byte("x")); err == nil || err == ErrSubscriptionGone {
+	if err := s.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err == nil || err == ErrSubscriptionGone {
 		t.Fatalf("500: %v", err)
 	}
 	// The default guard refuses a loopback address before anything is sent.
@@ -200,7 +200,7 @@ func TestSendPostsAVapidSignedEncryptedBodyAndReportsGoneSubscriptions(t *testin
 	defer srv2.Close()
 	guarded := &PushSender{Key: key, Subject: "x"}
 	sub.Endpoint = srv2.URL
-	if err := guarded.Send(context.Background(), sub, []byte("x")); err == nil || hits != 0 {
+	if err := guarded.Send(context.Background(), sub, []byte("x"), UrgencyNormal); err == nil || hits != 0 {
 		t.Fatalf("loopback endpoint was contacted (%d hits, err %v)", hits, err)
 	}
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,21 +41,6 @@ func CanSet(from, to string) bool {
 		}
 	}
 	return false
-}
-
-var (
-	timeRE = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
-	dateRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-)
-
-func ValidTime(s string) bool { return timeRE.MatchString(s) }
-
-func ValidDate(s string) bool {
-	if !dateRE.MatchString(s) {
-		return false
-	}
-	_, err := time.Parse("2006-01-02", s)
-	return err == nil
 }
 
 // Delivery is the transport of the deceased: which car, from where, when and where to.
@@ -442,13 +426,6 @@ func OrderEvents(ctx context.Context, q core.Querier, id int64) ([]Event, error)
 	return out, rows.Err()
 }
 
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func writeParts(ctx context.Context, tx *sql.Tx, id int64, in Input) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM transport_order_stops WHERE order_id = ? AND part IN ('delivery', 'carriers')", id); err != nil {
 		return err
@@ -506,9 +483,9 @@ func partArgs(in Input) []any {
 		trip = TripMinutes
 	}
 	return []any{in.ServiceDate, in.Deceased, in.Notes,
-		b2i(in.Delivery != nil), d.CarNumber, nullID(d.CarID), d.Departure, d.Time, d.Destination,
-		b2i(in.Carriers != nil), c.CarNumber, nullID(c.CarID), c.Departure, c.Count, c.Time, c.CemeteryNumber, b2i(in.Military),
-		b2i(in.Ritual != nil), nullID(rt.PlaceID), rt.Place, rt.Time, rt.Minutes, trip, f.Kind, nullID(f.PlaceID), f.Place}
+		core.BoolInt(in.Delivery != nil), d.CarNumber, nullID(d.CarID), d.Departure, d.Time, d.Destination,
+		core.BoolInt(in.Carriers != nil), c.CarNumber, nullID(c.CarID), c.Departure, c.Count, c.Time, c.CemeteryNumber, core.BoolInt(in.Military),
+		core.BoolInt(in.Ritual != nil), nullID(rt.PlaceID), rt.Place, rt.Time, rt.Minutes, trip, f.Kind, nullID(f.PlaceID), f.Place}
 }
 
 // setClause is "a = ?, b = ?, ..." over partColumns (for an UPDATE in the order of partArgs).

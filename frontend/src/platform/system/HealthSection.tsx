@@ -5,12 +5,12 @@ import { version as reactVersion } from "react";
 import { QueryError } from "@/ui/QueryError";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SystemMetricsDTO } from "@/platform/api/types";
-import { systemApi } from "@/platform/system/api";
+import { systemApi, tunnelQuery, updateQuery } from "@/platform/system/api";
 import { formatBytes } from "@/platform/system/BackupSection";
-import { backupTone, diskTone, formatUptime, httpTone, issues, jobTone } from "@/platform/system/healthStatus";
+import { backupTone, diskTone, formatUptime, httpTone, issues, jobTone, tunnelTone } from "@/platform/system/healthStatus";
 import { formatDateTime, ukPlatform as uk } from "@/platform/i18n";
 import { Button } from "@/ui/Button";
-import { Figures, StateRow, Stat, type StateTone } from "@/ui/Figures";
+import { Figures, StateRow, Stat } from "@/ui/Figures";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { StateDot } from "@/ui/StateDot";
 
@@ -32,8 +32,8 @@ const REFRESH_MS = 30000;
 export default function HealthSection() {
   const queryClient = useQueryClient();
   const { data: m, isLoading, isError, error, refetch } = useQuery({ queryKey: ["systemMetrics"], queryFn: () => systemApi.metrics(), refetchInterval: REFRESH_MS });
-  const { data: tunnel } = useQuery({ queryKey: ["tunnel"], queryFn: () => systemApi.tunnel(), refetchInterval: REFRESH_MS });
-  const { data: upd } = useQuery({ queryKey: ["update"], queryFn: () => systemApi.update(), refetchInterval: REFRESH_MS });
+  const { data: tunnel } = useQuery({ ...tunnelQuery, refetchInterval: REFRESH_MS });
+  const { data: upd } = useQuery({ ...updateQuery, refetchInterval: REFRESH_MS });
   const [logLevel, setLogLevel] = useState<"" | "error" | "warning">("");
   const { data: logs } = useQuery({ queryKey: ["systemLogs", logLevel], queryFn: () => systemApi.logs(logLevel), refetchInterval: REFRESH_MS });
   const recheck = useMutation({
@@ -45,7 +45,6 @@ export default function HealthSection() {
   if (isError || !m) return <QueryError error={error} onRetry={() => void refetch()} />;
 
   const problems = issues(m);
-  const tunnelTone: StateTone = tunnel?.state === "running" ? "ok" : tunnel?.state === "starting" ? "busy" : tunnel?.state === "error" ? "error" : "idle";
   const backupState = !m.backups.configured
     ? h.backupNotConfigured
     : m.backups.last_error
@@ -150,7 +149,7 @@ export default function HealthSection() {
 
       <LedgerSection id="health-access" title={h.access}>
         <div className="divide-y divide-border">
-          {tunnel && <StateRow label={h.tunnel} tone={tunnelTone} state={uk.system.states[tunnel.state] ?? tunnel.state} detail={tunnel.public_url || undefined} />}
+          {tunnel && <StateRow label={h.tunnel} tone={tunnelTone(tunnel.state)} state={uk.system.states[tunnel.state] ?? tunnel.state} detail={tunnel.public_url || undefined} />}
           {upd && (
             <StateRow
               label={h.update}

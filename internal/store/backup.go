@@ -23,10 +23,10 @@ const SnapshotTag = "snapshot"
 const SnapshotKeep = 10
 
 // volatileTables change on almost every request (sessions, device tokens, passkey counters, notification
-// read marks and reminder bookkeeping). A change in them alone is not a reason for a new copy.
+// read marks). A change in them alone is not a reason for a new copy.
 var volatileTables = map[string]bool{
 	"user_sessions": true, "session_devices": true, "passkeys": true,
-	"notifications": true, "notification_reminders": true, "push_subscriptions": true,
+	"notifications": true, "push_subscriptions": true,
 }
 
 // Backups makes a consistent copy, verified. Retention counts regular copies (Keep) and snapshots (SnapshotKeep)
@@ -125,6 +125,9 @@ func (b *Backups) fingerprint() (string, error) {
 		}
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
 	h := sha256.New()
 	for _, t := range tables {
 		fmt.Fprintf(h, "\x00%s\x00", t)

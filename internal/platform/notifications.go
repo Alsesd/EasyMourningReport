@@ -32,45 +32,47 @@ func Notify(tx *sql.Tx, now time.Time, userIDs []int64, kind, title, body, link,
 	return nil
 }
 
-// Recipients lists the active users who hold at least one of the permission codes (effective permissions, as
-// the user would have them when signed in). orgID > 0 limits it to that organisation's users; 0 means everyone,
-// and the permission codes themselves keep platform staff and organisation staff apart.
+// Recipients lists the users who can sign in (see User.CanSignIn: active, and their organisation is not archived)
+// and hold at least one of the permission codes (effective permissions, as they would have them when signed in).
+// orgID > 0 limits it to that organisation's users; 0 means everyone, and the permission codes themselves keep
+// platform staff and organisation staff apart. It runs inside write transactions, so the number of queries does
+// not grow with the number of users.
 func Recipients(ctx context.Context, q Querier, codesByScope func(scope string) map[string]bool, orgID int64, codes ...string) ([]int64, error) {
-	query, args := "SELECT id FROM users WHERE active != 0", []any{}
-	if orgID > 0 {
-		query, args = query+" AND organisation_id = ?", append(args, orgID)
-	}
-	rows, err := q.QueryContext(ctx, query+" ORDER BY id", args...)
+	roles, err := LoadRoles(ctx, q, "")
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
+	grants := map[int64]bool{} // roles that give one of the codes
+	for _, r := range roles {
+		have := effectiveCodes(r, codesByScope)
+		for _, c := range codes {
+			if have[c] {
+				grants[r.ID] = true
+			}
 		}
-		ids = append(ids, id)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+	query, args := `SELECT u.id, ur.role_id FROM users u JOIN user_roles ur ON ur.user_id = u.id
+		LEFT JOIN organisations o ON o.id = u.organisation_id
+		WHERE u.active != 0 AND COALESCE(o.archived, 0) = 0`, []any{}
+	if orgID > 0 {
+		query, args = query+" AND u.organisation_id = ?", append(args, orgID)
+	}
+	rows, err := q.QueryContext(ctx, query+" ORDER BY u.id", args...)
+	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
 	var out []int64
-	for _, id := range ids {
-		u, err := LoadUserByID(ctx, q, id)
-		if err != nil {
+	for rows.Next() {
+		var uid, role int64
+		if err := rows.Scan(&uid, &role); err != nil {
 			return nil, err
 		}
-		if u == nil {
-			continue
-		}
-		if PrincipalFor(u, codesByScope).Can(codes...) {
-			out = append(out, id)
+		if grants[role] && (len(out) == 0 || out[len(out)-1] != uid) { // a user's rows are together
+			out = append(out, uid)
 		}
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // ListNotifications returns the user's newest notifications (newest first) and how many are unread in all.

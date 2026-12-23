@@ -16,8 +16,9 @@ Daily store reports summed into months: product catalogue with price history, re
 | `seed.go`, `overview.go`, `usage.go` | Demo data, overview figures, organisation usage |
 | `dashboard.go` | The blocks this module supplies to the management dashboard (revenue, drafts, submission rate, 12-month series, divisions, top products). Only submitted reports count as revenue |
 | `days.go`, `http_days.go` | Daily reports: day storage, the month aggregate, derived month status, the day endpoints |
-| `submissions.go` | The report's signature (who submitted or locked it), in the Go-owned side table `report_submissions` |
-| `http.go`, `http_xlsx.go` | REST endpoints, listed in `Module.Routes` (see `docs/API.md`) |
+| `signatures.go` | The types of a day's signatures (who submitted it, who locked it), stored in `report_days` |
+| `close.go` | The midnight close |
+| `http.go`, `http_products.go`, `http_review.go`, `http_settings.go`, `http_xlsx.go`, `dto.go` | REST endpoints, listed in `Module.Routes` (see `docs/API.md`) |
 
 ## Daily reports
 
@@ -34,7 +35,7 @@ A store fills in **each day** of the month; the month is the sum of its days. Ea
 
 A day is open until midnight in `APP_TIMEZONE` (default Europe/Kyiv; "today" never comes from the machine's clock). After midnight the scheduler closes every ended day for each store that fills in reports (not archived, with an active `reports.submit` user):
 
-- a draft day is locked as it is and marked **missed**; a store with no report for the day gets an empty locked day, also missed (a report row is created if needed); a submitted day is left alone; a month submitted as a whole is skipped;
+- a draft day is locked as it is and marked **missed**; a store with no report for the day gets an empty locked day, also missed (a report row is created if needed); a submitted day is left alone; a day the store submitted and a reviewer unlocked is locked again without a missed mark;
 - reviewers (`reports.review`) get one notification «Звіти не надіслано вчасно» listing store and date, linking to the day;
 - `missed` stays after a reviewer unlocks the day and the store submits late; `/admin/missed-days` lists both («пізніше» for late ones), and the review page shows them in «Не надіслано вчасно»;
 - a reviewer can confirm «Зняти позначку пропуску» on one day, including after a late submission. This changes only `report_days.missed` and appends an audit entry. A repeat is harmless. Quantities, signatures, lock times, revision, prior notifications and submitted-only totals stay intact. There is no undo action.
@@ -42,7 +43,7 @@ A day is open until midnight in `APP_TIMEZONE` (default Europe/Kyiv; "today" nev
 - each date is processed once (`report_day_close`); the first run ever closes nothing (it only records yesterday, so nobody is accused for a day before the rule existed; the first real check is the night after installation); later runs catch up after a downtime (at most 31 days back). A restart during the day closes nothing and does not re-lock days a reviewer reopened.
 
 Auto-closed days are locked (status `submitted`) but carry no store submission, so they do not count as submitted (owner: count only submitted reports).
-- Days: a date of the month up to today (server local time). Prices are monthly, so a day offers its month's prices.
+- Days: a date of the month up to today in `APP_TIMEZONE`. Prices are monthly, so a day offers its month's prices.
 - «Лише надіслані» and the dashboard's revenue count only days **the store submitted** (`status = 'submitted' AND submitted_at > 0`): a day closed at midnight or locked by a reviewer without a submission does not count, and the month is submitted only when the store submitted every day.
 
 ## Rules worth knowing

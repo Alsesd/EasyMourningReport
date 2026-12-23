@@ -599,6 +599,91 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 	}
 }
 
+// An older database gets the order desk's indexes, and SQLite uses them for the queries they were made for.
+func TestOrderIndexesReachAnOlderDatabaseAndAreUsed(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	for _, c := range []struct {
+		index, query string
+		args         []any
+	}{
+		// transport: orderOf and State
+		{"ix_transport_orders_source", `SELECT o.id FROM transport_orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.source_ref = ? AND o.status NOT IN (?, ?) ORDER BY o.id DESC LIMIT 1`, []any{"orders:1", "cancelled", "rejected"}},
+		{"ix_transport_orders_source", `SELECT o.id FROM transport_orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.source_ref IN (?, ?) AND o.status NOT IN (?, ?) ORDER BY o.id`, []any{"orders:1", "orders:2", "cancelled", "rejected"}},
+		// orders: scoped (every division) and rituals
+		{"ix_orders_date", `SELECT o.id, o.deceased FROM orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?) ORDER BY o.service_date, o.id`, []any{"2026-11-01", "2026-11-07", "placed"}},
+		// one division keeps its own index
+		{"ix_orders_org", `SELECT o.id, o.deceased FROM orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?) AND o.organisation_id = ? ORDER BY o.service_date, o.id`,
+			[]any{"2026-11-01", "2026-11-07", "placed", 1}},
+		// the push dispatcher (every few seconds) and the dashboard
+		{"ix_notifications_unpushed", `SELECT id FROM notifications WHERE pushed_at = 0 ORDER BY id LIMIT 50`, nil},
+		{"ix_transport_orders_open", `SELECT COUNT(*) FROM transport_orders WHERE status IN ('submitted', 'accepted', 'in_progress', 'bumped')`, nil},
+		{"ix_transport_events_bumped", `SELECT COUNT(*) FROM transport_order_events WHERE kind = 'bumped' AND ts >= ? AND ts < ?`, []any{1, 2}},
+	} {
+		rows, err := s.R.Query("EXPLAIN QUERY PLAN "+c.query, c.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := ""
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "\n"
+		}
+		rows.Close()
+		t.Log(plan)
+		if !strings.Contains(plan, "INDEX "+c.index) {
+			t.Errorf("%s is not used:\n%s", c.index, plan)
+		}
+	}
+}
+
+// An older database loses the indexes nothing uses, and its rows stay; the UNIQUE constraints serve the lookups they repeated.
+func TestUnusedIndexesAreDropped(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`CREATE INDEX ix_audit_log_ts ON audit_log (ts); CREATE INDEX ix_audit_log_login ON audit_log (login);
+		CREATE INDEX ix_reports_store_id ON reports (store_id); CREATE INDEX ix_product_prices_product_id ON product_prices (product_id);
+		CREATE INDEX ix_reports_status ON reports (status);
+		INSERT INTO audit_log (ts, login, role, action, detail, ip) VALUES ('2026-12-01 00:00:00', 'a', 'r', 'x', '', '')`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range droppedIndexes {
+		var n int
+		if err := s.R.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE name = ?", name).Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s: %d left (%v)", name, n, err)
+		}
+	}
+	var rows int
+	if err := s.R.QueryRow("SELECT COUNT(*) FROM audit_log").Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("audit rows: %d (%v)", rows, err)
+	}
+	for _, q := range []string{"SELECT id FROM reports WHERE store_id = 1", "SELECT id FROM product_prices WHERE product_id = 1"} {
+		var id, parent, unused int
+		var detail string
+		if err := s.R.QueryRow("EXPLAIN QUERY PLAN "+q).Scan(&id, &parent, &unused, &detail); err != nil || !strings.Contains(detail, "sqlite_autoindex_") {
+			t.Errorf("%s: %s (%v)", q, detail, err)
+		}
+	}
+}
+
 // A database from before role start pages: its roles stay, each gets an empty home_page (the automatic choice), and a
 // second start changes nothing.
 func TestEnsureSchemaAddsHomePageToExistingRoles(t *testing.T) {

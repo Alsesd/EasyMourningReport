@@ -27,6 +27,7 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | GET | `/session` | signed in | Identity, organisation, roles, effective `permissions`, installed `modules`, current period, configured IANA `time_zone` for the business calendar and `home_pages` (start pages of the user's roles, earliest-created role first; left out when none is set) |
 | PUT | `/me/password` | signed in | Change own password: `{current_password, password}`. A wrong current password: `422` «Поточний пароль неправильний.» (rate limited like the sign-in: `429` with `Retry-After`; audited «невдале підтвердження пароля»). Ends every session (this browser gets a new one), deletes the user's passkeys and push subscriptions: «Ваш пароль змінено.» or, when keys were deleted, «Ваш пароль змінено. Ключі доступу видалено, додайте їх знову.» |
 | GET | `/permissions` | `platform.roles.manage`, `platform.users.manage` or `org.users.manage` | Permission catalogue from all modules |
+| GET | `/access-areas` | as `GET /permissions` | How the role editor groups the codes: `[{key, label, description, module, module_title, levels: [{key, label, description, codes, covers}]}]`. Presentation only: `/roles` still reads and writes plain codes |
 | GET | `/organisations` | `platform.organisations.manage`, `platform.users.manage` or `platform.roles.manage` | Organisations with user counts and per-module `usage` |
 | POST | `/organisations` | `platform.organisations.manage` | Create; optional `first_user` gets the built-in desk role «Підрозділ» (key `store`; created with the modules' default grants when a fresh database lacks it; the interface itself creates employees through `/users`; also needs `platform.users.manage`) |
 | PUT | `/organisations/{id}` | `platform.organisations.manage` | Rename |
@@ -38,7 +39,7 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | PUT | `/users/{id}/password` | same | Reset a password |
 | DELETE | `/users/{id}` | same | Delete an account (audit-log rows keep the login) |
 | GET | `/roles?organisation_id=` | `platform.roles.manage`, `platform.users.manage` or `org.users.manage` | All roles for platform managers; assignable roles otherwise |
-| POST / PUT / DELETE | `/roles`, `/roles/{id}` | `platform.roles.manage` | Custom roles. Built-in roles cannot be deleted; «Адміністратор» and «Адміністратор організації» always hold every permission of their scope. Any role takes an optional `home_page` (an app path such as `/admin/reports`; `""` = automatic; omitted on PUT = unchanged) |
+| POST / PUT / DELETE | `/roles`, `/roles/{id}` | `platform.roles.manage` | Custom roles. Built-in roles cannot be deleted; «Адміністратор» always holds every platform-scope permission. Any role takes an optional `home_page` (an app path such as `/admin/reports`; `""` = automatic; omitted on PUT = unchanged) |
 | GET | `/admin/log-actions`, `/admin/logs?login=&action=&limit=200` | `platform.audit.view` | Audit-log filter values and entries |
 | GET | `/admin/overview` | signed in | «Адміністрування» overview: account counts, tunnel, database health, recent activity, module figures. Each part is present only when the caller may see it |
 | GET | `/dashboard` | `management.dashboard.view` | Management dashboard for `period` (`YYYY-MM`, default current month): `{period, blocks: [{key, title, description, tiles, series, lists}]}`. The `management` module serves it; the blocks are supplied by the other modules (reports: revenue, drafts, submission rate, 12-month series, divisions, top products; transport: month figures and the present). The permission is view-only and is the only gate: holding `reports.review` or `transport.orders.manage` does not open it. Figures carry a unit (`count`, `money_cents`, `percent`, `minutes`). Revenue counts submitted reports only and equals the summary's grand total; drafts are a separate tile. A transport order belongs to the month of its service date |
@@ -75,7 +76,7 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | GET | `/admin/reports/{id}` | `reports.review` | Report detail |
 | GET | `/store/reports/{period}/days` | `reports.submit` (organisation member) | The month's days (`{day, status, total_cents, item_count, missed, auto_locked_at?, submission?, locked?}`), month status and total, `first_day`/`last_day`/`today`, and `available_periods` (the months the store can open) |
 | GET | `/store/reports/{period}/days/{day}` | `reports.submit` (organisation member) | One day's form (`day` is `YYYY-MM-DD` inside the month and not in the future) |
-| PUT | `/store/reports/{period}/days/{day}` | `reports.submit` (organisation member) | Save the day as a draft or submit it (`{action, quantities, revision?}`). With `revision` (the day's `revision` as loaded) a save over a colleague's newer change answers `409` naming who saved; the response's `saved` names the last employee who saved. `409` when the day is submitted or the month was submitted as a whole; the month's `report_items` become the sum of its days |
+| PUT | `/store/reports/{period}/days/{day}` | `reports.submit` (organisation member) | Save the day as a draft or submit it (`{action, quantities, revision?}`). With `revision` (the day's `revision` as loaded) a save over a colleague's newer change answers `409` naming who saved; the response's `saved` names the last employee who saved. `409` also when the day is submitted or locked, when it is a past day without a report (closed at midnight) or when products or prices changed meanwhile; `422` for a submit without a single quantity or for a future day; `403` for a month the store cannot open. The month's `report_items` become the sum of its days |
 | GET | `/admin/reports/{id}/days` | `reports.review` | The report's days (same shape as the store's) |
 | GET | `/admin/reports/{id}/days/{day}` | `reports.review` | One day of the report |
 | PATCH | `/admin/reports/{id}/days/{day}` | `reports.review` | Lock/unlock one day (`{status}`); The month itself has no write endpoint: it is review-only |
@@ -165,7 +166,7 @@ orders too. A busy car: `409` «Авто АА 1234 ВВ уже зайняте: 0
 | GET | `/transport/catalog` | any transport permission | `{items: [{id, name, price_cents|null}]}`: active, not archived products by name with the latest actual price (from the reports module through `core`); `ETag`, `If-None-Match` → `304` |
 | GET | `/transport/product-requests` | any transport permission | `{items: Request[]}`. `date` (default today) = need date; `open=1` = requests still `submitted` or `partial` needed up to 120 days after `date`. A desk sees its organisation; staff may add `organisation_id` |
 | POST | `/transport/product-requests` | `transport.orders.create` (member) | `{need_date, deceased?, notes?, car_id?: number|null, items: [{product_id, quantity}]}` → Request. Products must be in the catalogue; the same product twice is one line; `unit_price_cents` is snapshotted from the catalogue. `car_id` is only a preference and creates no cargo. Dispatchers are notified |
-| PATCH | `/transport/product-requests/{id}` | `transport.orders.create` (own organisation) | Same body; only while `submitted` (nothing loaded), else `409`. Prices are snapshotted again |
+| PATCH | `/transport/product-requests/{id}` | `transport.orders.create` (own organisation) | Same body; only while `submitted` (nothing loaded), else `409`. Optional `updated_at` (as the form was opened): `409` when the request changed since. Prices are snapshotted again |
 | POST | `/transport/product-requests/{id}/cancel` | `transport.orders.create` (own organisation) | Only while nothing is loaded (`409`) |
 | POST | `/transport/product-requests/{id}/reject` | `transport.orders.manage` | `{note}` (required, `422`); only while nothing is loaded (`409`). The desk is notified |
 | GET | `/transport/runs` | any transport permission | `{items: Run[]}` of `date` (default today). A desk sees runs with a stop of its organisation, and only its own stops and manifest |
@@ -181,13 +182,56 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 ## Orders module endpoints
 
 Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare` (organisation) and
-`orders.view_all` (platform); see docs/modules/orders.md for every route.
+`orders.view_all` (platform); behaviour in [modules/orders.md](modules/orders.md). "Desk" below means `orders.create` and
+membership of a division; a desk reaches only its own division's orders, anything else answers `404`.
+
+```
+Body       {revision, service_date, deceased, notes, military, booking: Booking, details: Details,
+            items: [{id?, product_id, quantity, ready_by?, refresh_price?}]}
+            // the whole content: a field left out is cleared, a line left out is removed. id = an existing line;
+            // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
+Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
+Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
+Details    {customer, certificate, cemetery_id, street, row, sector, plot, burial_time, goods_address, goods_time,
+            body_address, body_time, service_address, service_time, marker, ribbons: string[] (up to 10), other,
+            payment: "cash"|"cashless"|"", receipt_no, receipt_date}
+            // answers add cemetery and cemetery_address: the server's snapshot of the chosen place
+Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisation_name, service_date, deceased, notes,
+            military, booking, details, items: Item[], goods_sum_cents, services_sum_cents, sum_cents, goods_count,
+            prepared_count, first_time, revision, created_by, updated_by, updated_at, placed_at, hold_until|null,
+            stale (a draft untouched for 7 days), problems: [{field, message}] (what keeps a draft from «Готово»),
+            transport: {status, status_label, ritual, delivery, carriers, changes: string[]}|null (the live booking),
+            history?: [{at, user_name, kind, note, lines}], hold_dropped?, mine}
+Item       {id, kind: "goods"|"service", product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by,
+            sum_cents, catalog_price_cents|null, due, overdue}
+```
+
+Times of events (`updated_at`, `placed_at`, `hold_until`, `prepared_at`, history `at`) are Unix seconds, `0` = never.
+Common errors: malformed content → `422` with field paths (`body.booking.delivery.time`, `body.items.0.quantity`);
+`revision` missing → `422`; `revision` older than the order's → `409` code `revision_conflict` naming the colleague; an
+order in the wrong status → `409`; a taken hall or car → `409` with transport's text and
+code `busy`, or `busy_ritual` / `busy_delivery` / `busy_carriers` when the clashing part is known; no module that books cars → `409` «Модуль транспорту не встановлено…».
+Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `days` (1–31, default 7) and answer
+`{from, to, items}`. They cover the caller's division; `orders.view_all` sees every division, or one with `organisation_id`.
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
+| GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time |
+| GET | `/orders/{id}` | any `orders.*` code | One order with its history. Someone else's division (without `orders.view_all`) and a draft for anyone but its own desk → `404` |
 | GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
-| POST | `/orders/drafts` | `orders.create` (organisation member) | A new draft from the order body (`service_date` defaults to today). `client_key?` (8–64 of `A-Z a-z 0-9 _ -`, chosen by the device): when the same user already made a draft with that key it is returned (`200`, the body saved over it while its revision is 1) instead of a second one (`201`); a malformed key → `422` |
-| POST | `/orders/{id}/correction` | `orders.create` (organisation member) | A placed order changed in one step with `reason` (3–500). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409` |
+| GET | `/orders/preparation` | any `orders.*` code | Placed orders of the range that have goods, by date and first booked time; `unready=1` leaves out the fully prepared ones |
+| GET | `/orders/rituals` | any `orders.*` code | The range's rituals as transport holds them now: `{order_id, date, start, end, place_id, place, deceased, organisation, status, status_label, route, cars, sum_cents, items_count, prepared: "2/5", mine, hidden}`. Another division's ritual comes with `hidden: true` and only its time and place |
+| GET | `/orders/availability` | desk | `date` (required, else `400`), `order?` (its own hold counts as `mine`): `{date, step_minutes, ritual_minutes, trip_minutes, places: [{id, kind, name, address, busy, free_starts}], cars: [{id, plate, label, busy}]}`, `busy: [{start, end, hold, mine, label}]` (`label` is empty for other divisions) |
+| GET | `/orders/drafts` | desk | `{items: Order[]}`: the division's drafts, last changed first, without history |
+| POST | `/orders/drafts` | desk | A new draft from `Body` without `revision` (`service_date` defaults to today) → `201`. `client_key?` (8–64 of `A-Z a-z 0-9 _ -`, chosen by the device): when the same user already made a draft with that key it is returned (`200`, the body saved over it while its revision is 1) instead of a second one; a malformed key → `422` |
+| PUT | `/orders/{id}/draft` | desk | Autosave: `Body`. Incomplete content is accepted and listed in `problems`. Changing the date or the booking releases a live hold (`hold_dropped: true`) |
+| POST | `/orders/{id}/hold` | desk | No body. Reserves the draft's saved hall and cars for 20 minutes, or extends the hold to 20 minutes from now; nothing chosen to reserve → `422` |
+| DELETE | `/orders/{id}/hold` | desk | Releases the hold; harmless when there is none |
+| POST | `/orders/{id}/complete` | desk | «Готово»: `{revision}`. The order becomes `placed` and its cars and hall are booked in one transaction; anything missing → `422` with the field paths, nothing is booked |
+| DELETE | `/orders/{id}` | desk | Deletes a draft and its hold → `{message}`; a placed order → `409` |
+| POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500): a placed order changed in one step. Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
+| POST | `/orders/{id}/cancel` | desk | `{reason}` (3–500): cancels a placed order together with its transport booking; `409` once the car is on the road or the transport is done |
+| PUT | `/orders/{id}/items/{item_id}/prepared` | `orders.prepare` (organisation member) | `{prepared: bool}` ticks or unticks a goods line of a placed order (logged in its history; repeating it changes nothing). A service or an unknown line → `404` |
 
 ## Example requests
 

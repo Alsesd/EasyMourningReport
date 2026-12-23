@@ -51,7 +51,7 @@ func TestTransportEventsReachTheRightPeople(t *testing.T) {
 
 	o := d.create(d.a, order(day, "Іваненко І. І.", "d09:30"))
 	// The dispatcher hears of the new order; the author and the other desk do not.
-	if b := d.bell(disp); b.Unread != 1 || b.Items[0].Kind != "transport.new" || !strings.Contains(b.Items[0].Body, "Філія А") || b.Items[0].Link != "/admin/transport" {
+	if b := d.bell(disp); b.Unread != 1 || b.Items[0].Kind != "transport.new" || !strings.Contains(b.Items[0].Body, "Філія А") || b.Items[0].Link != "/admin/transport?tab=orders&order="+itoa(int(o.ID)) {
 		t.Fatalf("dispatcher: %+v", b)
 	}
 	if d.bell(d.a).Unread != 0 || d.bell(d.b).Unread != 0 || d.bell(d.view).Unread != 0 {

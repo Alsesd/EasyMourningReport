@@ -8,6 +8,7 @@ import { transportApi } from "@/modules/transport/api";
 import { transportError } from "@/modules/transport/errors";
 import { createProductSearch } from "@/platform/search/productSearch";
 import { formatCurrency, shiftDay, uk } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import type { Car, CatalogItem, ProductRequest, ProductRequestInput } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
 import { stickyActions } from "./stickyActions";
@@ -39,7 +40,7 @@ export function requestItems(rows: Row[]): { product_id: number; quantity: numbe
 
 export function RequestForm({ day, request, onSaved }: { day: string; request?: ProductRequest; onSaved: (message: string, saved: ProductRequest) => void }) {
   const catalog = useQuery({ queryKey: ["transport", "catalog"], queryFn: () => transportApi.catalog(), staleTime: 10 * 60_000 });
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), staleTime: 60_000 });
   if (catalog.isLoading) return <p className="py-6 text-sm text-text-muted">{uk.common.loading}</p>;
   if (catalog.isError) return <Notice message={{ text: (catalog.error as Error).message, kind: "err" }} onDismiss={() => undefined} dismissLabel={uk.common.close} />;
   return <RequestFormBody day={day} request={request} catalog={catalog.data?.items ?? []} cars={fleet.data?.items ?? []} onSaved={onSaved} />;
@@ -74,6 +75,8 @@ function RequestFormBody({
   const [rows, setRows] = useState<Row[]>(() =>
     request ? request.items.map((i) => ({ key: nextKey++, product: products.find((p) => p.id === i.product_id) ?? null, quantity: i.quantity })) : [blank()],
   );
+  // What the form was opened with: the server refuses the save when the request changed since.
+  const [seen] = useState(request?.updated_at);
   const [message, setMessage] = useState<NoticeMessage | null>(null);
 
   const save = useMutation({
@@ -96,7 +99,7 @@ function RequestFormBody({
         const items = requestItems(rows);
         if (items.length === 0) return setMessage({ text: t.requestNeedItem, kind: "err" });
         setMessage(null);
-        save.mutate({ need_date: needDate, deceased: deceased.trim(), notes: notes.trim(), car_id: carId, items });
+        save.mutate({ need_date: needDate, deceased: deceased.trim(), notes: notes.trim(), car_id: carId, items, updated_at: seen });
       }}
     >
       <Notice message={message} onDismiss={() => setMessage(null)} dismissLabel={uk.common.close} />

@@ -13,6 +13,7 @@ import { Input } from "@/ui/Input";
 import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { QueryError } from "@/ui/QueryError";
 import { useConfirm } from "@/ui/ConfirmDialog";
+import { Select } from "@/ui/Select";
 import { Plus, Search, Upload, ChevronDown, ChevronUp, History, Archive, RotateCcw, Trash2 } from "lucide-react";
 
 /**
@@ -273,15 +274,14 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
 
                     <div className="w-full sm:w-36 space-y-1.5">
                       <label htmlFor={newKindId} className="block text-xs font-medium text-text-muted">{t.kind}</label>
-                      <select
+                      <Select
                         id={newKindId}
                         value={newProductKind}
                         onChange={(e) => setNewProductKind(e.target.value as ProductKind)}
-                        className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main"
                       >
                         <option value="goods">{t.kindGoods}</option>
                         <option value="service">{t.kindService}</option>
-                      </select>
+                      </Select>
                     </div>
 
                     <Button
@@ -401,17 +401,17 @@ export default function ProductsSection({ notify }: AdminSectionProps) {
                             <span>{t.activeFlag}</span>
                           </label>
 
-                          <select
+                          <Select
                             aria-label={t.kindOf(p.name)}
                             value={currentEditKind}
                             onChange={(e) =>
                               setKindInput((prev) => ({ ...prev, [p.id]: e.target.value as ProductKind }))
                             }
-                            className="h-11 shrink-0 rounded-control border border-border bg-surface px-3 text-sm text-text-main sm:w-32"
+                            className="w-auto shrink-0 text-sm sm:w-32"
                           >
                             <option value="goods">{t.kindGoods}</option>
                             <option value="service">{t.kindService}</option>
-                          </select>
+                          </Select>
                         </div>
 
                         {/* Price toggle & metadata */}

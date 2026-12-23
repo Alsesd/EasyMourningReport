@@ -17,22 +17,23 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Lint, test, build, smoke
+  frontend:
+    name: Frontend
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
+      # The dev branch is a DEV build on purpose; nothing of that may reach main.
+      - name: No DEV markers on main
+        if: ${{ (github.base_ref || github.ref_name) == 'main' }}
+        run: bash .github/scripts/production-markers.sh
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - uses: astral-sh/setup-uv@v5
 
       - name: Frontend checks
         working-directory: frontend
@@ -43,10 +44,47 @@ jobs:
           npm test
           npm run build
 
+      # The package job embeds exactly the UI that was checked here.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-ui
+          path: internal/assets/static/app
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
       - name: Go checks
         run: |
           go vet ./cmd/... ./internal/...
           go test ./cmd/... ./internal/...
+
+  package:
+    name: Build and smoke
+    needs: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-ui
+          path: internal/assets/static/app
 
       - name: Build the Linux binary (cloudflared bundled)
         env:
@@ -74,12 +112,28 @@ jobs:
           LEGKYI_E2E_BINARY: dist/legkyi
         run: uv run scripts/e2e_test.py
 
+  check:
+    # The one check that branch protection on main requires (docs/deployment.md). It always runs, because GitHub
+    # counts a skipped required check as passed.
+    name: Lint, test, build, smoke
+    needs: [frontend, go, package]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ needs.frontend.result }} ${{ needs.go.result }} ${{ needs.package.result }}
+        run: |
+          echo "frontend, go, package: $RESULTS"
+          [ "$RESULTS" = "success success success" ]
+
   tag:
     # After a green push to main that changes the program: tag it Soup.V<series>.<n> (next free number). The server
     # deploys these tags (legkyi-deploy --latest, or 🚀 Deploy in the bot); nothing is published as a release.
     # Docs-only pushes get no tag. For a new series set SERIES and its PREVIOUS_TAG baseline.
     name: Tag Soup version
-    needs: check
+    needs: [frontend, go, package]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -91,7 +145,7 @@ jobs:
       SERIES: "7.0"
       PREVIOUS_TAG: "Soup.V6.8"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Next Soup tag

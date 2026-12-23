@@ -79,15 +79,21 @@ type pushService struct {
 	mu     sync.Mutex
 	got    map[string][][]byte // path -> bodies
 	status map[string]int
+	hook   func(path string)   // called for every message received
+	urgent map[string][]string // path -> Urgency headers
 }
 
 func newPushService(t *testing.T) *pushService {
-	p := &pushService{got: map[string][][]byte{}, status: map[string]int{}}
+	p := &pushService{got: map[string][][]byte{}, status: map[string]int{}, urgent: map[string][]string{}}
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		if p.hook != nil {
+			p.hook(r.URL.Path)
+		}
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.got[r.URL.Path] = append(p.got[r.URL.Path], b)
+		p.urgent[r.URL.Path] = append(p.urgent[r.URL.Path], r.Header.Get("Urgency"))
 		if st := p.status[r.URL.Path]; st != 0 {
 			w.WriteHeader(st)
 			return
@@ -188,14 +194,14 @@ func TestSubscriptionEndpointMustBeAKnownPushService(t *testing.T) {
 func TestDispatcherDeliversNewNotificationsToTheRecipientsBrowsersOnly(t *testing.T) {
 	svc := newPushService(t)
 	d := newDesksWith(t, pushDeps)
-	a := &App{Deps: d.e.depsForTest()}
+	a := &pushDispatcher{App: &App{Deps: d.e.depsForTest()}}
 	d.e.addUser("disp", "Диспетчер", "Disp-pass1", nil, "platform", "transport.orders.manage")
 	disp := sessionCookie(d.e.login("disp", "Disp-pass1"))
 	dispBrowser, otherBrowser := newBrowser(t), newBrowser(t)
 	d.post(disp, "POST", "/api/v1/push/subscriptions", dispBrowser.subscription(svc.srv.URL+"/disp"))
 	d.post(d.b, "POST", "/api/v1/push/subscriptions", otherBrowser.subscription(svc.srv.URL+"/other"))
 
-	d.create(d.a, order(day, "Іваненко І. І.", "d09:30")) // notifies the dispatcher
+	o := d.create(d.a, order(day, "Іваненко І. І.", "d09:30")) // notifies the dispatcher
 	if n, err := a.pushPass(context.Background()); err != nil || n == 0 {
 		t.Fatalf("pass: %d %v", n, err)
 	}
@@ -209,7 +215,7 @@ func TestDispatcherDeliversNewNotificationsToTheRecipientsBrowsersOnly(t *testin
 		Body        string
 	}
 	json.Unmarshal(dispBrowser.decrypt(t, bodies[0]), &p)
-	if p.Title != "Нове замовлення транспорту" || p.Link != "/admin/transport" || !strings.Contains(p.Body, "Філія А") || p.ID == 0 {
+	if p.Title != "Нове замовлення транспорту" || p.Link != "/admin/transport?tab=orders&order="+itoa(int(o.ID)) || !strings.Contains(p.Body, "Філія А") || p.ID == 0 {
 		t.Fatalf("decrypted payload %+v", p)
 	}
 	if len(svc.bodies("/other")) != 0 {
@@ -224,7 +230,7 @@ func TestDispatcherDeliversNewNotificationsToTheRecipientsBrowsersOnly(t *testin
 func TestDispatcherSkipsStaleRowsInactiveUsersAndForgetsGoneBrowsers(t *testing.T) {
 	svc := newPushService(t)
 	d := newDesksWith(t, pushDeps)
-	a := &App{Deps: d.e.depsForTest()}
+	a := &pushDispatcher{App: &App{Deps: d.e.depsForTest()}}
 	br := newBrowser(t)
 	d.post(d.a, "POST", "/api/v1/push/subscriptions", br.subscription(svc.srv.URL+"/a"))
 	var uid int64
@@ -277,5 +283,161 @@ func TestSigningOutDropsNothingByItselfButTheClientDeletesFirst(t *testing.T) {
 	}
 	if d.ownedSubscriptions() != 0 {
 		t.Fatal("not deleted")
+	}
+}
+
+// pushRig is desk A with one subscribed browser and a dispatcher that sends to a fake push service.
+func pushRig(t *testing.T) (*desks, *pushService, *pushDispatcher, func(kind, title string)) {
+	svc := newPushService(t)
+	d := newDesksWith(t, pushDeps)
+	disp := &pushDispatcher{App: &App{Deps: d.e.depsForTest()}}
+	d.post(d.a, "POST", "/api/v1/push/subscriptions", newBrowser(t).subscription(svc.srv.URL+"/a"))
+	var uid int64
+	d.e.st.R.QueryRow("SELECT id FROM users WHERE login = 'desk_a'").Scan(&uid)
+	return d, svc, disp, func(kind, title string) {
+		if _, err := d.e.st.W.Exec("INSERT INTO notifications (user_id, kind, title, created_at) VALUES (?, ?, ?, ?)", uid, kind, title, d.e.now.Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestIdlePushPassDoesNotTakeTheWriter(t *testing.T) {
+	d, _, disp, _ := pushRig(t)
+	tx, err := d.e.st.W.Begin() // the only writer is busy
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if n, err := disp.pushPass(ctx); n != 0 || err != nil {
+		t.Fatalf("an idle pass must only read: %d %v", n, err)
+	}
+}
+
+func TestASlowPushServiceDoesNotLoseTheRest(t *testing.T) {
+	d, svc, disp, add := pushRig(t)
+	add("x", "one")
+	add("x", "two")
+	add("x", "three")
+	ctx, cancel := context.WithCancel(context.Background())
+	svc.hook = func(string) { cancel() } // the time runs out while the first one is being sent
+	if n, _ := disp.pushPass(ctx); n != 1 {
+		t.Fatalf("handled %d, want 1", n)
+	}
+	if c := count(d.e, "SELECT COUNT(*) FROM notifications WHERE pushed_at = 0"); c != 2 {
+		t.Fatalf("%d rows wait for the next pass, want 2", c)
+	}
+	svc.hook = nil
+	if n, err := disp.pushPass(context.Background()); n != 2 || err != nil {
+		t.Fatalf("next pass: %d %v", n, err)
+	}
+}
+
+func TestBrowsersNotReachedInTimeAreServedByTheNextPass(t *testing.T) {
+	d, svc, disp, add := pushRig(t)
+	d.post(d.a, "POST", "/api/v1/push/subscriptions", newBrowser(t).subscription(svc.srv.URL+"/second"))
+	add("x", "one")
+	ctx, cancel := context.WithCancel(context.Background())
+	svc.hook = func(string) { cancel() }
+	disp.pushPass(ctx)
+	svc.hook = nil
+	if len(svc.bodies("/second")) != 0 {
+		t.Fatal("sent after the time ran out")
+	}
+	disp.pushPass(context.Background())
+	if len(svc.bodies("/second")) != 1 {
+		t.Fatal("the second browser never got the message")
+	}
+}
+
+func TestBusyPushServiceIsRetriedABoundedNumberOfTimes(t *testing.T) {
+	for _, status := range []int{429, 503} {
+		d, svc, disp, add := pushRig(t)
+		svc.status["/a"] = status
+		add("x", "one")
+		pass := func() { disp.pushPass(context.Background()) }
+		pass()
+		pass() // too early for another try
+		if n := len(svc.bodies("/a")); n != 1 {
+			t.Fatalf("%d: %d sends before the delay", status, n)
+		}
+		for range 6 {
+			d.e.now = d.e.now.Add(80 * time.Second)
+			pass()
+		}
+		if n := len(svc.bodies("/a")); n != 1+len(pushRetryDelays) {
+			t.Fatalf("%d: %d sends, want %d", status, n, 1+len(pushRetryDelays))
+		}
+	}
+	// A refusal that will not change is not repeated; one that recovers is delivered once.
+	d, svc, disp, add := pushRig(t)
+	svc.status["/a"] = 400
+	add("x", "refused")
+	disp.pushPass(context.Background())
+	d.e.now = d.e.now.Add(time.Minute)
+	disp.pushPass(context.Background())
+	if n := len(svc.bodies("/a")); n != 1 {
+		t.Fatalf("a 400 was sent %d times", n)
+	}
+	svc.status["/a"] = 500
+	add("x", "recovers")
+	disp.pushPass(context.Background())
+	svc.status["/a"] = 0
+	for range 3 {
+		d.e.now = d.e.now.Add(time.Minute)
+		disp.pushPass(context.Background())
+	}
+	if n := len(svc.bodies("/a")); n != 3 {
+		t.Fatalf("%d sends, want 3 (refused, failed, delivered)", n)
+	}
+}
+
+func TestARetryRespectsSignOutAndReading(t *testing.T) {
+	d, svc, disp, add := pushRig(t)
+	svc.status["/a"] = 500
+	add("x", "read meanwhile")
+	disp.pushPass(context.Background())
+	d.e.st.W.Exec("UPDATE notifications SET read_at = 1")
+	d.e.now = d.e.now.Add(time.Minute)
+	disp.pushPass(context.Background())
+	if n := len(svc.bodies("/a")); n != 1 {
+		t.Fatalf("a message read in the app was pushed again (%d)", n)
+	}
+	add("x", "signed out meanwhile")
+	disp.pushPass(context.Background())
+	d.e.st.W.Exec("DELETE FROM push_subscriptions")
+	d.e.now = d.e.now.Add(time.Minute)
+	disp.pushPass(context.Background())
+	if n := len(svc.bodies("/a")); n != 2 {
+		t.Fatalf("pushed to a browser that signed out (%d)", n)
+	}
+}
+
+func TestNoPushToStaffOfAnArchivedOrganisation(t *testing.T) {
+	d, svc, disp, add := pushRig(t)
+	d.e.st.W.Exec("UPDATE organisations SET archived = 1")
+	add("x", "for nobody")
+	disp.pushPass(context.Background())
+	if len(svc.bodies("/a")) != 0 {
+		t.Fatal("pushed to a member of an archived organisation")
+	}
+	d.e.st.W.Exec("UPDATE organisations SET archived = 0")
+	add("x", "back")
+	disp.pushPass(context.Background())
+	if len(svc.bodies("/a")) != 1 {
+		t.Fatal("a restored organisation must receive messages again")
+	}
+}
+
+func TestOnlyLostTransportIsUrgent(t *testing.T) {
+	_, svc, disp, add := pushRig(t)
+	add("transport.cancelled", "1")
+	add("transport.bumped", "2")
+	add("transport.status", "3")
+	add("transport.new", "4")
+	disp.pushPass(context.Background())
+	if got := strings.Join(svc.urgent["/a"], ","); got != "high,high,normal,normal" {
+		t.Fatalf("urgency: %s", got)
 	}
 }

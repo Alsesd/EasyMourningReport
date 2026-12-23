@@ -232,14 +232,17 @@ export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: num
 /**
  * The stretch of the day a car part would take, as the busy check sees it (approximately: the dispatcher's rules
  * are on the server, which has the final word): the delivery from its time for one trip; the carriers from the
- * ritual's end, or their own time without a ritual.
+ * ritual's end, or their own time without a ritual. One car for both parts is taken as one block, from the first
+ * start to the last end (orderBookings in internal/transport/booking.go).
  */
 export function tripWindow(b: Booking, part: "delivery" | "carriers", ritualMinutes: number, tripMinutes: number): [number, number] | null {
-  if (part === "delivery") {
-    const t = toMinutes(b.delivery?.time ?? "");
-    return Number.isNaN(t) ? null : [t, t + tripMinutes];
+  const delivery = toMinutes(b.delivery?.time ?? "");
+  const carriers = b.ritual?.start ? toMinutes(b.ritual.start) + ritualMinutes : toMinutes(b.carriers?.time ?? "");
+  const oneCar = b.delivery && b.carriers && (b.same_car || (b.delivery.car_id !== 0 && b.delivery.car_id === b.carriers.car_id));
+  if (oneCar && !Number.isNaN(delivery) && !Number.isNaN(carriers)) {
+    return [Math.min(delivery, carriers), Math.max(delivery, carriers) + tripMinutes];
   }
-  const start = b.ritual?.start ? toMinutes(b.ritual.start) + ritualMinutes : toMinutes(b.carriers?.time ?? "");
+  const start = part === "delivery" ? delivery : carriers;
   return Number.isNaN(start) ? null : [start, start + tripMinutes];
 }
 

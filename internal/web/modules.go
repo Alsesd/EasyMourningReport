@@ -36,7 +36,23 @@ func (a *App) baseServices() core.Services {
 		}
 	}
 	return core.Services{
-		Catalog:  catalog,
+		Catalog: catalog,
+		ProductUse: func(ctx context.Context, q core.Querier) (map[int64]int, error) {
+			out := map[int64]int{}
+			for _, m := range a.Registry.Modules {
+				if m.ProductUse == nil {
+					continue
+				}
+				used, err := m.ProductUse(ctx, q)
+				if err != nil {
+					return nil, err
+				}
+				for id, n := range used {
+					out[id] += n
+				}
+			}
+			return out, nil
+		},
 		Read:     a.Store.R,
 		Write:    a.write,
 		Now:      a.now,

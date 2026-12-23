@@ -17,6 +17,7 @@ import { OrderForm } from "@/modules/transport/components/OrderForm";
 import { BearersForm } from "@/modules/transport/components/BearersForm";
 import { StatusForm } from "@/modules/transport/components/StatusDialog";
 import { uk, formatDateTime, formatDayReadable, shiftDay } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import type { TransportOrderDTO } from "@/platform/api/types";
@@ -27,6 +28,7 @@ import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialo
 import { QueryError } from "@/ui/QueryError";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { Select } from "@/ui/Select";
 import { OrderStatus } from "@/modules/transport/components/StatusPill";
 import { dayTiming, isOpen } from "@/modules/transport/timing";
 import type { TransportDayDTO } from "@/platform/api/types";
@@ -83,6 +85,8 @@ export function OrdersPanel() {
   const [params, setParams] = useSearchParams();
   const askedDay = params.get("date");
   const linkedDay = askedDay && /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? askedDay : null;
+  // `?order=` (a tapped notification) shows that order: its day, then the order itself.
+  const linkedOrder = /^\d+$/.test(params.get("order") ?? "") ? Number(params.get("order")) : null;
   const linkedNew = params.get("new") === "1" && desk;
 
   const [mode, setMode] = useState<"day" | "history">("day");
@@ -106,12 +110,27 @@ export function OrdersPanel() {
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const [editing, setEditing] = useState<TransportOrderDTO | "new" | null>(linkedNew ? "new" : null);
   const [overriding, setOverriding] = useState<TransportOrderDTO | null>(null);
+  const [shownOrder, setShownOrder] = useState<number | null>(null);
+  useEffect(() => {
+    if (linkedOrder === null) return;
+    transportApi.order(linkedOrder).then(
+      (o) => {
+        setMode("day");
+        setStatus("");
+        setPickedDay(o.service_date);
+        setStart(shiftDay(o.service_date, -LEAD));
+        setShownOrder(o.id);
+      },
+      (err: Error) => setMessage({ text: err.message, kind: "err" }),
+    );
+  }, [linkedOrder]);
   // The link has done its job: drop it so a reload or the back button does not open the form again.
   useEffect(() => {
-    if (params.has("date") || params.has("new")) {
+    if (params.has("date") || params.has("new") || params.has("order")) {
       const next = new URLSearchParams(params);
       next.delete("date");
       next.delete("new");
+      next.delete("order");
       setParams(next, { replace: true });
     }
   }, [params, setParams]);
@@ -119,7 +138,7 @@ export function OrdersPanel() {
   const [history, setHistory] = useState<TransportOrderDTO | null>(null);
   const [assigning, setAssigning] = useState<TransportOrderDTO | null>(null);
   const [assignCar, setAssignCar] = useState<TransportOrderDTO | null>(null);
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), enabled: manage, staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), enabled: manage, staleTime: 60_000 });
 
   const single = status !== "" && status !== "open" && status !== "closed" && status !== "military";
   const query: OrderQuery = mode === "day" ? { date: day } : { from, to, ...(single ? { status } : {}) };
@@ -129,12 +148,6 @@ export function OrdersPanel() {
     refetchInterval: POLL_MS, // the desks' notification: the dispatcher's reply shows up by itself
   });
   const stripRange = { from: start, to: shiftDay(start, STRIP_LENGTH - 1) };
-  const strip = useQuery({
-    queryKey: ["transport", "days", stripRange],
-    queryFn: () => transportApi.days(stripRange),
-    refetchInterval: POLL_MS,
-    enabled: mode === "day",
-  });
   // Unclosed orders of past days and orders in work on the days ahead, whatever day is shown.
   const overviewRange = { from: shiftDay(today, -LOOK_BACK), to: shiftDay(today, LOOK_AHEAD) };
   const overview = useQuery({
@@ -142,7 +155,16 @@ export function OrdersPanel() {
     queryFn: () => transportApi.days(overviewRange),
     refetchInterval: POLL_MS,
   });
-  const stripCounts = useMemo(() => byDay(strip.data), [strip.data]);
+  // The strip normally lies inside the overview; only a day far from today needs a request of its own.
+  const stripInside = stripRange.from >= overviewRange.from && stripRange.to <= overviewRange.to;
+  const strip = useQuery({
+    queryKey: ["transport", "days", stripRange],
+    queryFn: () => transportApi.days(stripRange),
+    refetchInterval: POLL_MS,
+    enabled: mode === "day" && !stripInside,
+  });
+  const stripDays = stripInside ? overview.data : strip.data;
+  const stripCounts = useMemo(() => byDay(stripDays), [stripDays]);
   const overdueDays = (overview.data ?? []).filter((d) => d.date < today && d.open > 0);
   const overdueCount = overdueDays.reduce((n, d) => n + d.open, 0);
   const aheadDays = (overview.data ?? []).filter((d) => d.date > today && d.open > 0);
@@ -166,6 +188,14 @@ export function OrdersPanel() {
     });
 
   const list = (orders.data ?? []).filter((o) => (status === "open" ? isOpen(o.status) : status === "closed" ? !isOpen(o.status) : status === "military" ? o.military : true));
+  const shownIsHere = shownOrder !== null && list.some((o) => o.id === shownOrder);
+  useEffect(() => {
+    if (!shownIsHere) return;
+    const card = document.getElementById(`transport-order-${shownOrder}`);
+    card?.scrollIntoView?.({ block: "center" });
+    card?.focus({ preventScroll: true });
+    setShownOrder(null);
+  }, [shownIsHere, shownOrder]);
   const dayOpen = list.filter((o) => isOpen(o.status)).length;
   const attention = mode === "day" ? (stripCounts.get(day)?.attention ?? 0) : 0;
   const emptyText = mode === "history" ? t.emptyHistory : desk && !staff ? t.emptyDesk : t.empty;
@@ -246,11 +276,11 @@ export function OrdersPanel() {
             </label>
           </>
         )}
-        <select
+        <Select
           aria-label={t.statusFilter}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main sm:w-auto"
+          className="sm:w-auto"
         >
           <option value="">{t.allStatuses}</option>
           <option value="open">{t.groupOpen}</option>
@@ -263,7 +293,7 @@ export function OrdersPanel() {
               </option>
             ))}
           </optgroup>
-        </select>
+        </Select>
       </div>
 
       {mode === "day" && <DateStrip start={start} onStart={setStart} value={day} onChange={setDay} today={today} counts={stripCounts} />}
