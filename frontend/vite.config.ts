@@ -13,7 +13,7 @@ const toBackend = { target: backend, changeOrigin: false };
 /** The installed version of a package (not the range in package.json), shown on the administrator's health page. */
 const installed = (name: string): string => {
   try {
-    return JSON.parse(readFileSync(path.resolve(__dirname, "node_modules", name, "package.json"), "utf8")).version as string;
+    return JSON.parse(readFileSync(path.resolve(import.meta.dirname, "node_modules", name, "package.json"), "utf8")).version as string;
   } catch {
     return "";
   }
@@ -27,16 +27,18 @@ export default defineConfig(({ command }) => ({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
     outDir: "../internal/assets/static/app",
     emptyOutDir: true,
-    rollupOptions: {
+    // Vite 8 would raise this to browsers of 2023; staff phones are older, so keep what Vite 6 built for.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          vendor: ["react", "react-dom", "react-router-dom", "@tanstack/react-query"],
+        codeSplitting: {
+          groups: [{ name: "vendor", test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@tanstack)[\\/]/ }],
         },
       },
     },
