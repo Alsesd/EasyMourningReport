@@ -5,7 +5,7 @@ type: project
 ---
 
 Internal platform of a burial-service business ("Легкий звіт"). One Go binary (stdlib net/http, SQLite via modernc) serves
-`/api/v1` and an embedded React 18 + Vite + Tailwind SPA; UI is Ukrainian, user chats in Russian. Backend was ported from
+`/api/v1` and an embedded React 19 + Vite 8 + Tailwind SPA; UI is Ukrainian, user chats in Russian. Backend was ported from
 Python; ALL Python compatibility was removed 2026-11-08 before launch (owner: "prod is not launched, clean all legacy, only
 this time") — from now on treat existing databases as production data again. Authoritative docs: `CLAUDE.md`, `docs/architecture.md`, `docs/modules/*.md`.
 
