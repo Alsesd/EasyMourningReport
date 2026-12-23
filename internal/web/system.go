@@ -32,7 +32,7 @@ type healthDTO struct {
 }
 
 func (a *App) healthDTO() healthDTO {
-	h := system.ReadHealth(a.Store, a.Backups, a.BackupEveryMin)
+	h := system.ReadHealth(a.Store, a.Backups, a.BackupEveryMin, a.integrity(false).Verdict)
 	d := healthDTO{h.DatabaseOK, h.Integrity, h.JournalMode, h.DatabaseSize, h.BackupsCount, nil, h.BackupEveryMin}
 	if h.LastBackupAt != nil {
 		s := core.ServedTime(*h.LastBackupAt)

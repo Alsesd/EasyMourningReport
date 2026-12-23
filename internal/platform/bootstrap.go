@@ -38,27 +38,36 @@ func sortedCopy(in []string) []string {
 	return out
 }
 
+// ensureRole returns the id of a built-in role, creating it with the given permissions when it is missing.
+// An existing role is left as the administrator made it.
+func ensureRole(tx *sql.Tx, r builtIn, permissions []string) (int64, error) {
+	var id int64
+	err := tx.QueryRow(`SELECT id FROM roles WHERE "key" = ?`, r.Key).Scan(&id)
+	if err != sql.ErrNoRows {
+		return id, err
+	}
+	res, err := tx.Exec(`INSERT INTO roles ("key", name, scope) VALUES (?, ?, ?)`, r.Key, r.Name, r.Scope)
+	if err != nil {
+		return 0, fmt.Errorf("create role %s: %w", r.Key, err)
+	}
+	if id, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	for _, code := range sortedCopy(permissions) {
+		if _, err := tx.Exec("INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)", id, code); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
+}
+
 // EnsureBuiltInRoles creates any missing built-in role (newly created ones get the modules'
 // default grants) and returns role ids by key.
 func EnsureBuiltInRoles(tx *sql.Tx, grants map[string][]string) (map[string]int64, error) {
 	roleIDs := map[string]int64{}
 	for _, r := range BuiltInRoles {
-		var id int64
-		err := tx.QueryRow(`SELECT id FROM roles WHERE "key" = ?`, r.Key).Scan(&id)
-		if err == sql.ErrNoRows {
-			res, err := tx.Exec(`INSERT INTO roles ("key", name, scope) VALUES (?, ?, ?)`, r.Key, r.Name, r.Scope)
-			if err != nil {
-				return nil, fmt.Errorf("create role %s: %w", r.Key, err)
-			}
-			if id, err = res.LastInsertId(); err != nil {
-				return nil, err
-			}
-			for _, code := range sortedCopy(grants[r.Key]) {
-				if _, err := tx.Exec("INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)", id, code); err != nil {
-					return nil, err
-				}
-			}
-		} else if err != nil {
+		id, err := ensureRole(tx, r, grants[r.Key])
+		if err != nil {
 			return nil, err
 		}
 		roleIDs[r.Key] = id
@@ -89,40 +98,13 @@ func CreateUser(tx *sql.Tx, login, passwordHash string, orgID *int64, now time.T
 // EnsureAdminRole creates the platform administrator role when it is missing and returns its id. It is the
 // only role a new installation starts with: division roles are made by the administrator in the role editor.
 func EnsureAdminRole(tx *sql.Tx) (int64, error) {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM roles WHERE "key" = ?`, "platform_admin").Scan(&id)
-	if err == sql.ErrNoRows {
-		res, err := tx.Exec(`INSERT INTO roles ("key", name, scope) VALUES (?, ?, ?)`, "platform_admin", builtInRole(PlatformAdmin).Name, builtInRole(PlatformAdmin).Scope)
-		if err != nil {
-			return 0, err
-		}
-		return res.LastInsertId()
-	}
-	return id, err
+	return ensureRole(tx, builtInRole(PlatformAdmin), nil)
 }
 
 // EnsureStoreRole returns the id of the built-in desk role (key "store"), creating it with the modules' default
 // grants when a fresh installation does not have it yet (a new installation starts with the administrator role only).
 func EnsureStoreRole(tx *sql.Tx, grants map[string][]string) (int64, error) {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM roles WHERE "key" = ?`, StoreRole).Scan(&id)
-	if err != sql.ErrNoRows {
-		return id, err
-	}
-	r := builtInRole(StoreRole)
-	res, err := tx.Exec(`INSERT INTO roles ("key", name, scope) VALUES (?, ?, ?)`, r.Key, r.Name, r.Scope)
-	if err != nil {
-		return 0, fmt.Errorf("create role %s: %w", r.Key, err)
-	}
-	if id, err = res.LastInsertId(); err != nil {
-		return 0, err
-	}
-	for _, code := range sortedCopy(grants[r.Key]) {
-		if _, err := tx.Exec("INSERT INTO role_permissions (role_id, permission) VALUES (?, ?)", id, code); err != nil {
-			return 0, err
-		}
-	}
-	return id, nil
+	return ensureRole(tx, builtInRole(StoreRole), grants[StoreRole])
 }
 
 // Seed makes sure the administrator role exists and, on an empty users table, creates the first admin and
