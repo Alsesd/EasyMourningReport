@@ -8,8 +8,8 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
-import { Printer } from "lucide-react";
-import { Button } from "@/ui/Button";
+import { FileSpreadsheet, Printer } from "lucide-react";
+import { Button, buttonClass } from "@/ui/Button";
 import { QueryError } from "@/ui/QueryError";
 import { SkeletonRows } from "@/ui/Skeleton";
 import { ordersApi } from "../api";
@@ -18,6 +18,13 @@ import type { Order } from "../types";
 import { amountInWords } from "../words";
 
 const t = uk.orders;
+
+/** The form's own wording, printed when the order leaves the grave size or the kind of burial empty. */
+export const GRAVE_SIZE = "стандартний";
+export const BURIAL_KIND = "закопування в могилі труни з тілом померлого";
+
+/** Numbered lines of the services table: the order's lines, then empty ones to fill by hand. */
+const BLANK_ROWS = 5;
 
 /** The executor named in the owner's form. */
 export const EXECUTOR = "Комунальним підприємством «Комбінат комунальних підприємств»";
@@ -79,7 +86,7 @@ export function Contract({ order }: { order: Order }) {
       )}
       <p className="text-right">Стіл замовлень{order.id ? ` · №${order.id}` : ""}</p>
       <h1 className="pt-2 text-center font-bold">
-        ДОГОВІР-ЗАМОВЛЕННЯ
+        ДОГОВІР-ЗАМОВЛЕННЯ № <Blank value={d.contract_no} width="5rem" />
         <br />
         на організацію та проведення поховання
       </h1>
@@ -96,8 +103,8 @@ export function Contract({ order }: { order: Order }) {
         ряд <Blank value={d.row} width="3rem" />, сектор <Blank value={d.sector} width="4rem" />, місце <Blank value={d.plot} width="4rem" />, о{" "}
         <Blank value={d.burial_time} width="3rem" /> годині дня <DateText iso={order.service_date} />.
       </P>
-      <P>Розмір могили: стандартний.</P>
-      <P>Вид поховання: закопування в могилі труни з тілом померлого.</P>
+      <P>Розмір могили: {d.grave_size || GRAVE_SIZE}.</P>
+      <P>Вид поховання: {d.burial_kind || BURIAL_KIND}.</P>
       <P>Комбінат зобов’язаний:</P>
       <P>1. Організовувати у визначені Замовником терміни надання у зазначених ним обсягах таких послуг з поховання:</P>
       <div className="overflow-x-auto print:overflow-visible">
@@ -123,16 +130,17 @@ export function Contract({ order }: { order: Order }) {
               <td className="border border-black px-1" />
             </tr>
           ))}
-          {Array.from({ length: Math.max(0, 3 - order.items.length) }, (_, i) => (
+          {Array.from({ length: Math.max(0, BLANK_ROWS - order.items.length) }, (_, i) => (
             <tr key={`blank${i}`}>
-              {Array.from({ length: 7 }, (_, j) => (
+              <td className="h-6 border border-black px-1 text-center">{order.items.length + i + 1}</td>
+              {Array.from({ length: 6 }, (_, j) => (
                 <td key={j} className="h-6 border border-black" />
               ))}
             </tr>
           ))}
           <tr>
             <td colSpan={5} className="border border-black px-1 text-right font-bold">
-              Разом
+              Всього:
             </td>
             <td className="border border-black px-1 text-right font-bold">{formatCurrency(order.sum_cents)}</td>
             <td className="border border-black" />
@@ -227,6 +235,8 @@ export function Contract({ order }: { order: Order }) {
         </p>
         <p>
           <b>Виконавець</b> <Blank width="9rem" />
+          <br />
+          <span className="text-[10pt]">{d.signer}</span>
         </p>
       </div>
     </article>
@@ -247,6 +257,10 @@ export default function PrintPage() {
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t.printNow}
         </Button>
+        <a href={ordersApi.contractXlsxUrl(Number(id))} download className={buttonClass("outline")}>
+          <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+          {t.downloadXlsx}
+        </a>
         <Link to={`/admin/orders/${id}`} className="inline-flex min-h-[44px] items-center px-3 text-sm text-text-main hover:underline">
           {t.printBack}
         </Link>

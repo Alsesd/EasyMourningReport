@@ -192,9 +192,11 @@ Body       {revision, service_date, deceased, notes, military, booking: Booking,
             // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
 Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
 Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
-Details    {customer, certificate, cemetery_id, street, row, sector, plot, burial_time, goods_address, goods_time,
-            body_address, body_time, service_address, service_time, marker, ribbons: string[] (up to 10), other,
-            payment: "cash"|"cashless"|"", receipt_no, receipt_date}
+Details    {contract_no, customer, certificate, cemetery_id, street, row, sector, plot, burial_time, grave_size,
+            burial_kind, goods_address, goods_time, body_address, body_time, service_address, service_time, marker,
+            ribbons: string[] (up to 10), other, payment: "cash"|"cashless"|"", receipt_no, receipt_date, signer}
+            // contract_no ≤ 20, grave_size ≤ 100, burial_kind ≤ 200, signer ≤ 100 characters; an empty grave_size or
+            // burial_kind prints the form's own wording («стандартний», «закопування в могилі труни з тілом померлого»)
             // answers add cemetery and cemetery_address: the server's snapshot of the chosen place
 Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisation_name, service_date, deceased, notes,
             military, booking, details, items: Item[], goods_sum_cents, services_sum_cents, sum_cents, goods_count,
@@ -218,6 +220,7 @@ Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `da
 |---|---|---|---|
 | GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time |
 | GET | `/orders/{id}` | any `orders.*` code | One order with its history. Someone else's division (without `orders.view_all`) and a draft for anyone but its own desk → `404` |
+| GET | `/orders/{id}/contract.xlsx` | any `orders.*` code | The contract as an Excel file in the grid of the owner's paper form (same values as the printed contract, a draft marked «ЧЕРНЕТКА»), `dogovir-<contract_no or id>.xlsx`; who may download it is who may read the order (`404` otherwise) |
 | GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
 | GET | `/orders/preparation` | any `orders.*` code | Placed orders of the range that have goods, by date and first booked time; `unready=1` leaves out the fully prepared ones |
 | GET | `/orders/rituals` | any `orders.*` code | The range's rituals as transport holds them now: `{order_id, date, start, end, place_id, place, deceased, organisation, status, status_label, route, cars, sum_cents, items_count, prepared: "2/5", mine, hidden}`. Another division's ritual comes with `hidden: true` and only its time and place |

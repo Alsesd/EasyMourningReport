@@ -4,7 +4,7 @@
  * other obligations (п. 8) and the payment. Times and addresses left empty are taken from the booking on print.
  */
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
@@ -15,6 +15,7 @@ import { cn } from "@/ui/utils";
 import { problemFor, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, Details, Problem } from "../types";
+import { recentSigners, rememberSigner } from "../signers";
 import { Section } from "./Section";
 
 const t = uk.orders.contract;
@@ -74,6 +75,7 @@ export function ContractFields({
   part: "people" | "paper";
 }) {
   const d = form.details;
+  const [signers] = useState(recentSigners);
   const cemeteries = (availability?.places ?? []).filter((p) => p.kind === "cemetery");
   // The grave's cemetery and the carrying-out's destination are one place: choosing it here fills the carrying-out
   // too while that one is empty or was the same.
@@ -109,6 +111,9 @@ export function ContractFields({
   const people = (
     <Section id="general" title={t.parties}>
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t.contractNo} hint={t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
+          <Input {...text("contract_no", 20)} />
+        </Field>
         <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
           <Input {...text("customer", 200)} aria-required="true" />
         </Field>
@@ -190,6 +195,22 @@ export function ContractFields({
           <Field label={t.burial_time} hint={t.fromBooking} className="col-span-3 sm:col-span-1" error={problemFor(problems, "details.burial_time")}>
             {time("burial_time")}
           </Field>
+          <Field label={t.graveSize} hint={t.graveSizeHint} className="col-span-3 sm:col-span-1">
+            <Input {...text("grave_size", 100, { list: "orders-grave-sizes" })} />
+          </Field>
+          <Field label={t.burialKind} hint={t.burialKindHint} className="col-span-3">
+            <Input {...text("burial_kind", 200, { list: "orders-burial-kinds" })} />
+          </Field>
+          <datalist id="orders-grave-sizes">
+            {t.graveSizes.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
+          <datalist id="orders-burial-kinds">
+            {t.burialKinds.map((v) => (
+              <option key={v} value={v} />
+            ))}
+          </datalist>
         </div>
       </Section>
 
@@ -314,6 +335,14 @@ export function ContractFields({
               </div>
             </>
           )}
+          <Field label={t.signer} hint={t.signerHint} className="sm:col-span-3">
+            <Input {...text("signer", 100, { list: "orders-signers", onBlur: () => rememberSigner(d.signer) })} />
+            <datalist id="orders-signers">
+              {signers.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
+          </Field>
         </div>
       </Section>
     </>

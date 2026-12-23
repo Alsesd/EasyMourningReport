@@ -15,6 +15,7 @@ import (
 // are filled on the printout from the booking (the delivery's pickup, the ritual). The printed contract is rendered by
 // the browser from the order.
 type Details struct {
+	ContractNo  string `json:"contract_no"` // the number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»)
 	Customer    string `json:"customer"`    // Замовник: ПІБ
 	Certificate string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі, ким видано
 	// The cemetery: one of the registered places (transport), chosen by id. Its name and address are kept as they were
@@ -26,7 +27,9 @@ type Details struct {
 	Row             string   `json:"row"`
 	Sector          string   `json:"sector"`
 	Plot            string   `json:"plot"`
-	BurialTime      string   `json:"burial_time"`     // HH:MM; empty: from the booking
+	BurialTime      string   `json:"burial_time"`     // HH:MM; empty: a blank on print
+	GraveSize       string   `json:"grave_size"`      // «Розмір могили»; empty: DefaultGraveSize on print
+	BurialKind      string   `json:"burial_kind"`     // «Вид поховання»; empty: DefaultBurialKind on print
 	GoodsAddress    string   `json:"goods_address"`   // п. 3: where the funeral goods are brought
 	GoodsTime       string   `json:"goods_time"`      // HH:MM
 	BodyAddress     string   `json:"body_address"`    // п. 4: where the coffin is picked up; empty: the delivery's pickup
@@ -39,7 +42,14 @@ type Details struct {
 	Payment         string   `json:"payment"`         // "", "cash", "cashless"
 	ReceiptNo       string   `json:"receipt_no"`
 	ReceiptDate     string   `json:"receipt_date"` // YYYY-MM-DD
+	Signer          string   `json:"signer"`       // who signs for the executor (e.g. «Т.П.Люлько»)
 }
+
+// The grave size and the kind of burial printed when the order leaves them empty (the wording of the owner's form).
+const (
+	DefaultGraveSize  = "стандартний"
+	DefaultBurialKind = "закопування в могилі труни з тілом померлого"
+)
 
 const maxRibbons = 10
 
@@ -51,6 +61,7 @@ func (d Details) clean(errs *fieldErrs) Details {
 			errs.add("Не довше "+strconv.Itoa(max)+" символів", "details", name)
 		}
 	}
+	text("contract_no", &d.ContractNo, 20)
 	text("customer", &d.Customer, 200)
 	text("certificate", &d.Certificate, 300)
 	if d.CemeteryID < 0 {
@@ -60,12 +71,15 @@ func (d Details) clean(errs *fieldErrs) Details {
 	text("row", &d.Row, 20)
 	text("sector", &d.Sector, 20)
 	text("plot", &d.Plot, 20)
+	text("grave_size", &d.GraveSize, 100)
+	text("burial_kind", &d.BurialKind, 200)
 	text("goods_address", &d.GoodsAddress, 300)
 	text("body_address", &d.BodyAddress, 300)
 	text("service_address", &d.ServiceAddress, 300)
 	text("marker", &d.Marker, 1000)
 	text("other", &d.Other, 1000)
 	text("receipt_no", &d.ReceiptNo, 50)
+	text("signer", &d.Signer, 100)
 	// In the form's order, never over a map: the first error is the one the desk is shown.
 	clock := func(name string, t *string) {
 		*t = strings.TrimSpace(*t)
@@ -107,6 +121,7 @@ var detailLabels = []struct {
 	label string
 	get   func(Details) string
 }{
+	{"№ договору", func(d Details) string { return d.ContractNo }},
 	{"Замовник", func(d Details) string { return d.Customer }},
 	{"Свідоцтво про смерть", func(d Details) string { return d.Certificate }},
 	{"Кладовище", func(d Details) string { return d.Cemetery }},
@@ -115,6 +130,9 @@ var detailLabels = []struct {
 	{"Сектор", func(d Details) string { return d.Sector }},
 	{"Місце", func(d Details) string { return d.Plot }},
 	{"Час поховання", func(d Details) string { return d.BurialTime }},
+	{"Розмір могили", func(d Details) string { return d.GraveSize }},
+	{"Вид поховання", func(d Details) string { return d.BurialKind }},
+	{"Підписує від виконавця", func(d Details) string { return d.Signer }},
 	{"Доставка похоронних речей", func(d Details) string { return joinNonEmpty(d.GoodsAddress, d.GoodsTime) }},
 	{"Подача транспорту для труни", func(d Details) string { return joinNonEmpty(d.BodyAddress, d.BodyTime) }},
 	{"Транспорт для обслуговування", func(d Details) string { return joinNonEmpty(d.ServiceAddress, d.ServiceTime) }},

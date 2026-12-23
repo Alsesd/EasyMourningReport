@@ -27,6 +27,8 @@ export interface Booking {
 
 /** The general fields of the contract form («Договір-замовлення»); empty times are taken from the booking on print. */
 export interface Details {
+  /** The number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»). */
+  contract_no: string;
   customer: string;
   certificate: string;
   /** A registered cemetery (transport places); name and address as they were when chosen (set by the server). */
@@ -38,6 +40,9 @@ export interface Details {
   sector: string;
   plot: string;
   burial_time: string;
+  /** «Розмір могили» and «Вид поховання»; empty prints the form's own wording («стандартний», «закопування …»). */
+  grave_size: string;
+  burial_kind: string;
   goods_address: string;
   goods_time: string;
   body_address: string;
@@ -50,6 +55,8 @@ export interface Details {
   payment: "" | "cash" | "cashless";
   receipt_no: string;
   receipt_date: string;
+  /** Who signs for the executor (e.g. «Т.П.Люлько»). */
+  signer: string;
 }
 
 export interface OrderItem {
