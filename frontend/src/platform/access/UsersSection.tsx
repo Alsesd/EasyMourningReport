@@ -16,6 +16,7 @@ import type { AdminSectionProps } from "@/platform/modules";
 import { MIN_PASSWORD_LENGTH, PASSWORD_RULE, isAcceptablePassword } from "@/platform/passwordPolicy";
 import { useTestMode } from "@/platform/dev/testMode";
 import { QueryError } from "@/ui/QueryError";
+import { Select } from "@/ui/Select";
 
 const PLATFORM = "platform";
 
@@ -119,17 +120,17 @@ function UserForm({
         {platformManager && (
           <div className="space-y-1.5">
             <label htmlFor={`${idPrefix}-org`} className="block text-xs font-medium text-text-muted">{uk.access.organisationLabel}</label>
-            <select
+            <Select
               id={`${idPrefix}-org`}
               value={value.organisation_id ?? PLATFORM}
               onChange={(e) => setOrganisation(e.target.value)}
-              className="h-11 w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+              className="text-sm"
             >
               <option value={PLATFORM}>{uk.access.platformStaff}</option>
               {organisations.filter((o) => !o.archived || o.id === initial.organisation_id).map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
       </div>
@@ -301,11 +302,11 @@ export default function UsersSection({ notify }: AdminSectionProps) {
         {platformManager ? (
           <div className="space-y-1.5">
             <label htmlFor="users-filter" className="block text-xs font-medium text-text-muted">{uk.access.organisationLabel}</label>
-            <select
+            <Select
               id="users-filter"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="h-11 w-full sm:w-72 rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+              className="sm:w-72 text-sm"
             >
               <option value="all">{uk.access.allUsers}</option>
               <option value={PLATFORM}>{uk.access.platformStaff}</option>
@@ -315,7 +316,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
                   {o.archived ? ` (${uk.access.archived})` : ""}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : (
           <p className="text-sm text-text-muted">{session?.organisation?.name}</p>

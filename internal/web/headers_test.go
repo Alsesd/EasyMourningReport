@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
@@ -63,19 +62,11 @@ func TestRequestHTTPS(t *testing.T) {
 	}
 }
 
+// The cost of a check is its iteration count, and a malformed hash fails at once: a well-formed dummy hash with at
+// least today's iterations keeps an unknown login as slow as a wrong password.
 func TestUnknownLoginCostsAsMuchAsAWrongPassword(t *testing.T) {
-	if testing.Short() {
-		t.Skip("timing")
-	}
-	h, _ := platform.HashPassword("right-password", nil)
-	start := time.Now()
-	platform.CheckPassword("wrong", h)
-	known := time.Since(start)
-	start = time.Now()
-	platform.CheckPassword("wrong", dummyPasswordHash())
-	dummy := time.Since(start)
-	if dummy < known/3 {
-		t.Fatalf("dummy check (%v) is far cheaper than a real one (%v): usernames would be distinguishable", dummy, known)
+	if h := dummyPasswordHash(); platform.NeedsRehash(h) {
+		t.Fatalf("dummy hash %q is malformed or cheaper than a real one: usernames would be distinguishable", h)
 	}
 }
 

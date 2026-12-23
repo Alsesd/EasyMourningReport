@@ -87,15 +87,15 @@ func TestPlaceBusyTextDoesNotRepeatTheHall(t *testing.T) {
 	day := time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC)
 	c := Conflict{Place: true, PlaceKind: MourningHouse, Car: "Зал прощання «Світлиця»", Day: day,
 		Start: day.Add(10 * time.Hour), End: day.Add(11 * time.Hour)}
-	if got := busyText(c); got != "Зал прощання «Світлиця» уже зайнятий: 10:00–11:00. Оберіть інший час або місце." {
+	if got := busyText(c, time.UTC); got != "Зал прощання «Світлиця» уже зайнятий: 10:00–11:00. Оберіть інший час або місце." {
 		t.Errorf("%q", got)
 	}
 	c.Car = "Світлиця"
-	if got := busyText(c); got != "Зал «Світлиця» уже зайнятий: 10:00–11:00. Оберіть інший час або місце." {
+	if got := busyText(c, time.UTC); got != "Зал «Світлиця» уже зайнятий: 10:00–11:00. Оберіть інший час або місце." {
 		t.Errorf("%q", got)
 	}
 	c.PlaceKind, c.Car = Morgue, "Морг №1"
-	if got := busyText(c); got != "Місце «Морг №1» уже зайняте: 10:00–11:00. Оберіть інший час або місце." {
+	if got := busyText(c, time.UTC); got != "Місце «Морг №1» уже зайняте: 10:00–11:00. Оберіть інший час або місце." {
 		t.Errorf("%q", got)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"log"
 	"net/http"
 	"time"
 )
@@ -20,6 +21,8 @@ const (
 	// deviceResync: a request that still carries the previous token this long after the rotation did not
 	// merely race it: the new cookie never arrived, so a new one is issued.
 	deviceResync = time.Minute
+	// revokeTimeout bounds the wait for the writer when a session is revoked.
+	revokeTimeout = 5 * time.Second
 )
 
 func hashToken(token string) string {
@@ -181,8 +184,11 @@ func (a *App) checkDevice(ctx context.Context, token, presented string) (ok bool
 }
 
 // revokeSession ends a session whose device token did not match: the cookie was copied or replayed.
+// Whoever sent it must not be able to stop the revocation by hanging up, so it does not end with the request.
 func (a *App) revokeSession(ctx context.Context, token string) {
-	_ = a.write(ctx, func(tx *sql.Tx) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
+	defer cancel()
+	err := a.write(ctx, func(tx *sql.Tx) error {
 		// A replayed or stolen token: the device it came from may be the one receiving the user's notifications.
 		var uid int64
 		err := tx.QueryRow("SELECT user_id FROM user_sessions WHERE token_hash = ?", hashToken(token)).Scan(&uid)
@@ -197,4 +203,7 @@ func (a *App) revokeSession(ctx context.Context, token string) {
 		}
 		return dropPushSubscriptions(tx, uid)
 	})
+	if err != nil {
+		log.Printf("could not revoke a session with a foreign device token: %v", err)
+	}
 }

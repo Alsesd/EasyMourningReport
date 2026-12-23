@@ -41,12 +41,15 @@ export function isStandalone(): boolean {
   }
 }
 
-/** iPhone/iPad Safari in a normal tab: the app can be added to the Home Screen by hand only. */
-export function isIosTab(): boolean {
+export function isIos(): boolean {
   const ua = navigator.userAgent;
-  const ios = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
-  return ios && !isStandalone();
+  return /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
+
+export const isAndroid = (): boolean => navigator.userAgent.includes("Android");
+
+/** iPhone/iPad Safari in a normal tab: the app can be added to the Home Screen by hand only. */
+export const isIosTab = (): boolean => isIos() && !isStandalone();
 
 /** Must be called straight from a click handler. */
 export async function promptInstall(): Promise<"accepted" | "dismissed" | "unavailable"> {

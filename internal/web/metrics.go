@@ -240,8 +240,9 @@ func (a *App) integrity(force bool) integrityVerdict {
 		return *c.integrity
 	}
 	v, err := a.Store.IntegrityCheck()
-	if err != nil {
-		v = err.Error()
+	if err != nil { // the check could not finish: say so now, and ask again next time instead of an older verdict
+		c.integrity = nil
+		return integrityVerdict{Verdict: err.Error(), CheckedAt: time.Now()}
 	}
 	c.integrity = &integrityVerdict{Verdict: v, CheckedAt: time.Now()}
 	return *c.integrity
@@ -257,14 +258,18 @@ func (a *App) tableCounts(ctx context.Context) map[string]int {
 	if c.counts != nil && time.Since(c.countsAt) < tableCountsTTL {
 		return c.counts
 	}
-	out := map[string]int{}
+	out, complete := map[string]int{}, true
 	for _, t := range countedTables {
 		var n int
-		if err := a.Store.R.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+t).Scan(&n); err == nil {
-			out[t] = n
+		if err := a.Store.R.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+t).Scan(&n); err != nil {
+			complete = false
+			continue
 		}
+		out[t] = n
 	}
-	c.counts, c.countsAt = out, time.Now()
+	if complete { // a cancelled request or a failed query must not leave gaps on everyone's page for a minute
+		c.counts, c.countsAt = out, time.Now()
+	}
 	return out
 }
 

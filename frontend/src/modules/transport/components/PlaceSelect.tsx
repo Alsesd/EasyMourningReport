@@ -2,12 +2,9 @@
 
 import { uk } from "@/modules/transport/i18n";
 import type { Place, PlaceKind } from "@/modules/transport/types";
-import { cn } from "@/ui/utils";
+import { Select } from "@/ui/Select";
 
 const t = uk.transport;
-
-export const selectClass =
-  "h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main focus-visible:outline-none focus-visible:border-primary focus-visible:ring-1 focus-visible:ring-primary aria-[invalid=true]:border-destructive";
 
 export function PlaceSelect({
   id,
@@ -40,9 +37,8 @@ export function PlaceSelect({
     </option>
   );
   return (
-    <select
+    <Select
       id={id}
-      className={cn(selectClass)}
       value={value === null ? "" : String(value)}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
@@ -50,6 +46,6 @@ export function PlaceSelect({
     >
       <option value="">{placeholder}</option>
       {groups.length === 1 ? groups[0].items.map(option) : groups.map((g) => <optgroup key={g.k} label={t.placeGroups[g.k]}>{g.items.map(option)}</optgroup>)}
-    </select>
+    </Select>
   );
 }

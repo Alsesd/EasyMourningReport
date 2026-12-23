@@ -384,6 +384,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access-areas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Access Areas */
+        get: operations["list_access_areas_api_v1_access_areas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organisations": {
         parameters: {
             query?: never;
@@ -1423,6 +1440,24 @@ export interface components {
             /** Module Title */
             module_title: string;
         };
+        /** AccessLevelDTO: a named set of codes; covers are redundant codes that still match the level */
+        AccessLevelDTO: {
+            key: string;
+            label: string;
+            description: string;
+            codes: string[];
+            covers: string[];
+        };
+        /** AccessAreaDTO: how the role editor groups permission codes (presentation only) */
+        AccessAreaDTO: {
+            /** Unique among all modules */
+            key: string;
+            label: string;
+            description: string;
+            module: string;
+            module_title: string;
+            levels: components["schemas"]["AccessLevelDTO"][];
+        };
         /** PricePointDTO */
         PricePointDTO: {
             /** Period */
@@ -2046,6 +2081,8 @@ export interface components {
             notes: string;
             car_id: number | null;
             items: { product_id: number; quantity: number }[];
+            /** On a change: the request's updated_at as the form was opened; an older one answers 409 */
+            updated_at?: string;
         };
         /** RunStopDTO: one desk on the route of a goods run */
         RunStopDTO: {
@@ -2378,6 +2415,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PermissionDTO"][];
+                };
+            };
+        };
+    };
+    list_access_areas_api_v1_access_areas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessAreaDTO"][];
                 };
             };
         };

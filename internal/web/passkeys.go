@@ -342,6 +342,9 @@ func (a *App) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request, p *
 		}
 		exclude = append(exclude, map[string]string{"type": "public-key", "id": cid})
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	display := p.User.FullName
 	if display == "" {
 		display = p.User.Login
@@ -504,11 +507,13 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ip := a.Trusted.ClientIP(r)
-	if wait := a.Limiter.RetryAfter(ip, passkeyLimiterKey(ip)); wait > 0 {
+	attempt, wait := a.Limiter.Reserve(r.Context(), ip, passkeyLimiterKey(ip))
+	if wait > 0 {
 		return tooManyAttempts(wait)
 	}
+	defer attempt.Release()
 	fail := func(login, role, why string) error {
-		a.Limiter.RecordFailure(ip, passkeyLimiterKey(ip))
+		attempt.Fail()
 		if login == "" {
 			login = "?"
 		}
@@ -577,7 +582,7 @@ func (a *App) passkeyLogin(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	})
 	if err == nil {
-		a.Limiter.Clear(ip, passkeyLimiterKey(ip))
+		attempt.Succeed()
 	}
 	return err
 }

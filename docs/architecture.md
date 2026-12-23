@@ -10,9 +10,11 @@ internal/
 ├── core/                  # the Module contract (permissions, audit actions, grants, seed, overview)
 ├── platform/              # accounts rules, principal and permissions, bootstrap (roles, first admin), passwords
 ├── reports/               # feature module: catalogue, price history, money, XLSX import/export, seed
-├── transport/             # transport orders (also a template for new modules)
+├── transport/             # feature module: transport orders, fleet, places, product requests, runs (also a template)
+├── orders/                # feature module: the order desk (client orders, goods, preparation, rituals)
 ├── tunnelbin/             # the pinned cloudflared embedded into bundled builds (-tags bundle)
 ├── management/            # management dashboard: no data of its own, one view-only permission
+├── devtest/               # test data and passwordless test sign-in, only in a dev build (docs/modules/orders.md)
 ├── system/                # cloudflared supervisor, database health and metrics, the error-log ring
 ├── update/                # self-update from GitHub Releases (check, verify, swap, restart)
 ├── registry/              # platform + installed modules (with cmd/server, the only code that imports modules)
@@ -27,9 +29,10 @@ frontend/src/
 │                          # update, backups), device/ (notification and install prompts), notifications/, offline/
 ├── ui/                    # design-system primitives
 └── modules/
-    ├── index.ts           # installedModules = [reportsModule, transportModule, managementModule]
+    ├── index.ts           # installedModules = [reportsModule, ordersModule, transportModule, managementModule]
     ├── reports/           # module.tsx, api.ts, permissions.ts, i18n.ts, pages/, settings/, components/
-    ├── transport/         # transport orders
+    ├── transport/         # transport orders, time sheet, product requests, runs, fleet, places
+    ├── orders/            # the order desk and the printed contract
     └── management/        # management dashboard (view-only, no data of its own)
 ```
 
@@ -41,6 +44,7 @@ frontend/src/
 |---|---|
 | `Name`, `Title` | Identifier and Ukrainian title |
 | `Permissions` | `core.Permission{Code, Label, Scope, Description}`; they appear in the role editor automatically |
+| `AccessAreas` | How the role editor presents those codes: `core.AccessArea` with named `core.AccessLevel`s (see «Access levels» below). A test in `internal/registry` fails when a new code is in no area |
 | `AuditActions` | Audit action names offered as log filters |
 | `DefaultGrants` | Permissions a built-in role receives, e.g. `{"store": {reports.Submit}}` |
 | `OrganisationUsage` | Records held per organisation id. An organisation with data in any module is archived instead of deleted |
@@ -51,7 +55,7 @@ frontend/src/
 | `DayClose` | A job the scheduler runs after every midnight in `APP_TIMEZONE` (and at start); idempotent, catches up after a downtime (reports: closes the ended days, marks the ones not submitted, tells the reviewers) |
 | `Startup` | Runs once at start-up after the schema and the demo seed, in one write transaction; idempotent and insert-only (transport backfills the fleet from old orders) |
 | `Catalog` | Products other modules may offer for ordering (reports supplies its active catalogue with the latest price); the shell hands the first provider to every module as `core.Services.Catalog`, so transport reads products without importing reports |
-| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport will provide it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back |
+| `Bookings` | Cars and places other modules may reserve (`core.Bookings` in `core/bookings.go`: availability, 20-minute holds, confirm, amend, cancel, live state). Transport provides it (`internal/transport/provider.go`), the order desk uses it; the shell hands the first provider to every module as `core.Services.Bookings`. Calls that change something run in the caller's write transaction, so an order and its booking commit together. One way only: the caller asks, the provider never calls back ([ADR 0005](adr/0005-booking-contract-between-modules.md)) |
 | `Routes` | The module's HTTP endpoints (see below) |
 
 A module lists its endpoints in `core.Module.Routes` (`internal/<module>/http.go`: `core.Route{Method, Path, Codes, Member, Handler}`); `internal/web/modules.go` registers each one behind `a.authed(codes, ...)` / `a.member(codes, ...)`, so a module cannot add an unprotected route. Handlers receive a `core.Caller` and `core.Services` (the shell builds both: read and write transactions, clock, client IP, audit, notifications, snapshot, organisation lookup, dashboard, catalogue). Errors are `core.HTTPError{Status, Detail, Code}` (sent as `{"detail", "code"}`; `Code` is an optional machine-readable reason such as `car_required`), `core.FormError` and validation errors with field paths. The module is listed in `internal/registry/registry.go`.
@@ -91,6 +95,7 @@ Every entry lists the permission codes that unlock it. The shell builds routing,
 - **Role**: a named, plain set of permissions (any codes; the stored `scope` is legacy and informational). A role can be shared by all divisions or limited to one. A user may hold several roles. The user's division is the scope of what they see; seeing other divisions needs a permission that says so (for example `transport.orders.manage`, `reports.review`).
   - Built-in **Адміністратор** (`platform_admin`) always holds every platform-scope permission, including those of modules installed later. A new database starts with this role only.
   - **Підрозділ** (`store`, editable, starts with `reports.submit`) is the only other built-in role, created on demand: by the `DEMO=1` seed (as «Підрозділ (демо)»), or by `POST /organisations` with `first_user` (`platform.EnsureStoreRole`, with the modules' default grants). Otherwise the roles for the divisions are made in «Ролі».
+- **Access levels** are a view over the codes, never stored. A level grants `Codes`; `Covers` are redundant codes that still match it. A role whose codes fit no level shows «Особливий набір» and is never changed by itself. A code in no area (`transport.orders.override`) is offered separately as a warned exception.
 - **Effective permissions** are the union of what the user's roles grant (`internal/platform/principal.go`); the built-in administrator holds every platform-level code.
 - **Escalation guards**: organisation managers (`org.users.manage`) only see and edit their own organisation, and only hand out roles whose permissions they hold themselves. The last active platform administrator cannot be disabled, demoted or deleted.
 
@@ -110,6 +115,11 @@ Every entry lists the permission codes that unlock it. The shell builds routing,
 | `transport.orders.create` | organisation | Place transport orders and product requests for the own division, edit or cancel them until something happened, see the runs carrying them and the fleet list |
 | `transport.orders.view_all` | platform | Read-only: all orders, requests, runs, cargo, the fleet and the history |
 | `transport.orders.manage` | platform | Handle orders and requests: statuses, car assignment, cargo, goods runs, rejecting requests, the fleet |
+| `transport.orders.override` | platform | See every order and rewrite any of them in any status without the occupancy, time-order and status checks, with a reason (logged). In no default role |
+| `orders.create` | organisation | The division's client orders: drafts, 20-minute holds, «Готово», «Коригування», cancelling; books halls and cars through transport |
+| `orders.view` | organisation | Read the division's placed orders, preparation list and rituals |
+| `orders.view_all` | platform | The same for every division |
+| `orders.prepare` | organisation | Tick goods of the division's placed orders as prepared |
 
 ## Persistence and schema
 
@@ -119,11 +129,11 @@ Backups (`internal/store/backup.go`) run inside the app: at start-up, every `BAC
 
 Notifications (`internal/platform/notifications.go`, `internal/web/notifications.go`): a Go-owned `notifications` table, one row per recipient, written in the same transaction as the event (new/cancelled/bumped transport orders, status replies, submitted reports). Recipients are resolved by effective permission code, so the shell never names a module. `RunScheduler` (a minute loop started by `cmd/server`) sends the reminder to desks without an order for tomorrow at `REMINDER_AT` (default `14:30`, `off` disables) in `APP_TIMEZONE` (default `Europe/Kyiv`; zone data is embedded), idempotent per user and day by a dedupe key, and prunes old rows (read: 30 days, any: 180). The UI polls the bell every 20 s and raises device notifications through the service worker while the app is open.
 
-**Web Push** (reaches a closed app; `internal/platform/webpush.go`, `internal/web/push.go`, `sw.js`): stdlib-only RFC 8030/8291 (aes128gcm, checked against the RFC's worked example in a test) and RFC 8292 (VAPID). The key pair lives in `<data>/vapid.key` (0600, created once, never regenerated: a new key would invalidate every subscription) or `VAPID_PRIVATE_KEY`; it is a file and not a table so a backup never holds a key that can send as this server. `VAPID_SUBJECT` is the contact URL pushed services see (default: the project's GitHub URL; never a personal e-mail). Subscriptions (`push_subscriptions`, Go-owned) belong to whoever is signed in on that browser: re-sent on every signed-in load, deleted before sign-out, reassigned when another person registers the same browser. The server POSTs only to https endpoints on a push-service allowlist (SSRF guard). Delivery is never inside a write transaction: `RunPushDispatcher` polls every 3 s for notifications with `pushed_at = 0`, claims them, then sends; rows older than 10 minutes are retired unsent so a restart or the new column never floods phones with history; a 404/410 deletes the subscription. Works in Chrome, Edge and Firefox (desktop and Android); on iPhone only for the app added to the Home Screen (iOS 16.4+). Needs HTTPS (the tunnel) and outbound internet to the push services.
+**Web Push** (reaches a closed app; `internal/platform/webpush.go`, `internal/web/push.go`, `sw.js`): stdlib-only RFC 8030/8291 (aes128gcm, checked against the RFC's worked example in a test) and RFC 8292 (VAPID). The key pair lives in `<data>/vapid.key` (0600, created once, never regenerated: a new key would invalidate every subscription) or `VAPID_PRIVATE_KEY`; it is a file and not a table so a backup never holds a key that can send as this server. `VAPID_SUBJECT` is the contact URL pushed services see (default: the project's GitHub URL; never a personal e-mail). Subscriptions (`push_subscriptions`, Go-owned) belong to whoever is signed in on that browser: re-sent on every signed-in load, deleted before sign-out, reassigned when another person registers the same browser. The server POSTs only to https endpoints on a push-service allowlist (SSRF guard). Delivery is never inside a write transaction: `RunPushDispatcher` polls every 3 s for notifications with `pushed_at = 0`, claims each one just before sending it (429/5xx answers are retried up to three times from memory); rows older than 10 minutes are retired unsent so a restart or the new column never floods phones with history; a 404/410 deletes the subscription. Works in Chrome, Edge and Firefox (desktop and Android); on iPhone only for the app added to the Home Screen (iOS 16.4+). Needs HTTPS (the tunnel) and outbound internet to the push services.
 
 First sign-in on a device: `DeviceSetup` (one dialog, never stacked with the biometric offer) asks to enable notifications and to install the app; each button calls the browser straight from its click, because browsers only show those prompts after a tap. "Later" asks again after a week. Installing always shows the browser's own confirmation.
 
-Schema: `internal/store/schema/fresh.sql` holds the base tables and `goOwned` in `internal/store/schema.go` the tables added later; any missing table is created on start, and later columns (`goOwnedColumns`) are added once. Nothing is ever rebuilt or dropped. There is no compatibility with the Python releases.
+Schema: `internal/store/schema/fresh.sql` holds the base tables and `goOwned` in `internal/store/schema.go` the tables added later; any missing table is created on start, and later columns (`goOwnedColumns`) are added once. Nothing is ever rebuilt or dropped, except the unused indexes in `droppedIndexes`. There is no compatibility with the Python releases.
 
 Distribution: `scripts/build_go.sh` builds the Vite app, then one Go binary per OS with the UI and a pinned `cloudflared` embedded (`-tags bundle`). `.github/workflows/ci.yml` builds and tests the Linux binary on every pull request; green pushes to `main` are tagged `Soup.V<series>.<n>` and production deploys those tags (docs/deployment.md).
 

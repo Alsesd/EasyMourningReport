@@ -25,6 +25,24 @@ type Permission struct {
 	Code, Label, Scope, Description string
 }
 
+// AccessLevel is a named set of permission codes offered for an access area: what the role editor shows instead of
+// one checkbox per code. Roles still store plain codes; levels are never stored.
+type AccessLevel struct {
+	// Key names the level within its area.
+	Key, Label, Description string
+	// Codes is what choosing the level grants.
+	Codes []string
+	// Covers lists codes of the area that add nothing to Codes: a role that also holds them is still at this level.
+	Covers []string
+}
+
+// AccessArea groups a module's permission codes into one choice of a level; "no access" is implicit. A code belongs
+// to at most one area. A code in no area is an exception, which the role editor lists on its own with a warning.
+type AccessArea struct {
+	Key, Label, Description string // Key is unique among all modules
+	Levels                  []AccessLevel
+}
+
 // OverviewStat is one figure a module shows on the administration overview.
 type OverviewStat struct {
 	Label, Value, Hint, Section string
@@ -69,9 +87,13 @@ type Module struct {
 	Name, Title string
 	// Routes returns the module's /api/v1 endpoints. The shell registers each behind the permission check its
 	// Route declares, so a module never registers an unprotected route (see http.go).
-	Routes        func(s Services) []Route
-	Permissions   []Permission
-	AuditActions  []string
+	Routes      func(s Services) []Route
+	Permissions []Permission
+	// AccessAreas presents Permissions as levels in the role editor (see AccessArea).
+	AccessAreas  []AccessArea
+	AuditActions []string
+	// UrgentKinds are the notification kinds a sleeping phone should show at once (Web Push "Urgency: high").
+	UrgentKinds   []string
 	DefaultGrants map[string][]string // built-in role key -> permission codes
 	// OrganisationUsage counts the records the module holds per organisation id. An organisation
 	// with records is archived instead of deleted.
@@ -97,6 +119,8 @@ type Module struct {
 	// Catalog lists the products other modules may offer for ordering, sorted by name (the shell hands the first
 	// module that provides it to every module as Services.Catalog).
 	Catalog func(ctx context.Context, q Querier) ([]CatalogProduct, error)
+	// ProductUse counts the module's records per catalogue product. A product in use is archived instead of deleted.
+	ProductUse func(ctx context.Context, q Querier) (map[int64]int, error)
 	// Bookings builds the module's offer of cars and places to other modules (see bookings.go) from the shell's
 	// services; the shell hands the first module's provider to every module as Services.Bookings.
 	Bookings func(s Services) Bookings

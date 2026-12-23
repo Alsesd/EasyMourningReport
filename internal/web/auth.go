@@ -93,9 +93,11 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx := r.Context()
 	key, ip := platform.NormLogin(loginRaw), a.Trusted.ClientIP(r)
-	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
+	attempt, wait := a.Limiter.Reserve(ctx, ip, key)
+	if wait > 0 {
 		return tooManyAttempts(wait)
 	}
+	defer attempt.Release()
 	user, err := platform.LoadUserByLogin(ctx, a.Store.R, key)
 	if err != nil {
 		return err
@@ -105,7 +107,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		platform.CheckPassword(password, dummyPasswordHash())
 	}
 	if user == nil || !platform.CheckPassword(password, user.PasswordHash) {
-		a.Limiter.RecordFailure(ip, key)
+		attempt.Fail()
 		name := key
 		if name == "" {
 			name = "?"
@@ -116,7 +118,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		return HTTPError{Status: 401, Detail: "Неправильний логін або пароль"}
 	}
 	if !user.CanSignIn() {
-		a.Limiter.RecordFailure(ip, key)
+		attempt.Fail()
 		return a.refuseSignIn(r, ip, user)
 	}
 	// Perform expensive password work before taking the single writer connection.
@@ -135,7 +137,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) error {
 		return err
 	})
 	if err == nil {
-		a.Limiter.Clear(ip, key)
+		attempt.Succeed()
 	}
 	return err
 }
@@ -261,17 +263,19 @@ func (a *App) changeOwnPassword(w http.ResponseWriter, r *http.Request, p *platf
 // changes that would let whoever sits at a signed-in browser keep the account (a new password, a new passkey).
 func (a *App) confirmPassword(r *http.Request, p *platform.Principal, current, action string) error {
 	ip, key := a.Trusted.ClientIP(r), platform.NormLogin(p.User.Login)
-	if wait := a.Limiter.RetryAfter(ip, key); wait > 0 {
+	attempt, wait := a.Limiter.Reserve(r.Context(), ip, key)
+	if wait > 0 {
 		return tooManyAttempts(wait)
 	}
+	defer attempt.Release()
 	if !platform.CheckPassword(current, p.User.PasswordHash) {
-		a.Limiter.RecordFailure(ip, key)
+		attempt.Fail()
 		if err := a.audit(r, ip, p.User.Login, p.User.RoleLabel(), "невдале підтвердження пароля", action); err != nil {
 			return err
 		}
 		return FormError{Message: "Поточний пароль неправильний."}
 	}
-	a.Limiter.Clear(ip, key)
+	attempt.Succeed()
 	return nil
 }
 

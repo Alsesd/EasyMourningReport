@@ -34,6 +34,19 @@ var Module = core.Module{
 		{Code: Override, Label: "Ручне коригування замовлень транспорту", Scope: "platform",
 			Description: "Змінювати будь-яке замовлення транспорту в будь-якому статусі — день, час, авто, місця, тривалість, носіїв, статус — без перевірок зайнятості, порядку часу й статусу. Кожна зміна записується в історію замовлення та журнал дій."},
 	},
+	// transport.orders.override is in no area on purpose: the role editor offers it as an exception.
+	AccessAreas: []core.AccessArea{
+		{Key: "transport.own", Label: "Транспорт свого підрозділу", Description: "Замовлення транспорту й заявки на продукцію.",
+			Levels: []core.AccessLevel{{Key: "create", Label: "Замовлення", Codes: []string{Create},
+				Description: "Замовляти транспорт і продукцію для свого підрозділу та бачити їхній статус."}}},
+		{Key: "transport.all", Label: "Транспорт усіх підрозділів", Description: "Замовлення, рейси, вантаж та автопарк.",
+			Levels: []core.AccessLevel{
+				{Key: "view", Label: "Перегляд", Codes: []string{ViewAll},
+					Description: "Бачити замовлення, заявки, рейси та автопарк усіх підрозділів. Лише перегляд."},
+				{Key: "manage", Label: "Обробка", Codes: []string{Manage}, Covers: []string{ViewAll},
+					Description: "Бачити й обробляти всі замовлення та заявки: статус, авто, вантаж, рейси, автопарк."},
+			}},
+	},
 	AuditActions: []string{
 		"створено замовлення транспорту", "змінено замовлення транспорту",
 		"скасовано замовлення транспорту", "знято авто із замовлення транспорту", "змінено статус замовлення транспорту", "призначено носіїв замовлення транспорту",
@@ -42,6 +55,9 @@ var Module = core.Module{
 		"створено заявку на продукцію", "змінено заявку на продукцію", "скасовано заявку на продукцію", "відхилено заявку на продукцію",
 		"створено рейс доставки продукції", "змінено рейс доставки продукції", "змінено статус рейсу доставки продукції",
 	},
+	// The car or the order itself is gone: whoever planned around it must know now.
+	UrgentKinds:       []string{"transport.cancelled", "transport.bumped"},
+	ProductUse:        productUse,
 	OrganisationUsage: usage,
 	Seed:              seed,
 	DailyReminder:     remindMissingOrders,
@@ -52,6 +68,9 @@ var Module = core.Module{
 	Bookings:          newBookings,
 	DayClose:          closeDay,
 }
+
+// orderLink opens one order on the transport page (OrdersPanel reads ?order=).
+func orderLink(id int64) string { return fmt.Sprintf("/admin/transport?tab=orders&order=%d", id) }
 
 func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT organisation_id, COUNT(*) FROM (
@@ -179,7 +198,7 @@ func seedFleet(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	}
 	for _, c := range cars {
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO transport_cars (plate, nonstandard, label, active, created_at) VALUES (?, ?, ?, 1, ?)",
-			c.plate, b2i(c.nonstandard), c.label, now.Unix()); err != nil {
+			c.plate, core.BoolInt(c.nonstandard), c.label, now.Unix()); err != nil {
 			return err
 		}
 	}
@@ -190,4 +209,8 @@ func seedFleet(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+func productUse(ctx context.Context, q core.Querier) (map[int64]int, error) {
+	return core.CountsBy(ctx, q, "SELECT product_id, COUNT(*) FROM product_request_items GROUP BY product_id")
 }

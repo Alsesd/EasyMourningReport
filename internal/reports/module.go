@@ -26,9 +26,25 @@ var Module = core.Module{
 		{Code: SettingsManage, Label: "Налаштування звітів підрозділів", Scope: "platform",
 			Description: "Вмикати режим «По розрахунку» для окремих підрозділів."},
 	},
+	AccessAreas: []core.AccessArea{
+		{Key: "reports.own", Label: "Звіт свого підрозділу", Description: "Щоденний звіт підрозділу.",
+			Levels: []core.AccessLevel{{Key: "submit", Label: "Заповнення", Codes: []string{Submit},
+				Description: "Заповнювати й надсилати щоденний звіт свого підрозділу."}}},
+		{Key: "reports.all", Label: "Звіти всіх підрозділів", Description: "Звіти за дні й місяці та зведення.",
+			Levels: []core.AccessLevel{{Key: "review", Label: "Контроль", Codes: []string{Review},
+				Description: "Переглядати звіти всіх підрозділів, вивантажувати Excel, блокувати й розблоковувати звіти."}}},
+		{Key: "reports.catalog", Label: "Товари й налаштування", Description: "Каталог товарів, ціни та режими звітів.",
+			Levels: []core.AccessLevel{
+				{Key: "products", Label: "Товари й ціни", Codes: []string{CatalogManage},
+					Description: "Додавати товари, змінювати ціни, імпортувати з Excel."},
+				{Key: "full", Label: "Товари, ціни й налаштування", Codes: []string{CatalogManage, SettingsManage},
+					Description: "Товари й ціни, а також режим «По розрахунку» для окремих підрозділів."},
+			}},
+	},
 	AuditActions: []string{
 		"збережено звіт", "надіслано звіт", "заблоковано звіт", "розблоковано звіт",
 		"збережено звіт за день", "надіслано звіт за день", "заблоковано звіт за день", "розблоковано звіт за день",
+		"знято позначку пропуску",
 		"додано товар", "масово додано товари", "змінено товар", "змінено ціну товару",
 		"архівовано товар", "відновлено товар", "видалено товар", "змінено налаштування звітів",
 	},
@@ -38,12 +54,13 @@ var Module = core.Module{
 	Dashboard:         Dashboard,
 	Routes:            routes,
 	Catalog:           catalog,
+	ProductUse:        ProductUsage,
 	OrganisationUsage: UsagePerOrganisation,
 	DayClose:          CloseDays,
 }
 
-// catalog offers the products that appear in new report forms (active, not archived) to other modules, which only
-// see id and name (prices stay with the reports).
+// catalog offers the products that appear in new report forms (active, not archived) to other modules, with
+// their kind and latest price.
 func catalog(ctx context.Context, q core.Querier) ([]core.CatalogProduct, error) {
 	list, err := LoadProducts(ctx, q, "WHERE active = 1 AND archived = 0")
 	if err != nil {

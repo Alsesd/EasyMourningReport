@@ -4,6 +4,7 @@ import { SkeletonRows } from "@/ui/Skeleton";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { accessApi } from "@/platform/access/api";
+import { AccessChips, AccessPicker } from "@/platform/access/AccessPicker";
 import type { OrganisationDTO, PermissionDTO, RoleDTO, RoleInputDTO } from "@/platform/api/types";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/Card";
@@ -35,66 +36,6 @@ function startPageOptions(modules: AppModule[]): StartPageOption[] {
 function startPageLabel(options: StartPageOption[], path: string | undefined): string {
   if (!path) return uk.access.roleHomePageAuto;
   return options.find((o) => o.path === path)?.label ?? uk.access.roleHomePageUnavailable(path);
-}
-
-function PermissionPicker({
-  permissions,
-  scope,
-  selected,
-  locked,
-  onChange,
-  idPrefix,
-}: {
-  permissions: PermissionDTO[];
-  /** Only for a built-in administrator role, which holds every permission of one kind; other roles may hold any. */
-  scope?: Scope;
-  selected: string[];
-  locked: boolean;
-  onChange: (codes: string[]) => void;
-  idPrefix: string;
-}) {
-  const groups = useMemo(() => {
-    const byModule = new Map<string, { title: string; items: PermissionDTO[] }>();
-    for (const p of permissions.filter((p) => !scope || p.scope === scope)) {
-      const group = byModule.get(p.module) ?? { title: p.module_title, items: [] };
-      group.items.push(p);
-      byModule.set(p.module, group);
-    }
-    return [...byModule.entries()];
-  }, [permissions, scope]);
-
-  return (
-    <fieldset className="space-y-3">
-      <legend className="text-xs font-medium text-text-muted">{uk.access.permissionsLabel}</legend>
-      {locked && <p className="text-xs text-text-muted">{uk.access.allPermissions}</p>}
-      {groups.map(([module, group]) => (
-        <div key={module} className="space-y-1.5">
-          <p className="text-sm font-medium text-text-muted">{group.title}</p>
-          {group.items.map((p) => {
-            const id = `${idPrefix}-${p.code}`;
-            return (
-              <label key={p.code} htmlFor={id} className="flex items-start gap-3 min-h-[44px] py-1.5 cursor-pointer">
-                <input
-                  id={id}
-                  type="checkbox"
-                  className="mt-1 h-4 w-4"
-                  disabled={locked}
-                  checked={locked || selected.includes(p.code)}
-                  onChange={(e) =>
-                    onChange(e.target.checked ? [...selected, p.code] : selected.filter((c) => c !== p.code))
-                  }
-                />
-                <span>
-                  <span className="block text-sm text-text-main">{p.label}</span>
-                  {p.description && <span className="block text-xs text-text-muted">{p.description}</span>}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      ))}
-    </fieldset>
-  );
 }
 
 function RoleForm({
@@ -152,7 +93,7 @@ function RoleForm({
               id={`${idPrefix}-org`}
               value={value.organisation_id ?? ""}
               onChange={(e) => setValue({ ...value, organisation_id: e.target.value ? Number(e.target.value) : null })}
-              className="h-11 w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+              className="h-11 min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
             >
               <option value="">{uk.access.allOrganisations}</option>
               {organisations.filter((o) => !o.archived).map((o) => (
@@ -181,7 +122,7 @@ function RoleForm({
           <p id={`${idPrefix}-home-hint`} className="text-xs text-text-muted">{uk.access.roleHomePageHint}</p>
         </div>
       </div>
-      <PermissionPicker
+      <AccessPicker
         permissions={permissions}
         scope={locked ? (value.scope as Scope) : undefined}
         selected={value.permissions ?? []}
@@ -305,11 +246,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                         <p className="text-xs text-text-muted mt-0.5">{uk.access.roleHomePageListed(startPageLabel(startPages, role.home_page))}</p>
                       )}
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {(role.permissions ?? []).map((code) => (
-                          <span key={code} className="rounded-control bg-primary-soft px-2 py-0.5 text-xs text-primary">
-                            {labels.get(code) ?? code}
-                          </span>
-                        ))}
+                        <AccessChips codes={role.permissions ?? []} labels={labels} />
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">

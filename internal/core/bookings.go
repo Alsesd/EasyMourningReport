@@ -50,6 +50,9 @@ type BookingRequest struct {
 	Delivery    *TripSlot
 	Carriers    *TripSlot
 	SameCar     bool // the carriers use the delivery's car
+	// Prev, on Amend, is what the asking order held before this change. What is the same in both was not touched by
+	// the caller, so the provider keeps its own current value (a dispatcher may have changed it since).
+	Prev *BookingRequest
 }
 
 // BusySpan is a stretch a resource is taken. Hold marks a draft's 20-minute reservation; Mine one of the asking

@@ -6,19 +6,17 @@ and live in `.claude/`.
 | Document | What it answers |
 |---|---|
 | [../README.md](../README.md) | What the program is, how to build, run, release and deploy it |
-| [deployment.md](deployment.md) | Branches, CI, tags, deploying to the server, rollback, hotfixes, launch checklist |
+| [deployment.md](deployment.md) | Branches, CI, tags, release and launch checklists, deploying to the server, rollback, hotfixes |
 | [architecture.md](architecture.md) | Packages, the module contract, accounts and permissions, storage, notifications, public access |
 | [API.md](API.md) | The REST API: every endpoint, who may call it |
 | [security.md](security.md) | Sessions, passkeys, headers, dependencies, known limitations |
-| [modules/reports.md](modules/reports.md) | Monthly reports module |
+| [modules/reports.md](modules/reports.md) | Reports module (daily reports summed into months) |
 | [modules/transport.md](modules/transport.md) | Transport module |
-| [soup-release.md](soup-release.md) | Soup v7.0.0 integration and verification checklist |
 | [modules/orders.md](modules/orders.md) | Orders module (the order desk) |
-| [ux-contract.md](ux-contract.md) | Interface rules and workflow invariants |
+| [ux-contract.md](ux-contract.md) | Interface rules, workflow invariants, behaviour of the store and admin screens, price editing rules |
 | [design-system.md](design-system.md) | Visual language, tokens, components (the canonical design contract) |
-| [DESIGN.md](DESIGN.md) | Responsive behaviour of the store and admin screens, price editing rules |
 | [ui-parity.md](ui-parity.md) | Map from each screen behaviour to the code that owns it |
-| [adr/](adr/) | Architecture decision records (repository layout, uv, SQLite, port to Go) |
+| [adr/](adr/) | Architecture decision records (repository layout, SQLite, port to Go, booking contract between modules) |
 | [uk/](uk/README.md) | Ukrainian user documentation: quick start (`shvydkyi-start.md`), user manual (`posibnyk/`), post-release check |
 
 Language: the code, API and developer documents are in English; the interface and the user documentation are in Ukrainian.

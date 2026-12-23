@@ -25,26 +25,47 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   return reg ?? null;
 }
 
-/** Subscribes this browser (when allowed and configured on the server) and tells the server. Safe to repeat. */
+/** Whether the subscription was made with this server key. A browser that does not say is believed. */
+function madeWith(sub: PushSubscription, key: Uint8Array): boolean {
+  const own = sub.options?.applicationServerKey;
+  if (!own) return true;
+  const bytes = new Uint8Array(own);
+  return bytes.length === key.length && bytes.every((b, i) => b === key[i]);
+}
+
+let serverSends = true;
+
+/**
+ * Subscribes this browser (when allowed and configured on the server) and tells the server. Safe to repeat. A failed
+ * request leaves the browser's subscription alone: it is still good and is sent again on the next load.
+ */
 export async function syncPushSubscription(): Promise<void> {
   if (!pushSupported() || notificationPermission() !== "granted") return;
   const { public_key } = await api.get<PushKeyDTO>("/api/v1/push/key");
+  serverSends = public_key !== "";
   if (!public_key) return;
   const reg = await registration();
   if (!reg) return;
-  const options = { userVisibleOnly: true, applicationServerKey: keyBytes(public_key) as BufferSource };
+  const key = keyBytes(public_key);
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) {
-    sub = await reg.pushManager.subscribe(options);
-  }
-  try {
-    await api.post<MessageDTO>("/api/v1/push/subscriptions", sub.toJSON());
-  } catch (err) {
-    // A subscription made against another server key is useless: start again with the current one.
+  if (sub && !madeWith(sub, key)) {
+    // The push service refuses this server's messages to a subscription made with another key.
+    const old = sub.endpoint;
     await sub.unsubscribe();
-    sub = await reg.pushManager.subscribe(options);
-    await api.post<MessageDTO>("/api/v1/push/subscriptions", sub.toJSON());
-    void err;
+    sub = null;
+    await api.delete<MessageDTO>(`/api/v1/push/subscriptions?endpoint=${encodeURIComponent(old)}`).catch(() => undefined);
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key as BufferSource });
+  await api.post<MessageDTO>("/api/v1/push/subscriptions", sub.toJSON());
+}
+
+/** Whether Web Push already shows this device every message, so the open page must not show it a second time. */
+export async function pushDelivers(): Promise<boolean> {
+  if (!pushSupported() || !serverSends) return false;
+  try {
+    return Boolean(await (await registration())?.pushManager.getSubscription());
+  } catch {
+    return false;
   }
 }
 

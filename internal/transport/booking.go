@@ -387,10 +387,11 @@ func findConflicts(ctx context.Context, q core.Querier, date string, mine []Book
 	return out, nil
 }
 
-// placeBusyText explains a place refusal.
-func placeBusyText(c Conflict) string {
+// placeBusyText explains a place refusal. zone is the business zone: a hold ends at a real moment, unlike the
+// bookings, which are wall clock already.
+func placeBusyText(c Conflict, zone *time.Location) string {
 	if c.Hold {
-		return "Місце «" + c.Car + "» зарезервоване іншим замовленням до " + c.HoldUntil.Format("15:04") + " (" + c.Span() + "). Оберіть інший час або місце."
+		return "Місце «" + c.Car + "» зарезервоване іншим замовленням до " + c.HoldUntil.In(zone).Format("15:04") + " (" + c.Span() + "). Оберіть інший час або місце."
 	}
 	if c.PlaceKind == MourningHouse {
 		// Halls are usually named «Зал прощання …»: do not say «Зал» twice.
@@ -403,12 +404,12 @@ func placeBusyText(c Conflict) string {
 }
 
 // busyText explains a car refusal (an order or a goods run holds the car).
-func busyText(c Conflict) string {
+func busyText(c Conflict, zone *time.Location) string {
 	if c.Place {
-		return placeBusyText(c)
+		return placeBusyText(c, zone)
 	}
 	if c.Hold {
-		return "Авто " + c.Car + " зарезервоване іншим замовленням до " + c.HoldUntil.Format("15:04") + " (" + c.Span() + "). Оберіть інший час або авто."
+		return "Авто " + c.Car + " зарезервоване іншим замовленням до " + c.HoldUntil.In(zone).Format("15:04") + " (" + c.Span() + "). Оберіть інший час або авто."
 	}
 	if c.RunID != 0 {
 		return "Авто " + c.Car + " уже зайняте рейсом з доставки продукції: " + c.Span() + ". Оберіть інший час або авто."

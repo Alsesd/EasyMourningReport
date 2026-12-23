@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addProduct, emptyForm, holdable, mergeSaved, sums, toInput, tripWindow, type OrderForm } from "./draft";
+import { addProduct, emptyForm, emptyTrip, holdable, mergeSaved, sums, toInput, tripWindow, type OrderForm } from "./draft";
 import type { Order } from "./types";
 
 const wreath = { id: 7, name: "Вінок", price_cents: 25000 };
@@ -74,5 +74,13 @@ describe("order form model", () => {
     const b = { ...emptyForm("2026-12-20").booking, ritual: { place_id: 1, start: "10:00" } };
     expect(tripWindow(b, "carriers", 120, 60)).toEqual([720, 780]);
     expect(tripWindow(b, "delivery", 120, 60)).toBeNull();
+  });
+
+  it("takes one car for both parts as one block, as the server does", () => {
+    const trip = { ...emptyTrip(), car_id: 5 };
+    const b = { ...emptyForm("2026-12-20").booking, ritual: { place_id: 1, start: "12:00" }, delivery: { ...trip, time: "08:00" }, carriers: trip };
+    expect(tripWindow(b, "delivery", 60, 120)).toEqual([480, 900]);
+    expect(tripWindow({ ...b, carriers: { ...trip, car_id: 0 }, same_car: true }, "delivery", 60, 120)).toEqual([480, 900]);
+    expect(tripWindow({ ...b, carriers: { ...trip, car_id: 6 } }, "delivery", 60, 120)).toEqual([480, 600]);
   });
 });

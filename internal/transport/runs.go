@@ -122,7 +122,7 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 		ids[i] = r.ID
 		pos[r.ID] = i
 	}
-	in, iargs := inClause(ids)
+	in, iargs := core.InClause(ids)
 	srows, err := q.QueryContext(ctx, `SELECT s.id, s.run_id, s.position, s.organisation_id, COALESCE(org.name, ''), s.place
 		FROM transport_run_stops s LEFT JOIN organisations org ON org.id = s.organisation_id WHERE s.run_id IN `+in+` ORDER BY s.run_id, s.position, s.id`, iargs...)
 	if err != nil {
@@ -147,7 +147,7 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 		return nil, err
 	}
 	srows.Close()
-	sin, sargs := inClause(stopIDs)
+	sin, sargs := core.InClause(stopIDs)
 	lines, err := loadCargo(ctx, q, "WHERE c.run_stop_id IN "+sin, sargs...)
 	if err != nil {
 		return nil, err
@@ -158,6 +158,31 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 		st.Lines = append(st.Lines, l)
 	}
 	return out, nil
+}
+
+// CountRunsByDay counts the runs that are not cancelled of each day in [from, to] (orgID > 0: only runs with a stop
+// of this organisation).
+func CountRunsByDay(ctx context.Context, q core.Querier, from, to string, orgID int64) (map[string]int, error) {
+	where, args := "r.service_date >= ? AND r.service_date <= ? AND r.status != ?", []any{from, to, RunCancelled}
+	if orgID != 0 {
+		where += " AND EXISTS (SELECT 1 FROM transport_run_stops s WHERE s.run_id = r.id AND s.organisation_id = ?)"
+		args = append(args, orgID)
+	}
+	rows, err := q.QueryContext(ctx, "SELECT r.service_date, COUNT(*) FROM transport_runs r WHERE "+where+" GROUP BY r.service_date", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var day string
+		var n int
+		if err := rows.Scan(&day, &n); err != nil {
+			return nil, err
+		}
+		out[day] = n
+	}
+	return out, rows.Err()
 }
 
 // GetRun returns one run or ErrRunNotFound.

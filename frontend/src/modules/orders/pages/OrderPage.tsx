@@ -3,7 +3,7 @@
  * user's own desk opens in the editor; a placed or cancelled order opens as its card.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
@@ -36,6 +36,14 @@ export default function OrderPage() {
     queryFn: () => ordersApi.order(numeric),
     enabled: !editingNew && Number.isFinite(numeric) && numeric > 0,
   });
+
+  // The draft whose editor is open. It keeps its own state, so a later refetch, failed or not, must not close it.
+  const editing = useRef<number | null>(null);
+  const cached = order.data;
+  const opened = cached !== undefined && editing.current === cached.id;
+  // A cached draft may be older than the server's: the editor would show old text and lose the next edit to a
+  // revision conflict, so wait for the fetch this visit started. Offline (paused) the cached version is all there is.
+  const checking = cached?.status === "draft" && !opened && !order.isFetchedAfterMount && order.fetchStatus === "fetching";
 
   const placed = (o: Order) => {
     qc.setQueryData(["orders", "order", o.id], o);
@@ -70,7 +78,7 @@ export default function OrderPage() {
     );
   }
 
-  if (order.isPending) {
+  if (order.isPending || checking) {
     return (
       <div className="mx-auto max-w-[960px]">
         <PageHeader crumb={back} title={t.loading} />
@@ -78,7 +86,7 @@ export default function OrderPage() {
       </div>
     );
   }
-  if (order.isError) {
+  if (order.isError && !opened) {
     return (
       <div className="mx-auto max-w-[960px]">
         <PageHeader crumb={back} title={t.notFound} />
@@ -90,6 +98,7 @@ export default function OrderPage() {
   const o = order.data;
   const title = o.deceased || t.noName;
   const ownDraft = o.status === "draft" && o.mine && can(OP.create);
+  editing.current = ownDraft ? o.id : null;
   return (
     <div className="mx-auto max-w-[960px]">
       <PageHeader crumb={back} title={title} meta={`№${o.id} · ${t.status[o.status]}${o.organisation_name ? ` · ${o.organisation_name}` : ""}`} />

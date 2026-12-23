@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
-	"strings"
 
 	"legkyi/internal/core"
 )
@@ -57,18 +56,6 @@ func (l CargoLine) TotalCents() *int64 {
 	return &t
 }
 
-// inClause makes "(?, ?, ?)" and its arguments.
-func inClause(ids []int64) (string, []any) {
-	if len(ids) == 0 {
-		return "(NULL)", nil
-	}
-	args := make([]any, len(ids))
-	for i, id := range ids {
-		args[i] = id
-	}
-	return "(" + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + ")", args
-}
-
 // attachCargo fills Order.Cargo for the orders with one query.
 func attachCargo(ctx context.Context, q core.Querier, orders []Order) error {
 	if len(orders) == 0 {
@@ -78,7 +65,7 @@ func attachCargo(ctx context.Context, q core.Querier, orders []Order) error {
 	for i, o := range orders {
 		ids[i] = o.ID
 	}
-	in, args := inClause(ids)
+	in, args := core.InClause(ids)
 	lines, err := loadCargo(ctx, q, "WHERE c.order_id IN "+in, args...)
 	if err != nil {
 		return err
@@ -112,7 +99,7 @@ func loadedOf(ctx context.Context, q core.Querier, itemIDs []int64) (map[int64]i
 	if len(itemIDs) == 0 {
 		return out, nil
 	}
-	in, args := inClause(itemIDs)
+	in, args := core.InClause(itemIDs)
 	rows, err := q.QueryContext(ctx, `SELECT c.item_id, SUM(c.quantity) FROM transport_cargo c`+cargoJoinSQL+
 		`WHERE c.item_id IN `+in+` AND `+activeCargoSQL+` GROUP BY c.item_id`, args...)
 	if err != nil {

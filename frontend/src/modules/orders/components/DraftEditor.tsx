@@ -6,7 +6,7 @@
 import { useToday } from "@/platform/businessDay";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { CheckCircle2, CloudOff, Loader2, Printer, Trash2 } from "lucide-react";
 import { useConfirm } from "@/ui/ConfirmDialog";
@@ -45,7 +45,11 @@ export function DraftEditor({
 }) {
   const navigate = useNavigate();
   const { session } = useAuth();
-  const d = useOrderDraft(initial, useToday(), onCreated, `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`);
+  const qc = useQueryClient();
+  // The cached order follows every save, so a draft reopened offline starts from its last saved revision.
+  const d = useOrderDraft(initial, useToday(), onCreated, `${session?.user_id ?? 0}:${session?.organisation?.id ?? 0}`, (o) =>
+    qc.setQueryData(["orders", "order", o.id], o),
+  );
   const { form, server } = d;
   const [holdBusy, setHoldBusy] = useState(false);
   const [holdError, setHoldError] = useState<string | null>(null);
@@ -141,6 +145,7 @@ export function DraftEditor({
           navigate("/admin/orders?tab=orders", { replace: true, state: { notice: t.deleted } });
         } catch (err) {
           d.setNotice({ text: (err as Error).message, kind: "err" });
+          d.resume();
         }
       },
     });
@@ -151,10 +156,10 @@ export function DraftEditor({
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
         {t.saving}
       </span>
-    ) : d.state === "error" ? (
+    ) : d.state === "error" || d.state === "refused" ? (
       <span className="inline-flex items-center gap-1.5 text-destructive">
         <CloudOff className="h-4 w-4" aria-hidden="true" />
-        {t.saveFailed}
+        {d.state === "error" ? t.saveFailed : t.saveRefused}
       </span>
     ) : d.state === "pending" ? (
       t.unsaved

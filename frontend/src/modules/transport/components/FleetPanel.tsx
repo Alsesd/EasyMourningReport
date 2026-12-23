@@ -7,6 +7,7 @@ import { ApiError } from "@/platform/api/client";
 import { transportApi } from "@/modules/transport/api";
 import { PlateInput, type PlateValue } from "@/modules/transport/components/PlateInput";
 import { uk } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import { normalizePlate, plateProblem } from "@/modules/transport/plate";
 import type { Car } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
@@ -22,7 +23,7 @@ const t = uk.transport;
 export function FleetPanel() {
   const queryClient = useQueryClient();
   const { ask, dialog } = useConfirm(uk.common.cancel);
-  const cars = useQuery({ queryKey: ["transport", "cars", "all"], queryFn: () => transportApi.cars(true) });
+  const cars = useQuery(carsQuery(true));
   const [plate, setPlate] = useState<PlateValue>({ plate: "", nonstandard: false });
   const [label, setLabel] = useState("");
   const [tried, setTried] = useState(false);

@@ -62,7 +62,7 @@ func (a *api) schedule(w http.ResponseWriter, r *http.Request, p *core.Caller) e
 	if from == "" {
 		from = mondayOf(a.Now().In(core.ZoneOf(a.Services))).Format("2006-01-02")
 	}
-	if !ValidDate(from) {
+	if !core.ValidDate(from) {
 		return errBadDate
 	}
 	all := seesAll(p)

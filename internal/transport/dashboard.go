@@ -58,9 +58,9 @@ func Dashboard(ctx context.Context, q core.Querier, period string, now time.Time
 
 	// Time to the dispatcher's first answer (accepted or rejected; a desk cancelling is not an answer).
 	var waits []float64
-	wr, err := q.QueryContext(ctx, `SELECT o.created_at, MIN(e.ts) FROM transport_orders o
-		JOIN transport_order_events e ON e.order_id = o.id AND e.kind = 'status' AND e.status IN ('accepted', 'rejected')
-		WHERE o.service_date BETWEEN ? AND ? GROUP BY o.id`, from, to)
+	wr, err := q.QueryContext(ctx, `SELECT created_at, first FROM (SELECT o.created_at, (SELECT MIN(e.ts) FROM transport_order_events e
+			WHERE e.order_id = o.id AND e.kind = 'status' AND e.status IN ('accepted', 'rejected')) AS first
+		FROM transport_orders o WHERE o.service_date BETWEEN ? AND ?) WHERE first IS NOT NULL`, from, to)
 	if err != nil {
 		return nil, err
 	}
