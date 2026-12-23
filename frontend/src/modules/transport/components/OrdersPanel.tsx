@@ -17,6 +17,7 @@ import { OrderForm } from "@/modules/transport/components/OrderForm";
 import { BearersForm } from "@/modules/transport/components/BearersForm";
 import { StatusForm } from "@/modules/transport/components/StatusDialog";
 import { uk, formatDateTime, formatDayReadable, shiftDay } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import type { TransportOrderDTO } from "@/platform/api/types";
@@ -120,7 +121,7 @@ export function OrdersPanel() {
   const [history, setHistory] = useState<TransportOrderDTO | null>(null);
   const [assigning, setAssigning] = useState<TransportOrderDTO | null>(null);
   const [assignCar, setAssignCar] = useState<TransportOrderDTO | null>(null);
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), enabled: manage, staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), enabled: manage, staleTime: 60_000 });
 
   const single = status !== "" && status !== "open" && status !== "closed" && status !== "military";
   const query: OrderQuery = mode === "day" ? { date: day } : { from, to, ...(single ? { status } : {}) };

@@ -8,6 +8,7 @@ import { transportApi } from "@/modules/transport/api";
 import { transportError } from "@/modules/transport/errors";
 import { createProductSearch } from "@/platform/search/productSearch";
 import { formatCurrency, shiftDay, uk } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import type { Car, CatalogItem, ProductRequest, ProductRequestInput } from "@/modules/transport/types";
 import { Button } from "@/ui/Button";
 import { stickyActions } from "./stickyActions";
@@ -39,7 +40,7 @@ export function requestItems(rows: Row[]): { product_id: number; quantity: numbe
 
 export function RequestForm({ day, request, onSaved }: { day: string; request?: ProductRequest; onSaved: (message: string, saved: ProductRequest) => void }) {
   const catalog = useQuery({ queryKey: ["transport", "catalog"], queryFn: () => transportApi.catalog(), staleTime: 10 * 60_000 });
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), staleTime: 60_000 });
   if (catalog.isLoading) return <p className="py-6 text-sm text-text-muted">{uk.common.loading}</p>;
   if (catalog.isError) return <Notice message={{ text: (catalog.error as Error).message, kind: "err" }} onDismiss={() => undefined} dismissLabel={uk.common.close} />;
   return <RequestFormBody day={day} request={request} catalog={catalog.data?.items ?? []} cars={fleet.data?.items ?? []} onSaved={onSaved} />;

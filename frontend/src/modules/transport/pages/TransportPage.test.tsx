@@ -157,6 +157,20 @@ describe("TransportPage", () => {
     });
   });
 
+  it.each(["cars", "places"] as const)("says that the %s list failed to load and offers a retry, not an empty list", async (list) => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    vi.spyOn(transportApi, list).mockRejectedValueOnce(new Error("Сервер недоступний"));
+    renderPage(base);
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    const dialog = await screen.findByRole("dialog");
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain("Сервер недоступний");
+    expect(screen.queryByLabelText("Прізвище та ініціали померлого")).toBeNull();
+    fireEvent.click(within(alert).getByRole("button", { name: "Спробувати знову" }));
+    expect(await screen.findByLabelText("Прізвище та ініціали померлого")).toBeDefined();
+    pickCar("Автомобіль", "АА 1111 АА");
+  });
+
   it("shows the carriers' own car and departure only when it is not the same car", async () => {
     vi.spyOn(transportApi, "orders").mockResolvedValue([]);
     const create = vi.spyOn(transportApi, "create").mockResolvedValue(order({}));

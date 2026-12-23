@@ -13,6 +13,7 @@ import { useDispatchDialogs } from "@/modules/transport/components/DispatchDialo
 import { POLL_MS, useToday } from "@/modules/transport/hooks";
 import { transportError } from "@/modules/transport/errors";
 import { uk } from "@/modules/transport/i18n";
+import { carsQuery } from "@/modules/transport/queries";
 import { TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
 import type { ProductRequest } from "@/modules/transport/types";
@@ -43,7 +44,7 @@ export function ProductsPanel() {
 
   const requests = useQuery({ queryKey: ["transport", "requests", { day }], queryFn: () => transportApi.requests({ date: day }), refetchInterval: POLL_MS });
   const open = useQuery({ queryKey: ["transport", "requests", "open", { day }], queryFn: () => transportApi.requests({ date: day, open: true }), enabled: manage });
-  const fleet = useQuery({ queryKey: ["transport", "cars"], queryFn: () => transportApi.cars(), enabled: manage, staleTime: 60_000 });
+  const fleet = useQuery({ ...carsQuery(), enabled: manage, staleTime: 60_000 });
   const dispatch = useDispatchDialogs({ day, cars: fleet.data?.items ?? [], openRequests: open.data ?? [], notify });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["transport"] });
 
