@@ -3,6 +3,7 @@ package orders
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -298,8 +299,8 @@ func readInput(r *http.Request) (Input, error) {
 			raw[k] = body.Raw(k)
 		}
 	}
-	b, _ := jsonMarshal(raw)
-	if err := jsonUnmarshal(b, &in); err != nil {
+	b, _ := json.Marshal(raw)
+	if err := json.Unmarshal(b, &in); err != nil {
 		return in, core.FormError{Message: "Неправильний формат замовлення: " + err.Error()}
 	}
 	return in, nil
@@ -653,7 +654,7 @@ func (a *api) rangeOf(pm *core.Params) (string, string, error) {
 	if from == "" {
 		from = a.Now().In(a.zone()).Format("2006-01-02")
 	}
-	if !validDate(from) {
+	if !core.ValidDate(from) {
 		return "", "", core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
 	}
 	start, _ := time.Parse("2006-01-02", from)
@@ -683,7 +684,7 @@ func (a *api) scoped(r *http.Request, c *core.Caller, from, to string, statuses 
 	if err != nil {
 		return nil, err
 	}
-	where := "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ") + ")"
+	where := "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (" + core.Placeholders(len(statuses)) + ")"
 	args := []any{from, to}
 	for _, s := range statuses {
 		args = append(args, s)
@@ -1105,7 +1106,7 @@ func (a *api) availability(w http.ResponseWriter, r *http.Request, c *core.Calle
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	if !validDate(date) {
+	if !core.ValidDate(date) {
 		return core.HTTPError{Status: 400, Detail: "Дата має мати вигляд 2026-10-31"}
 	}
 	var ref core.BookingRef

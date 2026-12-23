@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -152,7 +151,7 @@ func listOrders(ctx context.Context, q core.Querier, where string, args ...any) 
 		ids = append(ids, o.ID)
 	}
 	irows, err := q.QueryContext(ctx, `SELECT order_id, id, kind, product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by_name
-		FROM order_items WHERE order_id IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")+`) ORDER BY order_id, position, id`, ids...)
+		FROM order_items WHERE order_id IN (`+core.Placeholders(len(ids))+`) ORDER BY order_id, position, id`, ids...)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +186,7 @@ func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now t
 	details, _ := json.Marshal(o.Details)
 	o.Revision++
 	if _, err := tx.ExecContext(ctx, `UPDATE orders SET service_date = ?, deceased = ?, notes = ?, military = ?, booking = ?, details = ?, revision = ?,
-		updated_by_name = ?, updated_at = ? WHERE id = ?`, o.ServiceDate, o.Deceased, o.Notes, b2i(o.Military), string(booking), string(details), o.Revision,
+		updated_by_name = ?, updated_at = ? WHERE id = ?`, o.ServiceDate, o.Deceased, o.Notes, core.BoolInt(o.Military), string(booking), string(details), o.Revision,
 		userName, now.Unix(), o.ID); err != nil {
 		return err
 	}
@@ -213,17 +212,10 @@ func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now t
 	}
 	q := `DELETE FROM order_items WHERE order_id = ?`
 	if len(keep) > 1 {
-		q += ` AND id NOT IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(keep)-1), ", ") + `)`
+		q += ` AND id NOT IN (` + core.Placeholders(len(keep)-1) + `)`
 	}
 	_, err := tx.ExecContext(ctx, q, keep...)
 	return err
-}
-
-func b2i(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // Event is a line of the order's history.
@@ -295,20 +287,7 @@ type ItemIn struct {
 	RefreshPrice bool   `json:"refresh_price"`
 }
 
-var (
-	timeRE = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
-	dateRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-)
-
-func validDate(s string) bool {
-	if !dateRE.MatchString(s) {
-		return false
-	}
-	_, err := time.Parse("2006-01-02", s)
-	return err == nil
-}
-
-func optTime(s string) bool { return s == "" || timeRE.MatchString(s) }
+func optTime(s string) bool { return s == "" || core.ValidTime(s) }
 
 type fieldErrs []core.FieldError
 
@@ -323,7 +302,7 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	var errs fieldErrs
 	n := old
 	n.ServiceDate = strings.TrimSpace(in.ServiceDate)
-	if !validDate(n.ServiceDate) {
+	if !core.ValidDate(n.ServiceDate) {
 		errs.add("Дата має мати вигляд 2026-10-31", "service_date")
 	}
 	n.Deceased = strings.TrimSpace(in.Deceased)

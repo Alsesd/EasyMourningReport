@@ -282,7 +282,7 @@ func (a *api) dateOrToday(date string) (string, error) {
 	if date == "" {
 		return a.today(), nil
 	}
-	if !ValidDate(date) {
+	if !core.ValidDate(date) {
 		return "", errBadDate
 	}
 	return date, nil
@@ -308,7 +308,7 @@ func (a *api) orderFilter(r *http.Request, p *core.Caller) (Filter, error) {
 		from, to = date, date
 	}
 	for _, v := range []string{from, to} {
-		if v != "" && !ValidDate(v) {
+		if v != "" && !core.ValidDate(v) {
 			return Filter{}, errBadDate
 		}
 	}
@@ -464,7 +464,7 @@ func reqString(b *core.Body, name string, max int) string {
 
 func timeField(b *core.Body, name string) string {
 	t := strings.TrimSpace(b.String(name, 1, 5))
-	if t != "" && !ValidTime(t) {
+	if t != "" && !core.ValidTime(t) {
 		b.Fail(name, "Час має мати вигляд ГГ:ХХ", "value_error")
 	}
 	return t
@@ -473,7 +473,7 @@ func timeField(b *core.Body, name string) string {
 // optTime reads an optional HH:MM time ("" when absent or empty).
 func optTime(b *core.Body, name string) string {
 	t := strings.TrimSpace(b.OptString(name, "", 5))
-	if t != "" && !ValidTime(t) {
+	if t != "" && !core.ValidTime(t) {
 		b.Fail(name, "Час має мати вигляд ГГ:ХХ", "value_error")
 	}
 	return t
@@ -489,12 +489,12 @@ func readOrder(body *core.Body, override bool) Input {
 		Notes:       strings.TrimSpace(body.OptString("notes", "", 1000)),
 		Military:    body.OptBool("military", false),
 	}
-	if in.ServiceDate != "" && !ValidDate(in.ServiceDate) {
+	if in.ServiceDate != "" && !core.ValidDate(in.ServiceDate) {
 		body.Fail("service_date", "Дата має мати вигляд 2026-10-31", "value_error")
 	}
 	if rb := body.Object("ritual"); rb != nil {
 		in.Ritual = &Ritual{PlaceID: rb.Int("place_id", 1, false), Time: timeField(rb, "time"), Minutes: RitualMinutes}
-		if !override && ValidTime(in.Ritual.Time) && !endsByMidnight(in.Ritual.Time, RitualMinutes) {
+		if !override && core.ValidTime(in.Ritual.Time) && !endsByMidnight(in.Ritual.Time, RitualMinutes) {
 			rb.Fail("time", "Прощання має закінчитися до півночі", "value_error")
 		}
 	}
@@ -584,10 +584,10 @@ func checkSequence(in Input) error {
 	var errs []core.FieldError
 	d := in.Delivery
 	if r := in.Ritual; r != nil {
-		if d != nil && ValidTime(d.Time) && r.Time < d.Time {
+		if d != nil && core.ValidTime(d.Time) && r.Time < d.Time {
 			errs = seqError(errs, "ritual", "time", "Прощання не може початися раніше, ніж авто забере померлого ("+d.Time+")")
 		}
-	} else if in.sameCar() && ValidTime(d.Time) && in.Carriers.Time < d.Time {
+	} else if in.sameCar() && core.ValidTime(d.Time) && in.Carriers.Time < d.Time {
 		errs = seqError(errs, "carriers", "time", "Винос тим самим авто не може бути раніше доставки ("+d.Time+")")
 	}
 	if len(errs) > 0 {

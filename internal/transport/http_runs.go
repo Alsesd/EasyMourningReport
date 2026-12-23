@@ -112,10 +112,10 @@ func parseRun(r *http.Request) (RunInput, int64, error) {
 		Notes:       strings.TrimSpace(body.OptString("notes", "", 1000)),
 	}
 	carID := body.Int("car_id", 1, false)
-	if in.ServiceDate != "" && !ValidDate(in.ServiceDate) {
+	if in.ServiceDate != "" && !core.ValidDate(in.ServiceDate) {
 		body.Fail("service_date", "Дата має мати вигляд 2026-10-31", "value_error")
 	}
-	if in.Time != "" && !ValidTime(in.Time) {
+	if in.Time != "" && !core.ValidTime(in.Time) {
 		body.Fail("time", "Час має мати вигляд ГГ:ХХ", "value_error")
 	}
 	if in.Departure == "" {

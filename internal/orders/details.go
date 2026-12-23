@@ -78,7 +78,7 @@ func (d Details) clean(errs *fieldErrs) Details {
 	clock("body_time", &d.BodyTime)
 	clock("service_time", &d.ServiceTime)
 	d.ReceiptDate = strings.TrimSpace(d.ReceiptDate)
-	if d.ReceiptDate != "" && !validDate(d.ReceiptDate) {
+	if d.ReceiptDate != "" && !core.ValidDate(d.ReceiptDate) {
 		errs.add("Дата має мати вигляд 2026-10-31", "details", "receipt_date")
 	}
 	if d.Payment != "" && d.Payment != "cash" && d.Payment != "cashless" {

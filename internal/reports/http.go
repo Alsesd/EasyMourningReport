@@ -189,13 +189,6 @@ type mutationDTO struct {
 	Message  string `json:"message"`
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 // currentPeriod is this month in the business zone (APP_TIMEZONE), not the machine's.
 func (a *api) currentPeriod() string { return a.Now().In(core.ZoneOf(a.Services)).Format("2006-01") }
 
@@ -483,7 +476,7 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if pr.Kind != kind {
 			changed = append(changed, "тип: "+kindLabel(pr.Kind)+" → "+kindLabel(kind))
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ?, kind = ? WHERE id = ?", name, boolInt(active), kind, pid); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE products SET name = ?, active = ?, kind = ? WHERE id = ?", name, core.BoolInt(active), kind, pid); err != nil {
 			return err
 		}
 		if len(changed) > 0 {

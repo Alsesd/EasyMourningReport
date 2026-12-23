@@ -122,7 +122,7 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 		ids[i] = r.ID
 		pos[r.ID] = i
 	}
-	in, iargs := inClause(ids)
+	in, iargs := core.InClause(ids)
 	srows, err := q.QueryContext(ctx, `SELECT s.id, s.run_id, s.position, s.organisation_id, COALESCE(org.name, ''), s.place
 		FROM transport_run_stops s LEFT JOIN organisations org ON org.id = s.organisation_id WHERE s.run_id IN `+in+` ORDER BY s.run_id, s.position, s.id`, iargs...)
 	if err != nil {
@@ -147,7 +147,7 @@ func ListRuns(ctx context.Context, q core.Querier, f RunFilter) ([]Run, error) {
 		return nil, err
 	}
 	srows.Close()
-	sin, sargs := inClause(stopIDs)
+	sin, sargs := core.InClause(stopIDs)
 	lines, err := loadCargo(ctx, q, "WHERE c.run_stop_id IN "+sin, sargs...)
 	if err != nil {
 		return nil, err

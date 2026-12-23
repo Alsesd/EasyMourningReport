@@ -6,7 +6,6 @@ package orders
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 
 	"legkyi/internal/core"
@@ -121,8 +120,3 @@ func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
 	}
 	return out, rows.Err()
 }
-
-var (
-	jsonMarshal   = json.Marshal
-	jsonUnmarshal = json.Unmarshal
-)

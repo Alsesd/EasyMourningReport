@@ -204,7 +204,7 @@ func CalculationEnabled(ctx context.Context, q core.Querier, org int64) (bool, e
 }
 
 func SetCalculationEnabled(ctx context.Context, tx *sql.Tx, org int64, enabled bool) error {
-	v := boolInt(enabled)
+	v := core.BoolInt(enabled)
 	res, err := tx.ExecContext(ctx, "UPDATE report_settings SET calculation_enabled = ? WHERE organisation_id = ?", v, org)
 	if err != nil {
 		return err

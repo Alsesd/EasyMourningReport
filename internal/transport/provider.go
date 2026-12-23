@@ -60,7 +60,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 	}
 	in := Input{ServiceDate: strings.TrimSpace(req.ServiceDate), Deceased: strings.TrimSpace(req.Deceased),
 		Notes: strings.TrimSpace(req.Notes), Military: req.Military, SameCar: req.SameCar, TripMinutes: TripMinutes}
-	if !ValidDate(in.ServiceDate) {
+	if !core.ValidDate(in.ServiceDate) {
 		fail([]any{"service_date"}, "Дата має мати вигляд 2026-10-31")
 	}
 	if strict && in.Deceased == "" {
@@ -71,7 +71,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 		switch {
 		case r.PlaceID == 0:
 			fail([]any{"ritual", "place_id"}, "Оберіть місце прощання")
-		case !ValidTime(r.Start):
+		case !core.ValidTime(r.Start):
 			fail([]any{"ritual", "time"}, "Оберіть час прощання")
 		case !endsByMidnight(r.Start, RitualMinutes):
 			fail([]any{"ritual", "time"}, "Прощання має закінчитися до півночі")
@@ -93,7 +93,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 			if dep == "" {
 				fail([]any{"delivery", "departure"}, "Вкажіть, звідки забрати померлого")
 			}
-			if !ValidTime(d.Time) {
+			if !core.ValidTime(d.Time) {
 				fail([]any{"delivery", "time"}, "Вкажіть час доставки")
 			}
 			if in.Ritual == nil && in.Delivery.Destination == "" {
@@ -126,7 +126,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 			if in.Carriers.Final == nil {
 				fail([]any{"carriers", "final"}, "Оберіть кінцевий пункт: кладовище або морг (кремація)")
 			}
-			if in.Ritual == nil && !ValidTime(c.Time) {
+			if in.Ritual == nil && !core.ValidTime(c.Time) {
 				fail([]any{"carriers", "time"}, "Вкажіть час виносу")
 			}
 			if in.Ritual == nil && in.Carriers.Departure == "" {
@@ -357,11 +357,6 @@ func hhmm(day, t time.Time) string {
 	return t.Format("15:04")
 }
 
-// placeholders is "?, ?, …" for n arguments.
-func placeholders(n int) string {
-	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
-}
-
 // eventLabels are the kinds of an order's history lines as the desks read them. Every kind this package writes with
 // addEvent must be here (TestEveryEventKindHasALabel).
 var eventLabels = map[string]string{
@@ -399,7 +394,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 		args[i] = string(r)
 	}
 	// newest live order per ref
-	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
 		append(append([]any{}, args...), Cancelled, Rejected)...)
 	if err != nil {
 		return nil, err
@@ -423,7 +418,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			ids = append(ids, o.ID)
 		}
 		rows, err := q.QueryContext(ctx, `SELECT order_id, id, ts, COALESCE(user_id, 0), user_name, kind, status, note FROM transport_order_events
-			WHERE order_id IN (`+placeholders(len(ids))+`) ORDER BY id`, ids...)
+			WHERE order_id IN (`+core.Placeholders(len(ids))+`) ORDER BY id`, ids...)
 		if err != nil {
 			return nil, err
 		}
@@ -442,7 +437,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 		}
 	}
 	holdUntil := map[string]int64{}
-	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
+	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+core.Placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
 		append(append([]any{}, args...), now.Unix())...)
 	if err != nil {
 		return nil, err
@@ -508,7 +503,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 func (p *provider) Availability(ctx context.Context, q core.Querier, date string, exclude core.BookingRef, orgID int64, now time.Time) (core.Availability, error) {
 	out := core.Availability{Date: date, StepMinutes: StepMinutes, RitualMinutes: RitualMinutes, TripMinutes: TripMinutes,
 		Places: []core.PlaceSlots{}, Cars: []core.CarSlots{}}
-	if !ValidDate(date) {
+	if !core.ValidDate(date) {
 		return out, errBadDate
 	}
 	day, _ := time.Parse("2006-01-02", date)
