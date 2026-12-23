@@ -21,6 +21,7 @@ created on start on any existing database (`goOwned`/`goOwnedColumns`; nothing i
 | `orders.view` | organisation | read the division's orders, preparation list and rituals |
 | `orders.view_all` | platform | the same for every division |
 | `orders.prepare` | organisation | tick goods as prepared (each tick is logged in the order's history) |
+| `orders.payment` | organisation | the cashier: record the payment of a placed order (how it was paid, cheque number and date) in any transport status; changes nothing else, logged in the history |
 
 `orders.create` also lets its holder reserve and book halls and cars through the order (transport checks every booking
 exactly as for its own desk form). Give it only to desk roles that may book transport.

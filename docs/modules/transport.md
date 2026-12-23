@@ -43,6 +43,7 @@ The day list is ordered by the earliest time of each order (then by id). Times a
 | Permission | Scope | Use |
 |---|---|---|
 | `transport.orders.create` | organisation | «Замовлення транспорту й продукції»: create orders and product requests for your organisation, edit or cancel them while nothing has happened yet, see their status, the dispatcher's reply, the runs that carry your products (your own stops only) and the list of cars. Only your own organisation's records are visible (others answer 404). |
+| `transport.schedule.view` | organisation | «Перегляд графіка транспорту»: read-only «Графік» (busy stretches of cars and halls; other divisions appear as occupied). No right to create or see orders; for the cashier. |
 | `transport.orders.manage` | platform | «Обробка замовлень транспорту й продукції»: see everything of every organisation, set statuses, assign cars, load products onto orders and runs, create runs, reject requests, keep the fleet. |
 | `transport.orders.view_all` | platform | «Перегляд усіх…»: read-only everything, including the day board, runs, cargo and the fleet list. |
 | `transport.orders.override` | platform | «Ручне коригування замовлень транспорту»: see every organisation's orders and rewrite any of them in any status (day, times, cars, places, lengths, bearers, status) without the occupancy, time-order and status checks. In no default role (the administrator has every permission). |

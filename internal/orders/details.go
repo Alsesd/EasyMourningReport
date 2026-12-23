@@ -121,7 +121,7 @@ var detailLabels = []struct {
 	{"Напис на тимчасовій споруді", func(d Details) string { return d.Marker }},
 	{"Написи на стрічках", func(d Details) string { return strings.Join(d.Ribbons, " | ") }},
 	{"Інші зобов’язання", func(d Details) string { return d.Other }},
-	{"Оплата", func(d Details) string { return joinNonEmpty(d.Payment, d.ReceiptNo, d.ReceiptDate) }},
+	{"Оплата", func(d Details) string { return joinNonEmpty(payLabel(d.Payment), d.ReceiptNo, d.ReceiptDate) }},
 }
 
 func joinNonEmpty(parts ...string) string {
@@ -188,4 +188,15 @@ func (a *api) checkCemetery(ctx context.Context, tx *sql.Tx, n *Order, old Order
 		}
 	}
 	return bad
+}
+
+// payLabel names how an order was paid in the history and the audit log.
+func payLabel(p string) string {
+	switch p {
+	case "cash":
+		return "готівкою (чек)"
+	case "cashless":
+		return "безготівково"
+	}
+	return ""
 }

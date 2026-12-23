@@ -175,10 +175,16 @@ export const uk = {
       hold_released: "Бронь знято",
       placed: "Оформлено",
       correction: "Коригування",
+      payment: "Оплата",
       cancelled: "Скасовано",
       prepared: "Підготовка",
       unprepared: "Підготовка",
     } as Record<string, string>,
+
+    payNow: "Внести оплату",
+    paySave: "Зберегти оплату",
+    paid: "Оплату збережено.",
+    payHint: "Змінюється лише оплата: замовлення, товари й транспорт лишаються як є. Запис потрапить в історію.",
 
     // Preparation
     preparation: (done: number, all: number) => `Підготовка ${done}/${all}`,

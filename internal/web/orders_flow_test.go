@@ -355,3 +355,43 @@ func TestProductInAnOrderIsArchived(t *testing.T) {
 		t.Fatalf("deleted for good: %v", out)
 	}
 }
+
+// The cashier (orders.payment, orders.view) records the payment of a placed order with the car already on the road,
+// and can change nothing else; another division's cashier cannot reach the order.
+func TestCashierRecordsPaymentOnly(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("cash_a", "Каса А", "Cashier-a-1x", &f.orgA, "organisation", "orders.view", "orders.payment")
+	f.e.addUser("cash_b", "Каса Б", "Cashier-b-1x", &f.orgB, "organisation", "orders.view", "orders.payment")
+	cash, cashB := sessionCookie(f.e.login("cash_a", "Cashier-a-1x")), sessionCookie(f.e.login("cash_b", "Cashier-b-1x"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", f.draftBody(d["revision"], "10:00"), 200)
+	f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if _, err := f.e.st.W.Exec("UPDATE transport_orders SET status = 'in_progress' WHERE source_ref = ?", "orders:"+id); err != nil {
+		t.Fatal(err)
+	}
+	if w := f.post(cash, "POST", "/api/v1/orders/"+id+"/correction", map[string]any{"reason": "спроба"}); w.Code != 403 {
+		t.Fatalf("cashier correction: %d", w.Code)
+	}
+	if w := f.post(cashB, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash"}); w.Code != 404 {
+		t.Fatalf("other division: %d", w.Code)
+	}
+	d = f.call(cash, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash", "receipt_no": "000901", "receipt_date": day}, 200)
+	det := d["details"].(map[string]any)
+	if det["payment"] != "cash" || det["receipt_no"] != "000901" || det["customer"] != "Петренко Олена" {
+		t.Fatalf("details after payment: %v", det)
+	}
+	hist := d["history"].([]any)
+	last := hist[len(hist)-1].(map[string]any)
+	if last["kind"] != "payment" || last["user_name"] != "Каса А" {
+		t.Fatalf("history: %v", last)
+	}
+	var status string
+	f.e.st.R.QueryRow("SELECT status FROM transport_orders WHERE source_ref = ?", "orders:"+id).Scan(&status)
+	if status != "in_progress" {
+		t.Fatalf("transport status %s", status)
+	}
+	if w := f.post(cash, "POST", "/api/v1/orders/"+id+"/payment", map[string]any{"payment": "cash", "receipt_no": "000901", "receipt_date": day}); w.Code != 422 && w.Code != 400 {
+		t.Fatalf("no-change payment: %d", w.Code)
+	}
+}
