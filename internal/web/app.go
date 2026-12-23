@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -96,8 +97,12 @@ func New(d Deps) http.Handler {
 }
 
 // LoadSecret: SECRET_KEY wins; otherwise <data>/secret.key, created (0600, never overwritten) when absent.
+// An empty key would let anyone sign session cookies, so it stops the start.
 func LoadSecret(getenv func(string) string, dataDir string) ([]byte, error) {
 	if v := getenv("SECRET_KEY"); v != "" {
+		if strings.TrimSpace(v) == "" {
+			return nil, errors.New("SECRET_KEY is blank: set a long random value or remove the variable")
+		}
 		return []byte(v), nil
 	}
 	path := filepath.Join(dataDir, "secret.key")
@@ -122,7 +127,11 @@ func LoadSecret(getenv func(string) string, dataDir string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []byte(strings.TrimSpace(string(data))), nil
+	secret := strings.TrimSpace(string(data))
+	if secret == "" {
+		return nil, fmt.Errorf("%s is empty, so sessions cannot be signed: restore it from a copy, or delete it to get a new key (everyone signs in again)", path)
+	}
+	return []byte(secret), nil
 }
 
 // principal returns the signed-in user or a 401. Disabled accounts and archived
