@@ -48,13 +48,13 @@ const order = (over: Partial<TransportOrderDTO>): TransportOrderDTO => ({
   carriers: null, sort_time: "09:30", submitted_by: "Оксана", created_at: "", updated_at: "", can_edit: true, next_statuses: [], events: [], ritual: null, trip_minutes: 120, car_bookings: [], can_override: false, ...over,
 });
 
-function renderPage(session: SessionDTO) {
+function renderPage(session: SessionDTO, url = "/") {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(session) })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[url]}>
           <TransportPage />
         </MemoryRouter>
       </AuthProvider>
@@ -80,6 +80,17 @@ describe("TransportPage", () => {
     expect(screen.queryByText(empty)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Спробувати знову" }));
     expect(await screen.findByText(empty)).toBeDefined();
+  });
+
+  it("opens the order a notification points to, on its own day", async () => {
+    const day = shiftDay(todayIso(), 9);
+    const asked = order({ id: 7, service_date: day, deceased: "Потрібний" });
+    const one = vi.spyOn(transportApi, "order").mockResolvedValue(asked);
+    vi.spyOn(transportApi, "orders").mockImplementation((q) => Promise.resolve(q.date === day ? [order({ id: 6, service_date: day, deceased: "Інший" }), asked] : []));
+    renderPage(dispatcher, "/admin/transport?tab=orders&order=7");
+    const card = await screen.findByRole("article", { name: /Потрібний/ });
+    await waitFor(() => expect(document.activeElement).toBe(card));
+    expect(one).toHaveBeenCalledTimes(1);
   });
 
   it("shows a desk its orders in time order with delivery and carriers together", async () => {

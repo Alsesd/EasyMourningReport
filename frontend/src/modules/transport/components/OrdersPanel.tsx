@@ -83,6 +83,8 @@ export function OrdersPanel() {
   const [params, setParams] = useSearchParams();
   const askedDay = params.get("date");
   const linkedDay = askedDay && /^\d{4}-\d{2}-\d{2}$/.test(askedDay) ? askedDay : null;
+  // `?order=` (a tapped notification) shows that order: its day, then the order itself.
+  const linkedOrder = /^\d+$/.test(params.get("order") ?? "") ? Number(params.get("order")) : null;
   const linkedNew = params.get("new") === "1" && desk;
 
   const [mode, setMode] = useState<"day" | "history">("day");
@@ -106,12 +108,27 @@ export function OrdersPanel() {
   const [message, setMessage] = useState<NoticeMessage | null>(null);
   const [editing, setEditing] = useState<TransportOrderDTO | "new" | null>(linkedNew ? "new" : null);
   const [overriding, setOverriding] = useState<TransportOrderDTO | null>(null);
+  const [shownOrder, setShownOrder] = useState<number | null>(null);
+  useEffect(() => {
+    if (linkedOrder === null) return;
+    transportApi.order(linkedOrder).then(
+      (o) => {
+        setMode("day");
+        setStatus("");
+        setPickedDay(o.service_date);
+        setStart(shiftDay(o.service_date, -LEAD));
+        setShownOrder(o.id);
+      },
+      (err: Error) => setMessage({ text: err.message, kind: "err" }),
+    );
+  }, [linkedOrder]);
   // The link has done its job: drop it so a reload or the back button does not open the form again.
   useEffect(() => {
-    if (params.has("date") || params.has("new")) {
+    if (params.has("date") || params.has("new") || params.has("order")) {
       const next = new URLSearchParams(params);
       next.delete("date");
       next.delete("new");
+      next.delete("order");
       setParams(next, { replace: true });
     }
   }, [params, setParams]);
@@ -166,6 +183,14 @@ export function OrdersPanel() {
     });
 
   const list = (orders.data ?? []).filter((o) => (status === "open" ? isOpen(o.status) : status === "closed" ? !isOpen(o.status) : status === "military" ? o.military : true));
+  const shownIsHere = shownOrder !== null && list.some((o) => o.id === shownOrder);
+  useEffect(() => {
+    if (!shownIsHere) return;
+    const card = document.getElementById(`transport-order-${shownOrder}`);
+    card?.scrollIntoView?.({ block: "center" });
+    card?.focus({ preventScroll: true });
+    setShownOrder(null);
+  }, [shownIsHere, shownOrder]);
   const dayOpen = list.filter((o) => isOpen(o.status)).length;
   const attention = mode === "day" ? (stripCounts.get(day)?.attention ?? 0) : 0;
   const emptyText = mode === "history" ? t.emptyHistory : desk && !staff ? t.emptyDesk : t.empty;
