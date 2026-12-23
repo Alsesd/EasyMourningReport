@@ -2,8 +2,8 @@
 
 What the implemented plans left unbuilt or undecided, and the still open findings of the whole-app review. The plans
 (product orders, transport v2 cargo, transport v3 time sheet, order desk) were deleted on 2026-12-22 once built; their
-text is in git history (`git show abb6512:.claude/plans/<name>.md`). How things work now: `docs/modules/*.md`.
-Written 2026-12-22 against `abb6512`. Items listed as done were confirmed in the code; not every open one was, and
+text is in git history (`git show bb02731:.claude/plans/<name>.md`). How things work now: `docs/modules/*.md`.
+Written 2026-12-22 against `bb02731`. Items listed as done were confirmed in the code; not every open one was, and
 fixes are under way in parallel, so re-check an item before starting it.
 
 ## Questions for the owner
