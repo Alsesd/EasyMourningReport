@@ -210,10 +210,10 @@ export function DraftEditor({
 
       {phone ? (
         <>
-          {step === STEP_COUNT - 1 && <div className="flex flex-wrap gap-2">
+          {step === STEP_COUNT - 1 && <div className="grid gap-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             disabled={placing || !server}
             onClick={async () => {
               const saved = await d.flush();
@@ -223,7 +223,7 @@ export function DraftEditor({
             <Printer className="h-4 w-4" aria-hidden="true" />
             {t.printPreview}
           </Button>
-          <Button type="button" variant="ghost" onClick={remove} disabled={placing}>
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove} disabled={placing}>
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             {t.deleteDraft}
           </Button>
@@ -281,7 +281,7 @@ export function DraftEditor({
               <Printer className="h-4 w-4" aria-hidden="true" />
               {t.printPreview}
             </Button>
-            <Button type="button" variant="ghost" onClick={remove} disabled={placing}>
+            <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={remove} disabled={placing}>
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t.deleteDraft}
             </Button>

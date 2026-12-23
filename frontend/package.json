@@ -26,6 +26,7 @@
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@csstools/postcss-cascade-layers": "^6.0.2",
     "@eslint/js": "^10.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/react": "^16.3.3",
@@ -40,6 +41,8 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^31.3.0",
+    "lightningcss": "^1.33.0",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-7": "npm:typescript@^7.1.2",

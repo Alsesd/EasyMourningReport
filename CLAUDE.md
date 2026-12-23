@@ -40,7 +40,7 @@ npm run dev                              # app at :5173, proxies /api etc. to :8
 - Use self-hosted Manrope for the interface and `.figure` / `font-mono` for tabular numerals. Compose pages with `ui/PageHeader` and `ui/LedgerSection` (see docs/design-system.md). Months use `ui/PeriodPicker` (Ukrainian), on/off settings `ui/Switch`, never native month/file controls (they render in the browser's language).
 - Tailwind 4 is configured in CSS (`frontend/src/app/index.css`, no `tailwind.config.js`): colours are names for the CSS variables in `@theme inline`; a new token goes there, and a new non-colour name also into `ui/utils.ts` (tailwind-merge). Tailwind's layers are real cascade layers: a rule outside `@layer` beats every utility.
 - Two TypeScripts are installed on purpose: `typescript-7` checks the types (`npm run typecheck`), and `typescript` is version 6 because typescript-eslint cannot use 7 yet. Do not run a bare `tsc`. Drop 6 once typescript-eslint supports 7.
-- `build.target` in `vite.config.ts` is what Tailwind 4 needs (Chrome 111, Safari/iOS 16.4, Firefox 128; owner accepted this floor on 2026-12-23). Older browsers see the note `.old-browser` in `index.html`.
+- Browsers: the main stylesheet is for what Tailwind 4 needs (`cssTarget`: Chrome 111, Safari/iOS 16.4). Older ones, down to Chrome 88 and iOS 14.5 (`build.target`), get `*.legacy.css`, a flattened copy the build writes (`frontend/legacyCss.ts`) and `platform/device/legacyCss.ts` loads; below that, the note `.old-browser`. `:has()` does nothing before Chrome 105, so never let a layout depend on it alone.
 - `frontend/src/platform/api/schema.d.ts` is maintained by hand (no OpenAPI export any more). Update it with every API shape change.
 
 ## UI and copy

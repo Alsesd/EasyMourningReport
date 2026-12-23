@@ -143,11 +143,6 @@
     cursor: pointer;
   }
 
-  /* index.html's note for a browser too old for cascade layers, which would show the app without any styles. */
-  .old-browser {
-    display: none;
-  }
-
   /* The development warning occupies its own row above sticky controls. */
   :root:has(.dev-bar) {
     --app-top: calc(26px + env(safe-area-inset-top, 0px));
@@ -432,5 +427,13 @@
 @media (max-width: 1023.98px) {
   input:not([type="checkbox"], [type="radio"]), select, textarea {
     font-size: max(16px, 1rem);
+  }
+}
+
+/* index.html's note for a browser too old even for the flattened stylesheet. Outside the layers and behind a feature of
+   the oldest supported browsers (Chrome 88, iOS 14.5), so that everything newer hides it before any script runs. */
+@supports selector(:where(a)) {
+  .old-browser {
+    display: none;
   }
 }

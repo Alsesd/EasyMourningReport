@@ -4,7 +4,6 @@
  */
 
 import { useState } from "react";
-import { Wallet } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
 import { Input } from "@/ui/Input";
@@ -18,28 +17,21 @@ const c = uk.orders.contract;
 
 export function PaymentPanel({
   order,
+  onClose,
   onSaved,
   onError,
 }: {
   order: Order;
+  onClose: () => void;
   onSaved: (o: Order) => void;
   onError: (message: string) => void;
 }) {
   const d = order.details;
-  const [open, setOpen] = useState(false);
   const [payment, setPayment] = useState<string>(d.payment);
   const [no, setNo] = useState(d.receipt_no);
   const [date, setDate] = useState(d.receipt_date);
   const [busy, setBusy] = useState(false);
 
-  if (!open) {
-    return (
-      <Button type="button" variant="outline" onClick={() => setOpen(true)}>
-        <Wallet className="h-4 w-4" aria-hidden="true" />
-        {t.payNow}
-      </Button>
-    );
-  }
   const save = async () => {
     setBusy(true);
     try {
@@ -48,7 +40,7 @@ export function PaymentPanel({
         receipt_no: payment === "cash" ? no : "",
         receipt_date: payment === "cash" ? date || order.service_date : "",
       });
-      setOpen(false);
+      onClose();
       onSaved(o);
     } catch (err) {
       onError((err as Error).message);
@@ -125,7 +117,7 @@ export function PaymentPanel({
         <Button type="button" onClick={() => void save()} isLoading={busy}>
           {t.paySave}
         </Button>
-        <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+        <Button type="button" variant="ghost" onClick={() => onClose()}>
           {uk.common.cancel}
         </Button>
       </div>

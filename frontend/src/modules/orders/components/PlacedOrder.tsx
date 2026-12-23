@@ -7,7 +7,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Ban, CarFront, ChevronDown, PencilLine, Printer } from "lucide-react";
+import { AlertTriangle, Ban, CarFront, ChevronDown, PencilLine, Printer, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 import { buttonClass } from "@/ui/Button";
 import { useAuth } from "@/platform/auth/AuthContext";
@@ -192,6 +192,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
   const [ticking, setTicking] = useState(0);
+  const [paying, setPaying] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const editable = order.status === "placed" && order.mine && can(OP.create);
@@ -369,30 +370,42 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
         )}
       </section>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         {editable && (
-          <Button type="button" onClick={() => setAsking("correction")}>
+          <Button type="button" className="max-sm:px-2" onClick={() => setAsking("correction")}>
             <PencilLine className="h-4 w-4" aria-hidden="true" />
             {t.correction}
           </Button>
         )}
-        <Link to={`/print/order/${order.id}`} className={buttonClass("outline")}>
+        {canPay && (
+          <Button type="button" variant="outline" className="max-sm:px-2" aria-expanded={paying} onClick={() => setPaying((v) => !v)}>
+            <Wallet className="h-4 w-4" aria-hidden="true" />
+            {t.payNow}
+          </Button>
+        )}
+        <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", editable === canPay && "max-sm:col-span-2")}>
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t.print}
         </Link>
         {editable && (
-          <Button type="button" variant="ghost" className="ml-auto text-destructive hover:text-destructive" onClick={() => setAsking("cancel")}>
+          <Button type="button" variant="ghost" className="text-destructive hover:text-destructive max-sm:col-span-2 sm:ml-auto" onClick={() => setAsking("cancel")}>
             <Ban className="h-4 w-4" aria-hidden="true" />
             {t.cancelOrder}
           </Button>
         )}
       </div>
 
-      <ContractSummary order={order} />
-
-      {canPay && !correcting && (
-        <PaymentPanel key={order.revision} order={order} onSaved={(o) => changed(o, t.paid)} onError={(text) => setNotice({ kind: "err", text })} />
+      {canPay && paying && (
+        <PaymentPanel
+          key={order.revision}
+          order={order}
+          onClose={() => setPaying(false)}
+          onSaved={(o) => changed(o, t.paid)}
+          onError={(text) => setNotice({ kind: "err", text })}
+        />
       )}
+
+      <ContractSummary order={order} />
 
       {tr && (tr.delivery || tr.carriers || tr.changes.length > 0) && (
         <CompactSection id="transport" title={t.transport}>

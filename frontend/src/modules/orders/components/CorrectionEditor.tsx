@@ -58,7 +58,7 @@ export function CorrectionEditor({ form, update, catalog, availability, problems
       {phone ? (
         <>
           {step === STEP_COUNT - 1 && (
-            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+            <Button type="button" variant="outline" className="w-full" onClick={onCancel} disabled={busy}>
               {t.cancelCorrection}
             </Button>
           )}
