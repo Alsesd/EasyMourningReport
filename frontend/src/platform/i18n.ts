@@ -12,6 +12,26 @@ export const ukPlatform = {
   appTitle: DEV ? `[DEV] ${productName}` : productName,
   appSubtitle: "внутрішня платформа ритуальних служб",
 
+  dayPicker: {
+    quick: ["Сьогодні", "Завтра", "Післязавтра"],
+    todayMark: "сьогодні",
+    none: "Оберіть день",
+    other: "Інший",
+    otherDay: "Інший день: відкрити календар",
+    previousMonth: "Попередній місяць",
+    nextMonth: "Наступний місяць",
+    type: "Вписати дату",
+    typePlaceholder: "або впишіть: 8.11",
+    go: "Обрати",
+    badDay: "Такого дня немає. Напишіть, наприклад, 8.11 або 8.11.2026.",
+  },
+  timePicker: {
+    title: "Оберіть час",
+    placeholder: "ГГ:ХХ",
+    parts: { early: "Рано", morning: "Ранок", day: "День", evening: "Вечір" },
+    other: (n: number) => `Рано-вранці та ввечері (${n})`,
+  },
+
   auth: {
     loginTitle: "Вхід до системи",
     loginDescription: "Увійдіть службовим обліковим записом.",
