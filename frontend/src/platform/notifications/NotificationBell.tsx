@@ -1,7 +1,7 @@
 /**
  * The bell: unread count on the button, a list in a panel anchored to the button (a bottom sheet on phones), refreshed
- * on its own every 20 s (only this element re-renders). While the page is open it also raises a device notification
- * for each new message once the person has allowed it; a closed app is reached by Web Push (platform/device/push.ts).
+ * on its own every 20 s (only this element re-renders) and when the service worker reports a change. Web Push
+ * (platform/device/push.ts) shows the messages on the device; where this browser has no push, the open page does it.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +11,12 @@ import { Bell, BellRing } from "lucide-react";
 import { formatDateTime, ukPlatform as uk } from "@/platform/i18n";
 import type { NotificationsDTO } from "@/platform/api/types";
 import { notificationsApi } from "@/platform/notifications/api";
-import { notificationPermission, showDeviceNotification } from "@/platform/device/notify";
+import { showAppBadge } from "@/platform/device/appBadge";
+import { isAndroid, isIos, isIosTab } from "@/platform/device/installPrompt";
+import { showDeviceNotification } from "@/platform/device/notify";
+import { askNotificationPermission, useNotificationPermission } from "@/platform/device/permission";
+import { pushDelivers, pushSupported } from "@/platform/device/push";
+import { useWorkerState } from "@/platform/device/worker";
 import { Button } from "@/ui/Button";
 import { Switch } from "@/ui/Switch";
 import { AnchoredPanel } from "@/ui/Popover";
@@ -20,17 +25,29 @@ import { cn } from "@/ui/utils";
 const t = uk.notifications;
 const REFRESH_MS = 20000;
 
+/** Why the device shows nothing, and what the person can do about it. */
+function deviceText(permission: ReturnType<typeof useNotificationPermission>): string {
+  if (permission === "default") return t.deviceHint;
+  if (permission === "granted") return t.deviceOn;
+  if (permission === "unsupported") return isIosTab() ? t.deviceIosTab : t.deviceUnsupported;
+  return isIos() ? t.deviceDeniedIos : isAndroid() ? t.deviceDeniedAndroid : t.deviceDenied;
+}
+
 export function NotificationBell({ className }: { className?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [permission, setPermission] = useState(notificationPermission);
+  const permission = useNotificationPermission();
+  const { changes } = useWorkerState();
   const { data } = useQuery({
     queryKey: ["notifications"],
     queryFn: notificationsApi.list,
     refetchInterval: REFRESH_MS,
     retry: false,
   });
+  useEffect(() => {
+    if (changes > 0) void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+  }, [changes, queryClient]);
   const set = (next: NotificationsDTO) => queryClient.setQueryData(["notifications"], next);
   const read = useMutation({ mutationFn: (id: number) => notificationsApi.read(id), onSuccess: set });
   const [testResult, setTestResult] = useState<string | null>(null);
@@ -45,17 +62,20 @@ export function NotificationBell({ className }: { className?: string }) {
   const readAll = useMutation({ mutationFn: () => notificationsApi.readAll(), onSuccess: set });
 
   // Device notifications for messages that arrive while the page is open. The first answer only sets the
-  // baseline, so what was already waiting is not announced again after every page load.
+  // baseline, so what was already waiting is not announced again after every page load. With push the device has
+  // shown them already, also while the page was in the background.
   const lastSeen = useRef<number | null>(null);
   useEffect(() => {
     const items = data?.items;
     if (!items) return;
     const newest = items.reduce((m, n) => Math.max(m, n.id), 0);
     if (lastSeen.current !== null && permission === "granted") {
-      for (const n of items) {
-        if (n.id > lastSeen.current && !n.read) {
-          void showDeviceNotification(n.id, n.title, n.body, n.link);
-        }
+      const seen = lastSeen.current;
+      const fresh = items.filter((n) => n.id > seen && !n.read);
+      const show = () => fresh.forEach((n) => void showDeviceNotification(n.id, n.title, n.body, n.link));
+      if (fresh.length > 0) {
+        if (pushSupported()) void pushDelivers().then((delivers) => !delivers && show());
+        else show();
       }
     }
     lastSeen.current = Math.max(lastSeen.current ?? 0, newest);
@@ -64,13 +84,10 @@ export function NotificationBell({ className }: { className?: string }) {
   const items = data?.items ?? [];
   const unread = data?.unread ?? 0;
 
-  const enableDevice = async () => {
-    try {
-      setPermission(await Notification.requestPermission());
-    } catch {
-      setPermission("denied");
-    }
-  };
+  const known = data !== undefined;
+  useEffect(() => {
+    if (known) showAppBadge(unread);
+  }, [known, unread]);
 
   return (
     <AnchoredPanel
@@ -133,22 +150,21 @@ export function NotificationBell({ className }: { className?: string }) {
         )}
       </ul>
       <div className="space-y-3 border-t border-border bg-surface-raised px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm font-medium text-text-main">{t.enableDevice}</span>
-          <Switch
-            label={t.enableDevice}
-            checked={permission === "granted"}
-            disabled={permission !== "default"}
-            onChange={() => void enableDevice()}
-            onText={uk.system.on}
-            offText={uk.system.off}
-          />
-        </div>
-        <p className="text-xs leading-snug text-text-muted">
-          {permission === "default" && t.deviceHint}
-          {permission === "granted" && t.deviceOn}
-          {permission === "denied" && t.deviceDenied}
-        </p>
+        {/* A switch only where the browser can answer it: an iPhone's Safari tab has no notifications at all. */}
+        {permission !== "unsupported" && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-text-main">{t.enableDevice}</span>
+            <Switch
+              label={t.enableDevice}
+              checked={permission === "granted"}
+              disabled={permission !== "default"}
+              onChange={() => void askNotificationPermission()}
+              onText={uk.system.on}
+              offText={uk.system.off}
+            />
+          </div>
+        )}
+        <p className="text-xs leading-snug text-text-muted">{deviceText(permission)}</p>
         <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" disabled={sendTest.isPending} onClick={() => sendTest.mutate()}>
           {sendTest.isPending ? t.sendingTest : t.sendTest}
         </Button>
