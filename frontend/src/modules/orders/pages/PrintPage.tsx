@@ -84,6 +84,7 @@ export function Contract({ order }: { order: Order }) {
       {order.status === "draft" && (
         <p className="pointer-events-none absolute right-0 top-8 rotate-[-8deg] border-2 border-red-600 px-2 text-sm font-bold text-red-600">{t.printDraft}</p>
       )}
+      {d.provider && <p className="text-center text-[14pt] font-bold uppercase">{d.provider}</p>}
       <p className="text-right">Стіл замовлень{order.id ? ` · №${order.id}` : ""}</p>
       <h1 className="pt-2 text-center font-bold">
         ДОГОВІР-ЗАМОВЛЕННЯ № <Blank value={d.contract_no} width="5rem" />

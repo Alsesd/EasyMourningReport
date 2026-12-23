@@ -11,11 +11,11 @@ const t = uk.orders;
 
 export const STEP_COUNT = 4;
 
-/** The step that holds a problem's field: 0 Хто, 1 Обряд і транспорт, 2 Товари й послуги, 3 Договір і оплата. */
+/** The step that holds a problem's field: 0 Хто (with the provider and the contract number), 1 Обряд і транспорт, 2 Товари й послуги, 3 Договір і оплата. */
 export function stepOfField(field: string): number {
   if (field.startsWith("booking") || field === "service_date") return 1;
   if (field.startsWith("items")) return 2;
-  if (field === "details.customer" || !field.startsWith("details")) return 0;
+  if (["details.customer", "details.contact", "details.contract_no", "details.provider_id"].includes(field) || !field.startsWith("details")) return 0;
   return 3;
 }
 

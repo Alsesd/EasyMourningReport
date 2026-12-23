@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { Lock, LockOpen, Timer } from "lucide-react";
+import { CalendarClock, Lock, LockOpen, Timer } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/utils";
 import { uk } from "../i18n";
@@ -28,6 +28,8 @@ export function HoldBar({
   error,
   onHold,
   onRelease,
+  reserved,
+  onReserve,
   now: fixedNow,
 }: {
   /** Unix seconds of the live hold (null: none). */
@@ -37,6 +39,10 @@ export function HoldBar({
   error?: string | null;
   onHold: () => void;
   onRelease: () => void;
+  /** The slot is booked ahead: what it is («10:00–11:00, Зал №2»), and whether a hall is really kept. */
+  reserved?: { what: string; hall: boolean } | null;
+  /** Offers to keep the hall to the end of the service date (unset: no ritual time is chosen). */
+  onReserve?: () => void;
   /** Tests pass a clock. */
   now?: () => number;
 }) {
@@ -52,6 +58,27 @@ export function HoldBar({
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [last]);
+
+  if (reserved) {
+    return (
+      <div className="space-y-2 rounded-card border border-primary/40 bg-primary-soft p-4" aria-live="polite">
+        <p className="flex items-center gap-2 font-medium text-primary">
+          <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t.reservedTill(reserved.what)}
+        </p>
+        <p className="text-sm text-text-muted">{reserved.hall ? t.reservedHint : t.reservedNoHallHint}</p>
+        <Button type="button" variant="ghost" className="-ml-3" onClick={onRelease} disabled={busy}>
+          <LockOpen className="h-4 w-4" aria-hidden="true" />
+          {t.release}
+        </Button>
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   const live = last !== null && last > now;
   const ending = live && last - now <= WARN_SECONDS;
@@ -94,6 +121,15 @@ export function HoldBar({
             {t.holdButton}
           </Button>
           <p className="text-sm text-text-muted">{holdable ? t.holdHint : t.holdNeedsChoice}</p>
+        </>
+      )}
+      {onReserve && (
+        <>
+          <Button type="button" variant="secondary" onClick={onReserve} disabled={busy}>
+            <CalendarClock className="h-4 w-4" aria-hidden="true" />
+            {t.reserveButton}
+          </Button>
+          <p className="text-sm text-text-muted">{t.reserveHint}</p>
         </>
       )}
       {error && (

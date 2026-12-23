@@ -27,6 +27,12 @@ export function problemsOf(err: unknown, sameCar = false): Problem[] {
 
 const controls: Record<string, string> = {
   service_date: "field-service_date",
+  deceased: "field-deceased",
+  "details.customer": "field-customer",
+  "details.contract_no": "field-contract_no",
+  "details.cemetery_id": "field-cemetery",
+  items: "goods-title",
+  booking: "booking-title",
   "booking.ritual.place_id": "ritual-place",
   "booking.ritual.start": "ritual-starts",
   "booking.delivery.departure": "delivery-place",

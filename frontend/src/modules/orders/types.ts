@@ -29,6 +29,11 @@ export interface Booking {
 export interface Details {
   /** The number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»). */
   contract_no: string;
+  /** The private ritual provider the order comes from (0: the division's own); the server keeps its name with the order. */
+  provider_id: number;
+  provider: string;
+  /** Whom to ask about the order (a phone number, a name). */
+  contact: string;
   customer: string;
   certificate: string;
   /** A registered cemetery (transport places); name and address as they were when chosen (set by the server). */
@@ -80,6 +85,8 @@ export interface OrderItem {
 export interface Problem {
   field: string;
   message: string;
+  /** A short order can be placed without it. */
+  later?: boolean;
 }
 
 export interface OrderEvent {
@@ -144,6 +151,13 @@ export interface Order {
   placed_at: number;
   /** Unix seconds while a hold is live. */
   hold_until: number | null;
+  /** Booked ahead: the slot is kept to the end of the service date; `reservation` is its hall (null: no hall chosen). */
+  reserved: boolean;
+  reservation: TransportPlace | null;
+  /** Why a changed choice did not move the reservation. */
+  reserve_note?: string;
+  /** Placed as a short order: `problems` is what is still to fill in. */
+  short: boolean;
   stale: boolean;
   problems: Problem[];
   transport: TransportState | null;
@@ -174,6 +188,8 @@ export interface OrderInput {
   rebook?: boolean;
   /** Names a new draft on the creating device: a retried create returns that draft (POST /orders/drafts only). */
   client_key?: string;
+  /** Book the slot ahead at once (POST /orders/drafts only). */
+  reserve?: boolean;
 }
 
 export interface CatalogEntry {
@@ -186,6 +202,28 @@ export interface Catalog {
   goods: CatalogEntry[];
   services: CatalogEntry[];
   bookings: boolean;
+  providers: Provider[];
+  /** The contract number the division's next order gets; "" while numbers are typed by hand. */
+  next_number: string;
+}
+
+export interface Provider {
+  id: number;
+  name: string;
+  archived: boolean;
+}
+
+export interface Numbering {
+  organisation_id: number;
+  organisation_name: string;
+  auto: boolean;
+  prefix: string;
+  next: number;
+}
+
+export interface OrderSettings {
+  providers: Provider[];
+  numbering: Numbering[];
 }
 
 export interface BusySpan {
@@ -221,14 +259,24 @@ export interface Availability {
   cars: CarSlots[];
 }
 
+/**
+ * An entry of the rituals schedule, whatever it comes from: a placed order, a slot booked ahead, a draft's 20 minutes, a
+ * ritual made in the transport form, or another division's use of the hall.
+ */
 export interface Ritual {
+  kind: "order" | "reservation" | "hold" | "transport" | "busy";
+  /** 0 when there is no order to open. */
   order_id: number;
   date: string;
   start: string;
   end: string;
+  /** 0 while no hall is chosen. */
   place_id: number;
   place: string;
+  /** The deceased, or whoever the slot is booked for. */
   deceased: string;
+  provider: string;
+  contact: string;
   organisation: string;
   status: string;
   status_label: string;

@@ -3,7 +3,7 @@
  * back while the desk keeps typing, which booking parts are chosen, and the times the pickers compare.
  */
 
-import type { Booking, Details, Order, OrderInput, ProductKind, TripPick } from "./types";
+import type { Booking, Details, Order, OrderInput, PlaceSlots, ProductKind, TripPick } from "./types";
 
 /** A line as the form holds it; `key` is stable across saves (new lines have id 0 until the server answers). */
 export interface FormLine {
@@ -53,6 +53,9 @@ export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
 export function emptyDetails(): Details {
   return {
     contract_no: "",
+    provider_id: 0,
+    provider: "",
+    contact: "",
     customer: "",
     certificate: "",
     cemetery_id: 0,
@@ -207,6 +210,31 @@ export function sums(lines: FormLine[]) {
     else goods += s;
   }
   return { goods, services, total: goods + services };
+}
+
+/**
+ * The grave's cemetery and the carrying-out's destination are one place: choosing it fills the carrying-out too while
+ * that one is empty or was the same.
+ */
+export function withCemetery(f: OrderForm, id: number, places: PlaceSlots[]): OrderForm {
+  const c = f.booking.carriers;
+  const follow = c && c.final_kind === "cemetery" && (!c.place_id || c.place_id === f.details.cemetery_id);
+  const place = places.find((p) => p.id === id);
+  return {
+    ...f,
+    details: { ...f.details, cemetery_id: id, cemetery: place?.name ?? "", cemetery_address: place?.address ?? "" },
+    booking: follow ? { ...f.booking, carriers: { ...c, place_id: id } } : f.booking,
+  };
+}
+
+/** Whose order it is while the deceased's name may not be known yet; "" when nobody is named. */
+export function whoOf(o: { deceased: string; details: Pick<Details, "customer" | "contact"> }): string {
+  return o.deceased || o.details.customer || o.details.contact;
+}
+
+/** The fields the short form shows; a problem anywhere else needs the full one. */
+export function inShortForm(field: string): boolean {
+  return ["deceased", "service_date", "details.contract_no", "details.provider_id", "details.cemetery_id", "details.burial_time"].includes(field) || field.startsWith("items");
 }
 
 /** True when the desk has chosen something to hold (a hall with a time, or a car). */

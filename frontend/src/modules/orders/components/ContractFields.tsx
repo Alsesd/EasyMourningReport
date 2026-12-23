@@ -12,7 +12,7 @@ import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
 import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
-import { problemFor, type OrderForm } from "../draft";
+import { problemFor, withCemetery, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, Details, Problem } from "../types";
 import { recentSigners, rememberSigner } from "../signers";
@@ -26,7 +26,7 @@ type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => vo
 const areaClass =
   "w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60";
 
-function Field({
+export function Field({
   label,
   hint,
   error,
@@ -58,11 +58,34 @@ function Field({
   );
 }
 
+/** The cemetery, one of the registered ones; the order keeps one that is no longer in the list. */
+export function CemeterySelect({ form, update, problems, availability }: { form: OrderForm; update: Update; problems: Problem[]; availability?: Availability }) {
+  const d = form.details;
+  const cemeteries = (availability?.places ?? []).filter((p) => p.kind === "cemetery");
+  return (
+    <Select
+      id="field-cemetery"
+      value={d.cemetery_id || ""}
+      onChange={(e) => update((f) => withCemetery(f, Number(e.target.value) || 0, cemeteries), "now")}
+      aria-invalid={Boolean(problemFor(problems, "details.cemetery_id"))}
+    >
+      <option value="">{t.cemeteryNone}</option>
+      {d.cemetery_id > 0 && !cemeteries.some((p) => p.id === d.cemetery_id) && <option value={d.cemetery_id}>{d.cemetery}</option>}
+      {cemeteries.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.address ? `${p.name} — ${p.address}` : p.name}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 export function ContractFields({
   form,
   update,
   problems,
   availability,
+  nextNumber,
   disabled,
   part,
 }: {
@@ -70,31 +93,14 @@ export function ContractFields({
   update: Update;
   problems: Problem[];
   availability?: Availability;
+  /** The number an order without one gets when it is placed; "" when numbers are typed by hand. */
+  nextNumber?: string;
   disabled?: boolean;
   /** "people": the customer and the deceased (top of the form); "paper": the grave, arrivals, texts, payment. */
   part: "people" | "paper";
 }) {
   const d = form.details;
   const [signers] = useState(recentSigners);
-  const cemeteries = (availability?.places ?? []).filter((p) => p.kind === "cemetery");
-  // The grave's cemetery and the carrying-out's destination are one place: choosing it here fills the carrying-out
-  // too while that one is empty or was the same.
-  const chooseCemetery = (id: number) =>
-    update((f) => {
-      const c = f.booking.carriers;
-      const follow = c && c.final_kind === "cemetery" && (!c.place_id || c.place_id === f.details.cemetery_id);
-      const place = cemeteries.find((p) => p.id === id);
-      return {
-        ...f,
-        details: {
-          ...f.details,
-          cemetery_id: id,
-          cemetery: place?.name ?? "",
-          cemetery_address: place?.address ?? "",
-        },
-        booking: follow ? { ...f.booking, carriers: { ...c, place_id: id } } : f.booking,
-      };
-    }, "now");
   const set = (patch: Partial<Details>, mode: "text" | "now" = "text") => update((f) => ({ ...f, details: { ...f.details, ...patch } }), mode);
   const text = (key: keyof Details, max: number, extra: Record<string, unknown> = {}) => ({
     value: d[key] as string,
@@ -111,14 +117,15 @@ export function ContractFields({
   const people = (
     <Section id="general" title={t.parties}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={t.contractNo} hint={t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
-          <Input {...text("contract_no", 20)} />
+        <Field label={t.contractNo} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
+          <Input id="field-contract_no" {...text("contract_no", 20)} />
         </Field>
         <Field label={t.customer} required error={problemFor(problems, "details.customer")}>
-          <Input {...text("customer", 200)} aria-required="true" />
+          <Input id="field-customer" {...text("customer", 200)} aria-required="true" />
         </Field>
         <Field label={o.deceased} required error={problemFor(problems, "deceased")} className="sm:col-span-2">
           <Input
+            id="field-deceased"
             value={form.deceased}
             maxLength={200}
             disabled={disabled}
@@ -127,7 +134,10 @@ export function ContractFields({
             onChange={(e) => update((f) => ({ ...f, deceased: e.target.value }), "text")}
           />
         </Field>
-        <Field label={t.certificate} hint={t.certificateHint} className="sm:col-span-2">
+        <Field label={t.contact}>
+          <Input {...text("contact", 100)} />
+        </Field>
+        <Field label={t.certificate} hint={t.certificateHint}>
           <Input {...text("certificate", 300)} />
         </Field>
         <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
@@ -165,19 +175,7 @@ export function ContractFields({
             {disabled ? (
               <p className="min-h-touch py-2.5 text-text-main">{d.cemetery || "—"}</p>
             ) : (
-              <Select
-                value={d.cemetery_id || ""}
-                onChange={(e) => chooseCemetery(Number(e.target.value) || 0)}
-                aria-invalid={Boolean(problemFor(problems, "details.cemetery_id"))}
-              >
-                <option value="">{t.cemeteryNone}</option>
-                {d.cemetery_id > 0 && !cemeteries.some((p) => p.id === d.cemetery_id) && <option value={d.cemetery_id}>{d.cemetery}</option>}
-                {cemeteries.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.address ? `${p.name} — ${p.address}` : p.name}
-                  </option>
-                ))}
-              </Select>
+              <CemeterySelect form={form} update={update} problems={problems} availability={availability} />
             )}
           </Field>
           <Field label={t.street} hint={d.cemetery_address ? t.streetFromCemetery(d.cemetery_address) : undefined} className="col-span-3 sm:col-span-2">

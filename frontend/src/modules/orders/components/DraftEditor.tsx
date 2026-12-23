@@ -16,7 +16,8 @@ import { cn } from "@/ui/utils";
 import { Notice } from "@/ui/Notice";
 import { useIsWide } from "@/ui/useMediaQuery";
 import { errorCode, ordersApi } from "../api";
-import { holdable, sums } from "../draft";
+import { holdable, inShortForm, sums } from "../draft";
+import { readShort, rememberShort } from "../formMode";
 import { formatCurrency, uk } from "../i18n";
 import { problemsOf } from "../problems";
 import type { Catalog, Order, Problem } from "../types";
@@ -24,6 +25,8 @@ import { useOrderDraft } from "../useOrderDraft";
 import { HoldBar } from "./HoldBar";
 import { OrderFields } from "./OrderFields";
 import { ProblemList } from "./ProblemList";
+import { ProviderRow } from "./Provider";
+import { ShortFields } from "./ShortFields";
 import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
@@ -68,6 +71,14 @@ export function DraftEditor({
   // Phones: one of four steps at a time, with its own bottom bar instead of the app's navigation.
   const phone = !useIsWide();
   useHideBottomNav(phone);
+  // The short form: one page with the date, the cemetery, the goods and the services.
+  const [short, setShort] = useState(readShort);
+  const chooseShort = (on: boolean) => {
+    setShort(on);
+    rememberShort(on);
+    setRefused(null);
+  };
+  const steps = phone && !short;
   const [step, setStep] = useState(() => (initial ? (lastStep.get(initial.id) ?? 0) : 0));
   stepRef.current = step;
   const goStep = (i: number) => {
@@ -93,15 +104,15 @@ export function DraftEditor({
     if (refused && refused.length > 0) alertRef.current?.scrollIntoView?.({ block: "center" });
   }, [refused]);
 
-  const hold = async () => {
+  const keep = async (how: (id: number) => Promise<Order>, text?: string) => {
     setHoldError(null);
     setRefused(null);
     setHoldBusy(true);
     try {
       const saved = await d.flush();
       if (!saved) return;
-      d.applyServer(await ordersApi.hold(saved.id));
-      d.setNotice({ text: t.held, kind: "ok" });
+      d.applyServer(await how(saved.id));
+      if (text) d.setNotice({ text, kind: "ok" });
     } catch (err) {
       const ps = problemsOf(err, form.booking.same_car);
       if (ps.length > 0) setRefused(ps);
@@ -111,6 +122,9 @@ export function DraftEditor({
       void availability.refetch();
     }
   };
+
+  const hold = () => keep(ordersApi.hold, t.held);
+  const reserve = () => keep(ordersApi.reserve);
 
   const release = async () => {
     if (!server) return;
@@ -126,17 +140,17 @@ export function DraftEditor({
     }
   };
 
-  const done = async () => {
+  const done = async (partial: boolean) => {
     setRefused(null);
     setPlacing(true);
     try {
       const saved = await d.flush();
       if (!saved) return;
-      if (saved.problems.length > 0) {
+      if (!partial && saved.problems.length > 0) {
         setRefused(saved.problems);
         return;
       }
-      const placed = await ordersApi.complete(saved.id, saved.revision);
+      const placed = await ordersApi.complete(saved.id, saved.revision, partial);
       d.stop();
       onPlaced(placed);
     } catch (err) {
@@ -186,31 +200,88 @@ export function DraftEditor({
       </span>
     ) : null;
 
+  const kept = server?.reserved
+    ? { what: server.reservation ? `${server.reservation.start}–${server.reservation.end}, ${server.reservation.name}` : `${server.booking.ritual?.start ?? ""}, ${t.noHall.toLowerCase()}`, hall: server.reservation !== null }
+    : null;
+  const change: typeof d.update = (edit, mode) => {
+    setRefused(null);
+    setHoldError(null);
+    d.update(edit, mode);
+  };
+  const holdBar = (
+    <HoldBar
+      holdUntil={server?.hold_until ?? null}
+      holdable={holdable(form.booking)}
+      busy={holdBusy}
+      error={holdError}
+      onHold={hold}
+      onRelease={release}
+      reserved={kept}
+      onReserve={form.booking.ritual?.start ? reserve : undefined}
+    />
+  );
+  // Everything that keeps the order from being placed can wait: offer to place it short.
+  const canWait = !short && refused !== null && refused.length > 0 && refused.every((p) => p.later);
+  const doneButton = (extra?: string) => (
+    <Button type="button" size="lg" className={extra} onClick={() => void done(short)} isLoading={placing} title={short ? t.placeAnywayHint : t.doneHint}>
+      {t.done}
+    </Button>
+  );
+
   return (
     <div className={cn("space-y-6", phone ? "pb-36" : "pb-28")}>
       <Notice message={d.notice} onDismiss={() => d.setNotice(null)} dismissLabel={uk.common.close} />
-      <StepIndicator step={step} flagged={flagged} onGo={goStep} />
-      <OrderFields
-        step={phone ? step : undefined}
-        form={form}
-        update={(change, mode) => {
-          setRefused(null);
-          setHoldError(null);
-          d.update(change, mode);
-        }}
-        catalog={catalog}
-        availability={availability.data}
-        problems={problems}
-        holdSlot={
-          <HoldBar holdUntil={server?.hold_until ?? null} holdable={holdable(form.booking)} busy={holdBusy} error={holdError} onHold={hold} onRelease={release} />
-        }
-      />
+      <ProviderRow form={form} update={change} providers={catalog?.providers ?? []} tagOnly={steps && step > 0} />
+      <div>
+        <div role="group" aria-label={t.modeLabel} className="grid grid-cols-2 gap-1 rounded-control border border-border bg-surface p-1 sm:w-80">
+          {[false, true].map((on) => (
+            <button
+              key={String(on)}
+              type="button"
+              aria-pressed={short === on}
+              onClick={() => chooseShort(on)}
+              className={cn(
+                "min-h-touch rounded-control px-3 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+                short === on ? "bg-primary-soft text-primary" : "text-text-muted hover:text-text-main",
+              )}
+            >
+              {on ? t.modeShort : t.modeFull}
+            </button>
+          ))}
+        </div>
+        {short && <p className="mt-2 text-sm text-text-muted">{t.modeShortHint}</p>}
+      </div>
+      {steps && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
+      {short ? (
+        <ShortFields form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
+      ) : (
+        <OrderFields step={steps ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
+      )}
 
-      <ProblemList ref={alertRef} problems={refused ?? []} title={t.problemsTitle} phone={phone} onStep={goStep} />
+      <ProblemList
+        ref={alertRef}
+        problems={refused ?? []}
+        title={t.problemsTitle}
+        phone={steps}
+        onStep={goStep}
+        onOpen={(p) => {
+          // The short form does not show this field.
+          if (short && !inShortForm(p.field)) setShort(false);
+        }}
+      >
+        {canWait && (
+          <div className="mt-3 space-y-1 border-t border-destructive/20 pt-3">
+            <Button type="button" variant="secondary" onClick={() => void done(true)} isLoading={placing}>
+              {t.placeAnyway}
+            </Button>
+            <p className="text-text-muted">{t.placeAnywayHint}</p>
+          </div>
+        )}
+      </ProblemList>
 
       {phone ? (
         <>
-          {step === STEP_COUNT - 1 && <div className="grid gap-2">
+          {(!steps || step === STEP_COUNT - 1) && <div className="grid gap-2">
           <Button
             type="button"
             variant="outline"
@@ -238,19 +309,17 @@ export function DraftEditor({
               </p>
             </div>
             <div className="mt-1 flex gap-2">
-              {step > 0 && (
+              {steps && step > 0 && (
                 <Button type="button" variant="outline" size="lg" className="flex-1" onClick={() => goStep(step - 1)}>
                   {t.prev}
                 </Button>
               )}
-              {step < STEP_COUNT - 1 ? (
+              {steps && step < STEP_COUNT - 1 ? (
                 <Button type="button" size="lg" className="flex-2" onClick={() => goStep(step + 1)}>
                   {t.next}
                 </Button>
               ) : (
-                <Button type="button" size="lg" className="flex-2" onClick={done} isLoading={placing} title={t.doneHint}>
-                  {t.done}
-                </Button>
+                doneButton("flex-2")
               )}
             </div>
           </div>
@@ -285,9 +354,7 @@ export function DraftEditor({
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               {t.deleteDraft}
             </Button>
-            <Button type="button" size="lg" onClick={done} isLoading={placing} title={t.doneHint}>
-              {t.done}
-            </Button>
+            {doneButton()}
           </div>
         </div>
       )}

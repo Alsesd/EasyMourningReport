@@ -46,7 +46,7 @@ export function OrderFields({
   return (
     <div className="flex flex-col gap-6">
       <div className={pane(0)}>
-        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} disabled={disabled} />
+        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} nextNumber={catalog?.next_number} disabled={disabled} />
       </div>
 
       <div className={pane(1)}>
@@ -57,7 +57,7 @@ export function OrderFields({
             {disabled ? (
               <p className="min-h-touch py-2.5 text-text-main">{formatDayReadable(form.service_date)}</p>
             ) : (
-              <DayPicker value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
+              <DayPicker strip value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
             )}
           </div>
           {catalog && !catalog.bookings ? (

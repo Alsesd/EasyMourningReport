@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { AuthProvider } from "@/platform/auth/AuthContext";
@@ -28,6 +28,8 @@ const catalog: Catalog = {
   goods: ["Вінок малий", "Вінок великий", "Вінок сосновий", "Вінок живий", "Свічка"].map((name, i) => ({ id: i + 1, name, price_cents: 10000 * (i + 1) })),
   services: [{ id: 20, name: "Оформлення залу", price_cents: 150000 }],
   bookings: true,
+  providers: [{ id: 3, name: "Служба «Спокій»", archived: false }],
+  next_number: "А-118",
 };
 
 const availability = {
@@ -64,6 +66,9 @@ function order(over: Partial<Order> = {}): Order {
     updated_at: Math.floor(Date.now() / 1000),
     placed_at: 0,
     hold_until: null,
+    reserved: false,
+    reservation: null,
+    short: false,
     stale: false,
     problems: [],
     transport: null,
@@ -331,8 +336,8 @@ describe("order desk", () => {
   it("shows the rituals scheme with other divisions' rituals unnamed, and opens the event card", async () => {
     const day = todayIso();
     const rituals: Ritual[] = [
-      { order_id: 5, date: day, start: "10:00", end: "12:00", place_id: 4, place: "Зал «Світлиця»", deceased: "Іваненко", organisation: "Філія А", status: "accepted", status_label: "Прийнято", route: ["Морг №1", "Зал «Світлиця»", "Кладовище"], cars: ["АА 1111 АА 09:00–14:00"], sum_cents: 125000, items_count: 3, prepared: "1/2", mine: true, hidden: false },
-      { order_id: 0, date: day, start: "13:00", end: "15:00", place_id: 4, place: "Зал «Світлиця»", deceased: "", organisation: "", status: "", status_label: "", route: [], cars: [], sum_cents: 0, items_count: 0, prepared: "", mine: false, hidden: true },
+      { kind: "order", provider: "", contact: "", order_id: 5, date: day, start: "10:00", end: "12:00", place_id: 4, place: "Зал «Світлиця»", deceased: "Іваненко", organisation: "Філія А", status: "accepted", status_label: "Прийнято", route: ["Морг №1", "Зал «Світлиця»", "Кладовище"], cars: ["АА 1111 АА 09:00–14:00"], sum_cents: 125000, items_count: 3, prepared: "1/2", mine: true, hidden: false },
+      { kind: "busy", provider: "", contact: "", order_id: 0, date: day, start: "13:00", end: "15:00", place_id: 4, place: "Зал «Світлиця»", deceased: "", organisation: "", status: "", status_label: "", route: [], cars: [], sum_cents: 0, items_count: 0, prepared: "", mine: false, hidden: true },
     ];
     renderAt("/admin/orders", { "GET /api/v1/orders/rituals": { from: day, to: day, items: rituals } });
     expect(await screen.findByText("Зайнято", { exact: false })).toBeDefined();
@@ -341,6 +346,138 @@ describe("order desk", () => {
     expect(card.textContent).toContain("Морг №1 → Зал «Світлиця» → Кладовище");
     expect(card.textContent).toContain("3 позиції");
     expect(within(card).getByRole("link", { name: "Відкрити замовлення" }).getAttribute("href")).toBe("/admin/orders/5");
+  });
+});
+
+describe("short orders, slots booked ahead and providers", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  const later = [
+    { field: "deceased", message: "Вкажіть ПІБ померлого", later: true },
+    { field: "details.customer", message: "Вкажіть замовника", later: true },
+  ];
+
+  it("shows only the date, the cemetery and the lists in the short form, and remembers the choice", async () => {
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: later }), "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Коротко" }));
+    expect(screen.queryByRole("textbox", { name: /Замовник/ })).toBeNull();
+    expect(screen.getByRole("combobox", { name: /Кладовище/ })).toBeDefined();
+    expect(await screen.findByText("Порожньо — буде № А-118")).toBeDefined();
+    expect(localStorage.getItem("legkyi.orders.short")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Готово" }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1, partial: true }));
+    expect(await screen.findByText("Залишилось доповнити: 2")).toBeDefined();
+  });
+
+  it("offers to place a full form short when all that is missing can wait", async () => {
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: later }), "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Готово" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Оформити, решту доповнити пізніше" }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1, partial: true }));
+  });
+
+  it("does not offer it when something is wrong", async () => {
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [...later, { field: "items.0", message: "Товар прибрано з каталогу", later: false }] }) });
+    fireEvent.click(await screen.findByRole("button", { name: "Готово" }));
+    await screen.findByText("Товар прибрано з каталогу");
+    expect(screen.queryByRole("button", { name: "Оформити, решту доповнити пізніше" })).toBeNull();
+  });
+
+  it("fills in a short order without a reason, and ends its reminders after a confirmation", async () => {
+    const placed = order({ status: "placed", short: true, problems: later, revision: 4, placed_at: 1 });
+    const calls = renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": placed,
+      "POST /api/v1/orders/5/correction": { ...placed, revision: 5, problems: later.slice(1) },
+      "POST /api/v1/orders/5/settle": { ...placed, short: false, problems: [] },
+    });
+    expect(await screen.findByRole("heading", { name: "Залишилось доповнити: 2" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Коригування" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Доповнити" }));
+    fireEvent.change(await screen.findByRole("textbox", { name: /ПІБ померлого/ }), { target: { value: "Іваненко" } });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/correction"))).toBe(true));
+    const body = calls.find((c) => c.url.endsWith("/correction"))!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ deceased: "Іваненко", revision: 4 });
+    expect("reason" in body).toBe(false);
+    fireEvent.click(await screen.findByRole("button", { name: "Більше нічого не потрібно" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Більше нічого не потрібно" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/settle"))).toBe(true));
+  });
+
+  it("puts the provider's tag above the order, on the contract too", async () => {
+    const tagged = order({ status: "placed", deceased: "Іваненко", details: { ...emptyDetails(), provider_id: 3, provider: "Служба «Спокій»", contract_no: "А-118" } });
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": tagged });
+    const title = await screen.findByRole("heading", { level: 1, name: "Іваненко" });
+    const tag = screen.getByText("Служба «Спокій»");
+    expect(tag.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/Договір № А-118/)).toBeDefined();
+    cleanup();
+    renderAt("/print/order/5", { "GET /api/v1/orders/5": tagged });
+    expect((await screen.findByRole("article")).firstElementChild?.textContent).toBe("Служба «Спокій»");
+  });
+
+  it("tags a draft with one press", async () => {
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order(), "PUT /api/v1/orders/5/draft": order({ revision: 2 }) });
+    fireEvent.click(await screen.findByRole("radio", { name: "Служба «Спокій»" }));
+    await waitFor(() => expect((calls.find((c) => c.method === "PUT")?.body as Order | undefined)?.details.provider_id).toBe(3));
+  });
+
+  it("books a slot ahead with a hall, a time and a phone number", async () => {
+    const day = todayIso();
+    const made = order({ id: 9, reserved: true, details: { ...emptyDetails(), contact: "067 111" }, booking: { ritual: { place_id: 4, start: "09:30" }, delivery: null, carriers: null, same_car: false }, reservation: { place_id: 4, name: "Зал «Світлиця»", start: "09:30", end: "10:30" } });
+    const calls = renderAt("/admin/orders", { "GET /api/v1/orders/rituals": { from: day, to: day, items: [] }, "POST /api/v1/orders/drafts": [201, made] });
+    fireEvent.click(await screen.findByRole("button", { name: "Забронювати час" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Забронювати" }));
+    expect(within(dialog).getByRole("alert").textContent).toBe("Оберіть час.");
+    fireEvent.change(await within(dialog).findByRole("combobox", { name: /Зал/ }), { target: { value: "4" } });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "09:30" }));
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /Контакт/ }), { target: { value: "067 111" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Забронювати/ }));
+    expect((await screen.findByRole("link", { name: "Відкрити бронь" })).getAttribute("href")).toBe("/admin/orders/9");
+    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ reserve: true, service_date: day, booking: { ritual: { place_id: 4, start: "09:30" } }, details: { contact: "067 111" } });
+    expect((calls.find((c) => c.method === "POST")!.body as { client_key: string }).client_key).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("keeps the hall to the day of the ritual from the form, and shows what is really kept", async () => {
+    const withRitual = order({ deceased: "Іваненко", booking: { ritual: { place_id: 4, start: "09:00" }, delivery: null, carriers: null, same_car: false } });
+    renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": withRitual,
+      "POST /api/v1/orders/5/reserve": { ...withRitual, reserved: true, hold_until: Math.floor(Date.now() / 1000) + 90_000, reservation: { place_id: 4, name: "Зал «Світлиця»", start: "09:00", end: "10:00" } },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Забронювати до дня обряду" }));
+    expect(await screen.findByText("Заброньовано наперед: 09:00–10:00, Зал «Світлиця»")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Забронювати на 20 хв" })).toBeNull();
+  });
+
+  it("lists slots booked ahead apart from the drafts, and says what a short order lacks", async () => {
+    renderAt("/admin/orders?tab=orders", {
+      "GET /api/v1/orders/drafts": { items: [order({ id: 9, reserved: true, details: { ...emptyDetails(), contact: "067 111" } }), order({ id: 10, deceased: "Чернетковий" })] },
+      "GET /api/v1/orders": (c: Call) => ({ from: "", to: "", items: c.url.includes("status=action") ? [order({ id: 8, status: "placed", short: true, problems: later })] : [] }),
+    });
+    const ahead = await screen.findByRole("region", { name: "Попередні броні" });
+    expect(within(ahead).getByText("067 111")).toBeDefined();
+    expect(within(screen.getByRole("region", { name: "Чернетки" })).queryByText("067 111")).toBeNull();
+    expect(await screen.findByText("Доповнити: 2")).toBeDefined();
+  });
+
+  it("shows an entry without an order to open, and one without a hall", async () => {
+    const day = todayIso();
+    const base = { date: day, organisation: "", status: "", route: [], cars: [], sum_cents: 0, items_count: 0, prepared: "", mine: true, hidden: false, contact: "", provider: "" };
+    const rituals: Ritual[] = [
+      { ...base, kind: "transport", order_id: 0, start: "10:00", end: "11:00", place_id: 4, place: "Зал «Світлиця»", deceased: "Сидоренко", status_label: "Прийнято" },
+      { ...base, kind: "reservation", order_id: 9, start: "10:00", end: "11:00", place_id: 0, place: "", deceased: "067 111", provider: "Служба «Спокій»", status_label: "Попередня бронь" },
+    ];
+    renderAt("/admin/orders", { "GET /api/v1/orders/rituals": { from: day, to: day, items: rituals } });
+    fireEvent.click(await screen.findByRole("button", { name: /Сидоренко/ }));
+    expect(within(await screen.findByRole("dialog")).queryByRole("link")).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Закрити" })[0]);
+    expect(await screen.findByText("Без залу")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /067 111/ }));
+    const card = await screen.findByRole("dialog");
+    expect(card.textContent).toContain("Служба «Спокій»");
+    expect(within(card).getByRole("link", { name: "Відкрити бронь" }).getAttribute("href")).toBe("/admin/orders/9");
   });
 });
 

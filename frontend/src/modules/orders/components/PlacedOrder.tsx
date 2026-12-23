@@ -7,23 +7,25 @@
 
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Ban, CarFront, ChevronDown, PencilLine, Printer, Wallet } from "lucide-react";
+import { AlertTriangle, Ban, CarFront, Circle, ChevronDown, PencilLine, Printer, Wallet } from "lucide-react";
 import { Link } from "react-router-dom";
 import { buttonClass } from "@/ui/Button";
 import { useAuth } from "@/platform/auth/AuthContext";
 import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { Button } from "@/ui/Button";
+import { useConfirm } from "@/ui/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/Dialog";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
 import { errorCode, ordersApi } from "../api";
-import { problemsOf } from "../problems";
+import { goToField, problemsOf } from "../problems";
 import { formFromOrder, toInput, type OrderForm } from "../draft";
 import { formatCurrency, formatDayReadable, uk } from "../i18n";
 import { OP } from "../permissions";
 import type { Catalog, Order, OrderItem, Problem } from "../types";
 import { History, stamp } from "./History";
 import { CorrectionEditor } from "./CorrectionEditor";
+import { stepOfField } from "./OrderSteps";
 import { PaymentPanel } from "./PaymentPanel";
 
 const t = uk.orders;
@@ -156,6 +158,7 @@ function ContractSummary({ order }: { order: Order }) {
   const paid = d.payment === "cash" ? [c.paymentKinds.cash, d.receipt_no && `№${d.receipt_no}`].filter(Boolean).join(" ") : c.paymentKinds[d.payment || "none"];
   const rows: [string, string][] = [
     [c.customer, d.customer],
+    [c.contact, d.contact],
     [c.certificate, d.certificate],
     [c.cemetery, grave],
     [c.burial_time, d.burial_time],
@@ -185,7 +188,10 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const qc = useQueryClient();
   const [notice, setNotice] = useState<NoticeMessage | null>(null);
   const [asking, setAsking] = useState<"correction" | "cancel" | null>(null);
-  const [reason, setReason] = useState("");
+  // null: a short order is being filled in, which needs no reason.
+  const [reason, setReason] = useState<string | null>("");
+  const [firstStep, setFirstStep] = useState(0);
+  const confirm = useConfirm();
   const [form, setForm] = useState<OrderForm | null>(null);
   // Booking again: the transport is sent even when nothing in it is changed.
   const [rebook, setRebook] = useState(false);
@@ -219,11 +225,11 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
     try {
       const o = await ordersApi.correct(order.id, {
         ...toInput(form, order.revision),
-        reason,
+        ...(reason === null ? {} : { reason }),
         ...(rebook ? { rebook: true } : {}),
       });
       setForm(null);
-      changed(o, t.corrected);
+      changed(o, reason === null ? t.filled : t.corrected);
     } catch (err) {
       const ps = problemsOf(err, form.booking.same_car);
       setProblems(ps);
@@ -239,6 +245,28 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       setBusy(false);
     }
   };
+
+  const edit = (why: string | null, step = 0, again = false) => {
+    setReason(why);
+    setFirstStep(step);
+    setRebook(again);
+    setProblems([]);
+    setNotice(null);
+    setForm(formFromOrder(order));
+  };
+
+  const settle = () =>
+    confirm.ask({
+      title: t.settleTitle,
+      description: t.settleText,
+      actionLabel: t.settle,
+      variant: "primary",
+      onConfirm: () =>
+        void ordersApi
+          .settle(order.id)
+          .then((o) => changed(o, t.settled))
+          .catch((err: Error) => setNotice({ kind: "err", text: err.message })),
+    });
 
   const cancelOrder = async (why: string) => {
     setBusy(true);
@@ -274,7 +302,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           setProblems([]);
           setForm((f) => (f ? change(f) : f));
         }}
-        firstStep={rebook ? 1 : 0}
+        firstStep={firstStep}
         catalog={catalog}
         availability={availability.data}
         problems={problems}
@@ -293,7 +321,8 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const tr = order.transport;
   const overdue = goods.filter((i) => i.overdue && i.prepared_at === 0).length;
   const d = order.details;
-  const hall = tr?.ritual ? `${tr.ritual.name} · ${tr.ritual.start}–${tr.ritual.end}` : "";
+  const place = tr?.ritual ?? order.reservation;
+  const hall = place ? `${place.name} · ${place.start}–${place.end}` : "";
   const glance: [string, ReactNode][] = [
     [t.ritual, hall],
     [t.contract.cemetery, d.cemetery],
@@ -332,19 +361,59 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           {editable && (
             <Button
               type="button"
-              onClick={() => {
-                setReason(tr.status === "rejected" ? t.rebookRejected : t.rebookLostCar);
-                setRebook(true);
-                setProblems([]);
-                setNotice(null);
-                setForm(formFromOrder(order));
-              }}
+              onClick={() => edit(tr.status === "rejected" ? t.rebookRejected : t.rebookLostCar, 1, true)}
             >
               <CarFront className="h-4 w-4" aria-hidden="true" />
               {t.rebook}
             </Button>
           )}
         </div>
+      )}
+
+      {order.short && (
+        <section aria-labelledby="fill-title" className="space-y-3 rounded-card border border-attention/50 bg-attention-soft p-4 text-sm">
+          <div className="space-y-1">
+            <h2 id="fill-title" className="text-base font-semibold text-attention">
+              {t.fillTitle(order.problems.length)}
+            </h2>
+            <p className="text-text-main">{t.fillHint}</p>
+          </div>
+          <ul>
+            {order.problems.map((p, i) => (
+              <li key={i} className="border-t border-attention/20">
+                {editable ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      edit(null, stepOfField(p.field));
+                      goToField(p.field);
+                    }}
+                    className="flex min-h-touch w-full items-center gap-2 text-left text-text-main underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <Circle className="h-4 w-4 shrink-0 text-attention" aria-hidden="true" />
+                    {p.message}
+                  </button>
+                ) : (
+                  <p className="flex min-h-touch items-center gap-2">
+                    <Circle className="h-4 w-4 shrink-0 text-attention" aria-hidden="true" />
+                    {p.message}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {editable && (
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" onClick={() => edit(null, order.problems.length > 0 ? stepOfField(order.problems[0].field) : 0)}>
+                <PencilLine className="h-4 w-4" aria-hidden="true" />
+                {t.fill}
+              </Button>
+              <Button type="button" variant="ghost" onClick={settle}>
+                {t.settle}
+              </Button>
+            </div>
+          )}
+        </section>
       )}
 
       <section aria-labelledby="summary-title" className="rounded-card border border-border bg-surface p-4">
@@ -371,7 +440,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       </section>
 
       <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        {editable && (
+        {editable && !order.short && (
           <Button type="button" className="max-sm:px-2" onClick={() => setAsking("correction")}>
             <PencilLine className="h-4 w-4" aria-hidden="true" />
             {t.correction}
@@ -383,7 +452,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             {t.payNow}
           </Button>
         )}
-        <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", editable === canPay && "max-sm:col-span-2")}>
+        <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", (editable && !order.short) === canPay && "max-sm:col-span-2")}>
           <Printer className="h-4 w-4" aria-hidden="true" />
           {t.print}
         </Link>
@@ -512,13 +581,11 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             void cancelOrder(why);
             return;
           }
-          setReason(why);
-          setRebook(false);
-          setProblems([]);
-          setForm(formFromOrder(order));
+          edit(why);
           setAsking(null);
         }}
       />
+      {confirm.dialog}
     </div>
   );
 }
