@@ -17,7 +17,7 @@ Daily store reports summed into months: product catalogue with price history, re
 | `dashboard.go` | The blocks this module supplies to the management dashboard (revenue, drafts, submission rate, 12-month series, divisions, top products). Only submitted reports count as revenue |
 | `days.go`, `http_days.go` | Daily reports: day storage, the month aggregate, derived month status, the day endpoints |
 | `submissions.go` | The report's signature (who submitted or locked it), in the Go-owned side table `report_submissions` |
-| `http.go`, `http_xlsx.go` | REST endpoints, listed in `Module.Routes` (see `docs/API.md`) |
+| `http.go`, `http_products.go`, `http_review.go`, `http_settings.go`, `http_xlsx.go`, `dto.go` | REST endpoints, listed in `Module.Routes` (see `docs/API.md`) |
 
 ## Daily reports
 
