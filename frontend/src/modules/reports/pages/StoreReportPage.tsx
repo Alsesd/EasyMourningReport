@@ -439,13 +439,14 @@ export default function StoreReportPage() {
                         const previousCalc = staleDraft?.[`${key}_calc`];
                         const lineSum = Math.max(0, qty) * input.price_cents;
                         const tag = priceTags[input.label] ?? "";
-                        const label = `${row.name}, ${formatCurrency(input.price_cents)}`;
+                        const unit = input.free_price ? uk.store.freeAmount : formatCurrency(input.price_cents);
+                        const label = `${row.name}, ${unit}`;
                         return (
                           <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 wrap-anywhere sm:grid-cols-[minmax(0,1fr)_auto_8.5rem]">
                             <div className="min-w-0">
                               {!multi && <p className="font-medium text-text-main">{row.name}</p>}
                               <p className="figure text-sm text-text-muted">
-                                {formatCurrency(input.price_cents)}
+                                {unit}
                                 {tag && <span className="ml-2 font-sans text-xs text-attention">{tag}</span>}
                               </p>
                               {Number.isSafeInteger(previous) && previous !== input.quantity && (

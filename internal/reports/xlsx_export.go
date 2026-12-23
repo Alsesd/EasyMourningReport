@@ -33,8 +33,10 @@ func SummaryXLSX(s *Summary) ([]byte, error) {
 			row = append(row, r.CalcQty)
 		}
 		table = append(table, append(row, float64(r.Sum)/100))
-		qty += r.Qty
-		calcQty += r.CalcQty
+		if !r.Free { // an amount in hryvnias is not a number of pieces
+			qty += r.Qty
+			calcQty += r.CalcQty
+		}
 	}
 	totals := []any{"Разом", nil, qty}
 	if calc {

@@ -21,7 +21,6 @@ created on start on any existing database (`goOwned`/`goOwnedColumns`; nothing i
 | `orders.view` | organisation | read the division's orders, preparation list and rituals |
 | `orders.view_all` | platform | the same for every division |
 | `orders.prepare` | organisation | tick goods as prepared (each tick is logged in the order's history) |
-| `orders.payment` | organisation | the cashier: record the payment of a placed order (how it was paid, cheque number and date) in any transport status; changes nothing else, logged in the history |
 | `orders.settings.manage` | platform | the private ritual providers and the divisions' contract numbers («Адміністрування → Служби й номери договорів») |
 
 `orders.create` also lets its holder reserve and book halls and cars through the order (transport checks every booking
@@ -61,7 +60,7 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   In more detail, «Зал і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Послуги» and «Товари» (the usual ones with one press, in the order of the owner's paper price list: `suggest.ts`; search
-  with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
+  with the 3 closest, catalogue price only except for a free-price product («Доплата»), whose amount is typed on the line, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
   Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; one save at a time, leaving
   the page included; the first change creates the draft under a key the device chooses (`client_key`), so a retried
   create returns the same draft; a revision conflict shows the colleague's version; a failed save of a draft keeps a
@@ -70,6 +69,9 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   The sticky bar shows the sums, the save state, «Видалити чернетку» (asks first) and «Готово» (lists what is missing; each item leads to its field).
   Nothing is marked as wrong before «Готово». A refused hall or car (`busy_*`) is an error on its field, and the form offers
   what is free: the nearest starts, other halls at that time, other cars. A hold warns two minutes before it ends.
+- **Payment**: there is no cashier role; whoever takes orders (`orders.create`) presses «Внести оплату» on a placed order, in any
+  transport status. As soon as a way of payment is recorded the order is «Оплачено» on its card and in the list, else «Не оплачено».
+  Nothing else changes, and the record goes to the history.
 - **Placed**: read-only card (summary, transport as the dispatcher holds it, «Диспетчер змінив», «Підготовка N/M»
   with ticks, services, history). «Коригування» asks for a reason, opens the form without autosave and saves every
   change in one step. When the transport was refused or lost its car, a notice says why and «Забронювати знову» opens the

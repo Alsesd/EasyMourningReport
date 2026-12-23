@@ -1,9 +1,11 @@
 /**
- * «Внести оплату»: the cashier's (and the desk's) one-step payment record on a placed order, in any transport status.
+ * «Внести оплату»: the desk's one-step payment record on a placed order, in any transport status. Saving a way of
+ * payment makes the order «Оплачено» (PaidBadge).
  * Only the «Оплата» fields travel; the order, its goods and its booking are not touched (POST /orders/{id}/payment).
  */
 
 import { useState } from "react";
+import { useToday } from "@/platform/businessDay";
 import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
 import { Input } from "@/ui/Input";
@@ -27,9 +29,11 @@ export function PaymentPanel({
   onError: (message: string) => void;
 }) {
   const d = order.details;
-  const [payment, setPayment] = useState<string>(d.payment);
+  const today = useToday();
+  // Opened to record money received: cash is chosen, so «Зберегти» is enough.
+  const [payment, setPayment] = useState<string>(d.payment || "cash");
   const [no, setNo] = useState(d.receipt_no);
-  const [date, setDate] = useState(d.receipt_date);
+  const [date, setDate] = useState(d.receipt_date || today);
   const [busy, setBusy] = useState(false);
 
   const save = async () => {
@@ -38,7 +42,7 @@ export function PaymentPanel({
       const o = await ordersApi.pay(order.id, {
         payment,
         receipt_no: payment === "cash" ? no : "",
-        receipt_date: payment === "cash" ? date || order.service_date : "",
+        receipt_date: payment === "cash" ? date : "",
       });
       onClose();
       onSaved(o);
@@ -102,7 +106,7 @@ export function PaymentPanel({
             </span>
             <DayPicker
               compact
-              value={date || order.service_date}
+              value={date}
               onChange={setDate}
               labels={{
                 previous: c.receiptDate,

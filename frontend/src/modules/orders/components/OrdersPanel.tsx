@@ -21,6 +21,7 @@ import type { Order } from "../types";
 import { clock } from "./HoldBar";
 import { stamp } from "./History";
 import { Section } from "./OrderFields";
+import { PaidBadge } from "./PaidBadge";
 import { ProviderTag } from "./Provider";
 
 const t = uk.orders;
@@ -48,6 +49,7 @@ function Row({ o, draft }: { o: Order; draft?: boolean }) {
             {!o.mine && ` · ${o.organisation_name}`}
           </span>
         </span>
+        <PaidBadge order={o} />
         {!draft && o.short && <span className="shrink-0 rounded-control bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention">{t.toFill()}</span>}
         {!draft && o.status === "placed" && o.transport && (
           <span className={cn("shrink-0 rounded-control px-2 py-0.5 text-xs", o.transport.needs_action ? "bg-attention-soft font-medium text-attention" : o.transport.status === "done" ? "bg-primary-soft text-primary" : "bg-surface-raised text-text-muted")}>

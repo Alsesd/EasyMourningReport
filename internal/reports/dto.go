@@ -18,6 +18,7 @@ type productDTO struct {
 	Active           bool            `json:"active"`
 	Archived         bool            `json:"archived"`
 	Kind             string          `json:"kind"`
+	FreePrice        bool            `json:"free_price,omitempty"`
 	UsedCount        int             `json:"used_count"`
 	MonthPricesCents []int64         `json:"month_prices_cents"`
 	PriceHistory     []pricePointDTO `json:"price_history"`
@@ -29,6 +30,7 @@ type reportInputDTO struct {
 	QuantityCalc int64  `json:"quantity_calc"`
 	Label        string `json:"label"`
 	SumCents     int64  `json:"sum_cents"`
+	FreePrice    bool   `json:"free_price,omitempty"` // the quantity is an amount in hryvnias
 }
 
 type reportLineDTO struct {
@@ -125,6 +127,7 @@ type summaryRowDTO struct {
 	Quantity            int64   `json:"quantity"`
 	CalculationQuantity int64   `json:"calculation_quantity"`
 	SumCents            int64   `json:"sum_cents"`
+	FreePrice           bool    `json:"free_price,omitempty"` // the quantities are amounts in hryvnias
 }
 
 type summaryDTO struct {
@@ -157,7 +160,7 @@ func lineDTOs(rows []LineRow) []reportLineDTO {
 	for _, row := range rows {
 		d := reportLineDTO{ID: row.ID, Name: row.Name, Repriced: row.Repriced, SumCents: row.Sum, Inputs: []reportInputDTO{}}
 		for _, in := range row.Inputs {
-			d.Inputs = append(d.Inputs, reportInputDTO{in.Price, in.Qty, in.QtyCalc, in.Label, in.Qty * in.Price})
+			d.Inputs = append(d.Inputs, reportInputDTO{in.Price, in.Qty, in.QtyCalc, in.Label, in.Qty * in.Price, in.Free})
 		}
 		out = append(out, d)
 	}

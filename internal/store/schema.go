@@ -356,6 +356,8 @@ var goOwned = []string{
 var goOwnedColumns = []struct{ table, column, def string }{
 	// Order desk: goods are prepared for an order, services are only listed. Every older product is goods.
 	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
+	// A product without a fixed price («Доплата»): the desk types the amount on each order.
+	{"products", "free_price", "INTEGER NOT NULL DEFAULT 0"},
 	// A transport order made from a client order (orders): its ref ("orders:<id>"); '' for a desk's own order.
 	{"transport_orders", "source_ref", "TEXT NOT NULL DEFAULT ''"},
 	// The order desk's general fields (the owner's contract form), JSON.

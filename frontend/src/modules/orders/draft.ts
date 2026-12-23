@@ -18,6 +18,8 @@ export interface FormLine {
   ready_by: string;
   refresh_price: boolean;
   catalog_price_cents: number | null;
+  /** The desk types the price (a product without a fixed one, «Доплата»). */
+  free_price: boolean;
   prepared_at: number;
 }
 
@@ -130,6 +132,7 @@ export function formFromOrder(o: Order): OrderForm {
       ready_by: it.ready_by,
       refresh_price: false,
       catalog_price_cents: it.catalog_price_cents,
+      free_price: Boolean(it.free_price),
       prepared_at: it.prepared_at,
     })),
   };
@@ -150,6 +153,7 @@ export function toInput(f: OrderForm, revision?: number): OrderInput {
       quantity: l.quantity,
       ready_by: l.ready_by,
       ...(l.refresh_price ? { refresh_price: true } : {}),
+      ...(l.free_price ? { unit_price_cents: l.unit_price_cents } : {}),
     })),
   };
 }
@@ -173,7 +177,9 @@ export function mergeSaved(current: OrderForm, sentKeys: string[], saved: Order)
         id: s.id,
         name: s.name,
         kind: s.kind,
-        unit_price_cents: s.unit_price_cents,
+        // A typed price is the desk's: more may have been typed while the save was on its way.
+        unit_price_cents: s.free_price ? l.unit_price_cents : s.unit_price_cents,
+        free_price: Boolean(s.free_price),
         catalog_price_cents: s.catalog_price_cents,
         prepared_at: s.prepared_at,
         refresh_price: l.refresh_price && s.unit_price_cents !== s.catalog_price_cents,
@@ -183,8 +189,9 @@ export function mergeSaved(current: OrderForm, sentKeys: string[], saved: Order)
 }
 
 /** Adds a catalogue product as a line, or one more of it when it is already there. */
-export function addProduct(f: OrderForm, p: { id: number; name: string; price_cents: number | null }, kind: ProductKind): OrderForm {
+export function addProduct(f: OrderForm, p: { id: number; name: string; price_cents: number | null; free_price?: boolean }, kind: ProductKind): OrderForm {
   const at = f.lines.findIndex((l) => l.product_id === p.id);
+  if (at >= 0 && p.free_price) return f; // its line is there: the amount changes, not the count
   if (at >= 0) {
     return {
       ...f,
@@ -202,6 +209,7 @@ export function addProduct(f: OrderForm, p: { id: number; name: string; price_ce
     ready_by: "",
     refresh_price: false,
     catalog_price_cents: p.price_cents,
+    free_price: Boolean(p.free_price),
     prepared_at: 0,
   };
   return { ...f, lines: [...f.lines, line] };

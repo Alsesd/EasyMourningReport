@@ -26,6 +26,7 @@ import type { Catalog, Order, OrderItem, Problem } from "../types";
 import { History, stamp } from "./History";
 import { CorrectionEditor } from "./CorrectionEditor";
 import { stepOfField } from "./OrderSteps";
+import { PaidBadge } from "./PaidBadge";
 import { PaymentPanel } from "./PaymentPanel";
 
 const t = uk.orders;
@@ -207,7 +208,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
 
   const editable = order.status === "placed" && order.mine && can(OP.create);
   const canTick = order.status === "placed" && order.mine && can(OP.prepare);
-  const canPay = order.status === "placed" && order.mine && can(OP.payment, OP.create);
+  const canPay = order.status === "placed" && order.mine && can(OP.create);
   const correcting = form !== null;
 
   const availability = useQuery({
@@ -331,6 +332,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
     [t.ritual, hall],
     [t.contract.cemetery, d.cemetery],
     [t.total, <span className="figure font-semibold">{formatCurrency(order.sum_cents)}</span>],
+    [t.contract.payment, order.status === "placed" && <PaidBadge order={order} />],
     [
       t.prepShort,
       goods.length > 0 && (
@@ -453,7 +455,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
         {canPay && (
           <Button type="button" variant="outline" className="max-sm:px-2" aria-expanded={paying} onClick={() => setPaying((v) => !v)}>
             <Wallet className="h-4 w-4" aria-hidden="true" />
-            {t.payNow}
+            {d.payment ? t.payChange : t.payNow}
           </Button>
         )}
         <Link to={`/print/order/${order.id}`} className={cn(buttonClass("outline"), "max-sm:px-2", editable === canPay && "max-sm:col-span-2")}>
@@ -473,7 +475,7 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
           key={order.revision}
           order={order}
           onClose={() => setPaying(false)}
-          onSaved={(o) => changed(o, t.paid)}
+          onSaved={(o) => changed(o, t.paySaved(o.details.payment !== ""))}
           onError={(text) => setNotice({ kind: "err", text })}
         />
       )}

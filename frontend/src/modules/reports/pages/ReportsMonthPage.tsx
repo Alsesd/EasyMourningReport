@@ -349,9 +349,9 @@ function ProductsMatrix({ query }: { query: ReportQuery & { data?: SummaryDTO } 
   if (rows.length === 0) return <p className="py-8 text-sm text-text-muted">{uk.summary.noData}</p>;
 
   const withCalc = stores.some((s) => s.calculation_enabled);
-  const totalQuantity = rows.reduce((acc, r) => acc + (r.quantity || 0), 0);
-  const totalCalc = rows.reduce((acc, r) => acc + (r.calculation_quantity || 0), 0);
-  const storeCalcTotals = stores.map((s, i) => (s.calculation_enabled ? rows.reduce((acc, r) => acc + (r.calculation_cells?.[i] || 0), 0) : 0));
+  const totalQuantity = rows.reduce((acc, r) => acc + (r.free_price ? 0 : r.quantity || 0), 0);
+  const totalCalc = rows.reduce((acc, r) => acc + (r.free_price ? 0 : r.calculation_quantity || 0), 0);
+  const storeCalcTotals = stores.map((s, i) => (s.calculation_enabled ? rows.reduce((acc, r) => acc + (r.free_price ? 0 : r.calculation_cells?.[i] || 0), 0) : 0));
   const dash = <span className="text-text-muted/50">—</span>;
   const th = "px-3 py-2.5 text-right align-bottom text-xs font-medium leading-snug text-text-muted";
   const td = "px-3 py-2.5 text-right figure text-text-main";
@@ -365,7 +365,7 @@ function ProductsMatrix({ query }: { query: ReportQuery & { data?: SummaryDTO } 
           {row?.note && <span className="block text-xs text-text-muted">{row.note}</span>}
           <span className="block text-xs text-text-muted">
             {row ? (
-              <span className="figure">{formatCurrency(row.price_cents)} × {row.quantity}</span>
+              <span className="figure">{row.free_price ? uk.store.freeAmount : `${formatCurrency(row.price_cents)} × ${row.quantity}`}</span>
             ) : (
               <>{uk.store.quantity}: <span className="figure">{totalQuantity}</span></>
             )}
