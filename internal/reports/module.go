@@ -26,6 +26,21 @@ var Module = core.Module{
 		{Code: SettingsManage, Label: "Налаштування звітів підрозділів", Scope: "platform",
 			Description: "Вмикати режим «По розрахунку» для окремих підрозділів."},
 	},
+	AccessAreas: []core.AccessArea{
+		{Key: "reports.own", Label: "Звіт свого підрозділу", Description: "Щоденний звіт підрозділу.",
+			Levels: []core.AccessLevel{{Key: "submit", Label: "Заповнення", Codes: []string{Submit},
+				Description: "Заповнювати й надсилати щоденний звіт свого підрозділу."}}},
+		{Key: "reports.all", Label: "Звіти всіх підрозділів", Description: "Звіти за дні й місяці та зведення.",
+			Levels: []core.AccessLevel{{Key: "review", Label: "Контроль", Codes: []string{Review},
+				Description: "Переглядати звіти всіх підрозділів, вивантажувати Excel, блокувати й розблоковувати звіти."}}},
+		{Key: "reports.catalog", Label: "Товари й налаштування", Description: "Каталог товарів, ціни та режими звітів.",
+			Levels: []core.AccessLevel{
+				{Key: "products", Label: "Товари й ціни", Codes: []string{CatalogManage},
+					Description: "Додавати товари, змінювати ціни, імпортувати з Excel."},
+				{Key: "full", Label: "Товари, ціни й налаштування", Codes: []string{CatalogManage, SettingsManage},
+					Description: "Товари й ціни, а також режим «По розрахунку» для окремих підрозділів."},
+			}},
+	},
 	AuditActions: []string{
 		"збережено звіт", "надіслано звіт", "заблоковано звіт", "розблоковано звіт",
 		"збережено звіт за день", "надіслано звіт за день", "заблоковано звіт за день", "розблоковано звіт за день",
