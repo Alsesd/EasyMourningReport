@@ -14,7 +14,7 @@ This document records the current browser behavior and points to the code that o
 | Biometric sign-in offer after the first password sign-in; passkey sign-in on the login page | `frontend/src/platform/account/BiometricOffer.tsx`, `frontend/src/platform/auth/passkeys.ts`, `biometricPref.ts`, `LoginPage.tsx` |
 | First-sign-in device setup (notifications permission, install prompt) and Web Push registration | `frontend/src/platform/device/DeviceSetup.tsx`, `push.ts`, `installPrompt.ts`, `service worker internal/assets/static/sw.js` |
 | Notification bell: anchored panel (bottom sheet on phones), list, device switch row, test notification | `frontend/src/platform/notifications/NotificationBell.tsx`, `frontend/src/ui/Popover.tsx` |
-| Dialogs (centred modal / phone bottom sheet), confirmations, loading skeletons, empty states | `frontend/src/ui/Dialog.tsx`, `ConfirmDialog.tsx`, `Skeleton.tsx`, `EmptyState.tsx`, `.dialog-panel` in `frontend/src/app/index.css` |
+| Dialogs (centred modal / phone bottom sheet), confirmations, loading skeletons | `frontend/src/ui/Dialog.tsx`, `ConfirmDialog.tsx`, `Skeleton.tsx`, `.dialog-panel` in `frontend/src/app/index.css` |
 | Interface scale and theme menu («Вигляд») | `frontend/src/platform/theme/ThemeContext.tsx`, `uiScale.ts` |
 | Module registry (routes, nav, settings, landing) | `frontend/src/app/registry.ts`, `frontend/src/platform/modules.ts`, `frontend/src/modules/index.ts` |
 | Same-origin request behavior and structured API errors | `frontend/src/platform/api/client.ts` |
