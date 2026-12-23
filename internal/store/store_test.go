@@ -531,7 +531,9 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		return out
 	}
 	want := map[string][]string{
-		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details", "client_key"},
+		"orders":           {"id", "organisation_id", "status", "service_date", "deceased", "notes", "military", "booking", "hold_until", "revision", "created_by_id", "created_by_name", "updated_by_name", "created_at", "updated_at", "placed_at", "details", "client_key", "reserved", "short"},
+		"order_providers":  {"id", "name", "archived"},
+		"order_numbering":  {"organisation_id", "auto", "prefix", "next"},
 		"order_items":      {"id", "order_id", "position", "kind", "product_id", "name", "unit_price_cents", "quantity", "ready_by", "prepared_at", "prepared_by_name"},
 		"order_events":     {"id", "order_id", "at", "user_id", "user_name", "kind", "note", "lines"},
 		"transport_holds":  {"id", "ref", "organisation_id", "service_date", "part", "car_id", "place_id", "start_at", "end_at", "until"},
@@ -590,12 +592,12 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 	}
 	check(s, "first order-desk release")
 	var deceased, details, key string
-	var rev int
-	if err := s.R.QueryRow("SELECT deceased, revision, details, client_key FROM orders").Scan(&deceased, &rev, &details, &key); err != nil {
+	var rev, reserved, short int
+	if err := s.R.QueryRow("SELECT deceased, revision, details, client_key, reserved, short FROM orders").Scan(&deceased, &rev, &details, &key, &reserved, &short); err != nil {
 		t.Fatal(err)
 	}
-	if deceased != "Старий запис" || rev != 3 || details != "{}" || key != "" {
-		t.Fatalf("old order row: %q %d %q %q", deceased, rev, details, key)
+	if deceased != "Старий запис" || rev != 3 || details != "{}" || key != "" || reserved != 0 || short != 0 {
+		t.Fatalf("old order row: %q %d %q %q %d %d", deceased, rev, details, key, reserved, short)
 	}
 }
 

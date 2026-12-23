@@ -28,6 +28,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",
@@ -72,6 +73,7 @@
           ],
           "permissions": [
             "management.dashboard.view",
+            "orders.settings.manage",
             "orders.view_all",
             "platform.audit.view",
             "platform.organisations.manage",

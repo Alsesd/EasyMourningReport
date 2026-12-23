@@ -149,6 +149,17 @@ type StateTrip struct {
 	CarLabel   string
 }
 
+// RitualEntry is one use of a hall or a morgue in the provider's schedule, whatever it comes from: a booked client order
+// (State.Ref names it), an order made in the provider's own form (no ref), or a hold or reservation (Hold). State.Ritual
+// is always set. The reader decides whose names it may show.
+type RitualEntry struct {
+	State    BookingState
+	OrgID    int64
+	OrgName  string
+	Deceased string // empty for holds: the asking module knows whom its order is for
+	Hold     bool
+}
+
 // Bookings is what the owner of cars and places offers to other modules.
 type Bookings interface {
 	// Availability lists the day's places and cars; exclude is the asking order (its own hold/booking is Mine);
@@ -157,7 +168,10 @@ type Bookings interface {
 	// Hold reserves the request's place and cars until now+HoldLength, replacing the ref's earlier hold. A taken
 	// resource returns *BookingConflict and holds nothing.
 	Hold(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) (until time.Time, err error)
-	// Release drops the ref's hold (no error when there is none).
+	// Reserve keeps only the request's ritual place, until the end of the service date, replacing the ref's earlier hold.
+	// Cars are never kept this long: a held car refuses everybody, a military order included.
+	Reserve(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) (until time.Time, err error)
+	// Release drops the ref's hold or reservation (no error when there is none).
 	Release(ctx context.Context, tx *sql.Tx, ref BookingRef) error
 	// Confirm books the request with every normal check (a taken resource: *BookingConflict) and drops the hold.
 	Confirm(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) error
@@ -166,6 +180,9 @@ type Bookings interface {
 	Amend(ctx context.Context, tx *sql.Tx, req BookingRequest, reason string, now time.Time) ([]string, error)
 	// Cancel cancels a confirmed booking.
 	Cancel(ctx context.Context, tx *sql.Tx, ref BookingRef, reason string, by *Caller, ip string, now time.Time) error
-	// State reads the live bookings of refs (missing refs are absent from the map).
+	// Rituals lists every use of the halls and morgues with a service date in [from, to], from whatever source.
+	Rituals(ctx context.Context, q Querier, from, to string, now time.Time) ([]RitualEntry, error)
+	// State reads the live bookings of refs (missing refs are absent from the map). A hold comes with Status "hold" and
+	// the place it keeps.
 	State(ctx context.Context, q Querier, refs []BookingRef, now time.Time) (map[BookingRef]BookingState, error)
 }

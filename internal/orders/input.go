@@ -25,6 +25,10 @@ type Input struct {
 	// ClientKey names a new draft on the device that creates it, so a retried create (the first reached the server
 	// but its reply was lost) returns that draft instead of making a second one. Only POST /orders/drafts reads it.
 	ClientKey string `json:"client_key"`
+	// Reserve, on a new draft, books its slot ahead in the same step (POST /orders/drafts only).
+	Reserve bool `json:"reserve"`
+	// Partial, on «Готово», places a short order: what is still missing is reminded of instead of refused.
+	Partial bool `json:"partial"`
 }
 
 // ItemIn is a line as the desk sends it: the product and the quantity; the name and the price come from the
@@ -147,63 +151,70 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	return n, nil
 }
 
-// Problem is something that keeps a draft from «Готово» (shown on the field; autosave never refuses for it).
+// Problem is something that keeps a draft from «Готово» (shown on the field; autosave never refuses for it). Later
+// marks what a short order may leave for afterwards (see short.go).
 type Problem struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
+	Later   bool   `json:"later"`
 }
 
 func problems(o Order) []Problem {
 	out := []Problem{}
 	if o.Deceased == "" {
-		out = append(out, Problem{"deceased", "Вкажіть ПІБ померлого"})
+		out = append(out, Problem{"deceased", "Вкажіть ПІБ померлого", true})
 	}
 	if o.Details.Customer == "" {
-		out = append(out, Problem{"details.customer", "Вкажіть замовника"})
+		out = append(out, Problem{"details.customer", "Вкажіть замовника", true})
 	}
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
-			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: ціни немає в каталозі"})
+			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: ціни немає в каталозі", false})
 		}
 	}
-	b := o.Booking
+	return append(out, bookingProblems(o.Booking)...)
+}
+
+// bookingProblems is what the choice of the hall and the cars still lacks to be booked.
+func bookingProblems(b Booking) []Problem {
+	var out []Problem
 	if r := b.Ritual; r != nil {
 		if r.PlaceID == 0 {
-			out = append(out, Problem{"booking.ritual.place_id", "Оберіть місце прощання"})
+			out = append(out, Problem{"booking.ritual.place_id", "Оберіть місце прощання", true})
 		}
 		if r.Start == "" {
-			out = append(out, Problem{"booking.ritual.start", "Оберіть час прощання"})
+			out = append(out, Problem{"booking.ritual.start", "Оберіть час прощання", true})
 		}
 	}
 	if r := b.Ritual; r != nil && b.Delivery == nil && b.Carriers == nil {
-		out = append(out, Problem{"booking", "Прощання без транспорту: додайте доставку або винос"})
+		out = append(out, Problem{"booking", "Прощання без транспорту: додайте доставку або винос", true})
 	}
 	if d := b.Delivery; d != nil {
 		if d.PlaceID == 0 && d.Departure == "" {
-			out = append(out, Problem{"booking.delivery.departure", "Звідки забрати померлого"})
+			out = append(out, Problem{"booking.delivery.departure", "Звідки забрати померлого", true})
 		}
 		if d.Time == "" {
-			out = append(out, Problem{"booking.delivery.time", "Вкажіть час доставки"})
+			out = append(out, Problem{"booking.delivery.time", "Вкажіть час доставки", true})
 		}
 		if d.CarID == 0 {
-			out = append(out, Problem{"booking.delivery.car_id", "Оберіть авто для доставки"})
+			out = append(out, Problem{"booking.delivery.car_id", "Оберіть авто для доставки", true})
 		}
 		if b.Ritual == nil && d.Destination == "" {
-			out = append(out, Problem{"booking.delivery.destination", "Куди доставити"})
+			out = append(out, Problem{"booking.delivery.destination", "Куди доставити", true})
 		}
 	}
 	if c := b.Carriers; c != nil {
 		if c.Count == 0 {
-			out = append(out, Problem{"booking.carriers.count", "Скільки носіїв: 4 або 6"})
+			out = append(out, Problem{"booking.carriers.count", "Скільки носіїв: 4 або 6", true})
 		}
 		if c.FinalKind == "" || c.PlaceID == 0 {
-			out = append(out, Problem{"booking.carriers.final", "Оберіть кладовище або морг (кремація)"})
+			out = append(out, Problem{"booking.carriers.final", "Оберіть кладовище або морг (кремація)", true})
 		}
 		if c.CarID == 0 && !(b.SameCar && b.Delivery != nil) {
-			out = append(out, Problem{"booking.carriers.car_id", "Оберіть авто для виносу"})
+			out = append(out, Problem{"booking.carriers.car_id", "Оберіть авто для виносу", true})
 		}
 		if b.Ritual == nil && c.Time == "" {
-			out = append(out, Problem{"booking.carriers.time", "Вкажіть час виносу"})
+			out = append(out, Problem{"booking.carriers.time", "Вкажіть час виносу", true})
 		}
 	}
 	return out

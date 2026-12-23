@@ -67,6 +67,8 @@ type Order struct {
 	Military                     bool
 	Booking                      Booking
 	HoldUntil                    int64
+	Reserved                     bool // booked ahead: HoldUntil is the end of the service date (see reserve.go)
+	Short                        bool // placed with parts still to fill in (see short.go)
 	Revision                     int64
 	CreatedByID                  int64
 	CreatedByName                string

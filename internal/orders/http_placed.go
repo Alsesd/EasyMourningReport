@@ -36,7 +36,7 @@ func (a *api) listPlaced(w http.ResponseWriter, r *http.Request, c *core.Caller)
 		return err
 	}
 	action := pm.String("status") == "action"
-	if action { // whatever the week shown: a refused booking next month needs the desk today
+	if action { // whatever the week shown: a refused booking or an unfinished order next month needs the desk today
 		today := a.Now().In(a.zone())
 		from, to = today.Format("2006-01-02"), today.AddDate(1, 0, 0).Format("2006-01-02")
 	}
@@ -53,7 +53,7 @@ func (a *api) listPlaced(w http.ResponseWriter, r *http.Request, c *core.Caller)
 		return err
 	}
 	if action {
-		out = slices.DeleteFunc(out, func(d orderDTO) bool { return d.Transport == nil || !d.Transport.NeedsAction })
+		out = slices.DeleteFunc(out, func(d orderDTO) bool { return !d.Short && (d.Transport == nil || !d.Transport.NeedsAction) })
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].ServiceDate != out[j].ServiceDate {
@@ -78,9 +78,6 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		return err
 	}
 	reason := strings.TrimSpace(in.Reason)
-	if n := utf8.RuneCountInString(reason); n < 3 || n > 500 {
-		return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "reason"}, Msg: "Причина коригування — від 3 до 500 символів", Type: "value_error"}}}
-	}
 	cat, err := a.catalog(r.Context())
 	if err != nil {
 		return err
@@ -97,20 +94,47 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if err := checkRevision(o, in.Revision, a.zone()); err != nil {
 			return err
 		}
+		// Filling in what a short order left out is no correction: it needs no reason.
+		filling := o.Short && reason == ""
+		if n := utf8.RuneCountInString(reason); !filling && (n < 3 || n > 500) {
+			return core.ValidationError{Errs: []core.FieldError{{Loc: []any{"body", "reason"}, Msg: "Причина коригування — від 3 до 500 символів", Type: "value_error"}}}
+		}
+		booked, err := a.booked(r.Context(), tx, o)
+		if err != nil {
+			return err
+		}
 		n, err := apply(o, in, cat)
 		if err != nil {
 			return err
 		}
-		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+		if err := a.checkChoices(r.Context(), tx, &n, o); err != nil {
 			return err
 		}
-		if ps := problems(n); len(ps) > 0 {
+		if ps := correctionProblems(o, n, booked); len(ps) > 0 {
 			return problemsError(ps)
+		}
+		if n.Details.ContractNo != o.Details.ContractNo {
+			if err := checkNumber(r.Context(), tx, n); err != nil {
+				return err
+			}
 		}
 		now := a.Now()
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
+		case o.Short && !booked:
+			// Its transport was never booked: book it now that the choice is complete, else keep the hall.
+			if a.Bookings == nil {
+				return errNoBook
+			}
+			if err := a.bookOrKeep(r.Context(), tx, n, c, ip, now); err != nil {
+				return err
+			}
+			if bookable(n) {
+				lines = append(lines, "Заброньовано транспорт")
+			} else if !sameBooking(o.Booking, n.Booking) {
+				lines = append(lines, "Прощання й транспорт: вибір змінено, ще не заброньовано")
+			}
 		case !in.Rebook && !transportChanged(o, n):
 			// Goods, services or contract fields only: transport is not asked, so a dispatcher's later changes
 			// (another car, a moved time) stay as they are, and an order already on the road can still be corrected.
@@ -141,15 +165,31 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if err := saveOrder(r.Context(), tx, &n, c.DisplayName(), now); err != nil {
 			return err
 		}
-		if err := addEvent(r.Context(), tx, id, now, c, "correction", reason, lines); err != nil {
+		if n.Short && len(missing(n)) == 0 {
+			if err := setShort(r.Context(), tx, id, false); err != nil {
+				return err
+			}
+		}
+		kind := "correction"
+		if filling {
+			kind = "filled"
+		}
+		if err := addEvent(r.Context(), tx, id, now, c, kind, reason, lines); err != nil {
 			return err
 		}
-		return a.Audit(tx, ip, c, "скориговано замовлення", core.JoinNames("№"+strconv.FormatInt(id, 10), n.Deceased, reason))
+		return a.Audit(tx, ip, c, "скориговано замовлення", core.JoinNames("№"+strconv.FormatInt(id, 10), n.Deceased, orElse(reason, "доповнено")))
 	})
 	if err != nil {
 		return err
 	}
 	return a.one(r.Context(), w, http.StatusOK, id, c, nil)
+}
+
+func orElse(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }
 
 // transportChanged reports whether a correction changes anything the transport booking carries (see request).
@@ -187,7 +227,7 @@ func (a *api) cancel(w http.ResponseWriter, r *http.Request, c *core.Caller) err
 				return bookingErr(err)
 			}
 		}
-		if _, err := tx.ExecContext(r.Context(), "UPDATE orders SET status = ?, revision = revision + 1, updated_by_name = ?, updated_at = ? WHERE id = ?",
+		if _, err := tx.ExecContext(r.Context(), "UPDATE orders SET status = ?, reserved = 0, short = 0, hold_until = 0, revision = revision + 1, updated_by_name = ?, updated_at = ? WHERE id = ?",
 			Cancelled, c.DisplayName(), now.Unix(), id); err != nil {
 			return err
 		}

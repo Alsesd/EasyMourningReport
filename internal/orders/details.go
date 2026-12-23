@@ -15,6 +15,11 @@ import (
 // are filled on the printout from the booking (the delivery's pickup, the ritual). The printed contract is rendered by
 // the browser from the order.
 type Details struct {
+	// The private ritual provider the order comes from (order_providers), chosen by id; its name is kept as it was then.
+	ProviderID int64  `json:"provider_id"`
+	Provider   string `json:"provider"`
+	// Contact is a phone or a person to call: enough to book a slot ahead. Not printed.
+	Contact     string `json:"contact"`
 	ContractNo  string `json:"contract_no"` // the number written on the paper contract («ДОГОВІР-ЗАМОВЛЕННЯ № …»)
 	Customer    string `json:"customer"`    // Замовник: ПІБ
 	Certificate string `json:"certificate"` // свідоцтво про смерть: номер, дата видачі, ким видано
@@ -62,6 +67,10 @@ func (d Details) clean(errs *fieldErrs) Details {
 		}
 	}
 	text("contract_no", &d.ContractNo, 20)
+	text("contact", &d.Contact, 100)
+	if d.ProviderID < 0 {
+		errs.add("Оберіть службу зі списку", "details", "provider_id")
+	}
 	text("customer", &d.Customer, 200)
 	text("certificate", &d.Certificate, 300)
 	if d.CemeteryID < 0 {
@@ -122,6 +131,8 @@ var detailLabels = []struct {
 	get   func(Details) string
 }{
 	{"№ договору", func(d Details) string { return d.ContractNo }},
+	{"Приватна служба", func(d Details) string { return d.Provider }},
+	{"Контакт", func(d Details) string { return d.Contact }},
 	{"Замовник", func(d Details) string { return d.Customer }},
 	{"Свідоцтво про смерть", func(d Details) string { return d.Certificate }},
 	{"Кладовище", func(d Details) string { return d.Cemetery }},
@@ -176,6 +187,14 @@ func detailDiff(a, b Details) []string {
 		}
 	}
 	return out
+}
+
+// checkChoices checks what is chosen from the lists of other tables: the cemetery and the private provider.
+func (a *api) checkChoices(ctx context.Context, tx *sql.Tx, n *Order, old Order) error {
+	if err := checkProvider(ctx, tx, &n.Details, old.Details); err != nil {
+		return err
+	}
+	return a.checkCemetery(ctx, tx, n, old)
 }
 
 // checkCemetery checks the chosen cemetery against the registered places (through the transport contract) and keeps

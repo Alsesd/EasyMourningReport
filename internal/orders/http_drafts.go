@@ -19,13 +19,9 @@ func (a *api) listDrafts(w http.ResponseWriter, r *http.Request, c *core.Caller)
 	if err != nil {
 		return err
 	}
-	cat, err := a.catalog(r.Context())
+	out, err := a.dtos(r.Context(), list, c)
 	if err != nil {
 		return err
-	}
-	out := make([]orderDTO, 0, len(list))
-	for _, o := range list {
-		out = append(out, a.dto(o, nil, cat, c))
 	}
 	core.WriteJSON(w, http.StatusOK, map[string]any{"items": out})
 	return nil
@@ -69,10 +65,13 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 				if err != nil {
 					return err
 				}
-				if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+				if err := a.checkChoices(r.Context(), tx, &n, o); err != nil {
 					return err
 				}
-				return saveOrder(r.Context(), tx, &n, c.DisplayName(), now)
+				if err := saveOrder(r.Context(), tx, &n, c.DisplayName(), now); err != nil || !in.Reserve {
+					return err
+				}
+				return a.reserve(r.Context(), tx, n, c, ip, now)
 			} else if !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -89,7 +88,7 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 		if err != nil {
 			return err
 		}
-		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+		if err := a.checkChoices(r.Context(), tx, &n, o); err != nil {
 			return err
 		}
 		if err := saveOrder(r.Context(), tx, &n, c.DisplayName(), now); err != nil {
@@ -97,6 +96,12 @@ func (a *api) createDraft(w http.ResponseWriter, r *http.Request, c *core.Caller
 		}
 		if err := addEvent(r.Context(), tx, id, now, c, "created", "", nil); err != nil {
 			return err
+		}
+		if in.Reserve {
+			if err := a.reserve(r.Context(), tx, n, c, ip, now); err != nil {
+				return err
+			}
+			return a.Audit(tx, ip, c, "заброньовано час наперед", core.JoinNames("№"+strconv.FormatInt(id, 10), who(n), n.ServiceDate, n.Booking.Ritual.Start))
 		}
 		return a.Audit(tx, ip, c, "створено чернетку замовлення", "№"+strconv.FormatInt(id, 10))
 	})
@@ -120,7 +125,8 @@ func (a *api) saveDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) 
 	if err != nil {
 		return err
 	}
-	dropped := false
+	ip := a.ClientIP(r)
+	dropped, note := false, ""
 	err = a.Write(r.Context(), func(tx *sql.Tx) error {
 		o, err := writable(r.Context(), tx, c, id)
 		if err != nil {
@@ -136,12 +142,16 @@ func (a *api) saveDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) 
 		if err != nil {
 			return err
 		}
-		if err := a.checkCemetery(r.Context(), tx, &n, o); err != nil {
+		if err := a.checkChoices(r.Context(), tx, &n, o); err != nil {
 			return err
 		}
 		now := a.Now()
 		bookingChanged := !sameBooking(o.Booking, n.Booking) || o.ServiceDate != n.ServiceDate
-		if bookingChanged && o.HoldUntil > now.Unix() && a.Bookings != nil {
+		if bookingChanged && o.Reserved && o.HoldUntil > now.Unix() {
+			if note, dropped, err = a.moveReservation(r.Context(), tx, o, n, c, ip, now); err != nil {
+				return err
+			}
+		} else if bookingChanged && o.HoldUntil > now.Unix() && a.Bookings != nil {
 			if err := a.Bookings.Release(r.Context(), tx, o.Ref()); err != nil {
 				return err
 			}
@@ -158,7 +168,7 @@ func (a *api) saveDraft(w http.ResponseWriter, r *http.Request, c *core.Caller) 
 	if err != nil {
 		return err
 	}
-	return a.one(r.Context(), w, http.StatusOK, id, c, func(d *orderDTO) { d.HoldDropped = dropped })
+	return a.one(r.Context(), w, http.StatusOK, id, c, func(d *orderDTO) { d.HoldDropped, d.ReserveNote = dropped, note })
 }
 
 func (a *api) hold(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
@@ -180,11 +190,14 @@ func (a *api) hold(w http.ResponseWriter, r *http.Request, c *core.Caller) error
 			return errNotDraft
 		}
 		now := a.Now()
+		if o.Reserved && o.HoldUntil > now.Unix() {
+			return core.HTTPError{Status: 409, Detail: "Час уже заброньовано до дня обряду."}
+		}
 		until, err := a.Bookings.Hold(r.Context(), tx, request(o, c, ip), now)
 		if err != nil {
 			return bookingErr(err)
 		}
-		if _, err := tx.ExecContext(r.Context(), "UPDATE orders SET hold_until = ? WHERE id = ?", until.Unix(), id); err != nil {
+		if _, err := tx.ExecContext(r.Context(), "UPDATE orders SET hold_until = ?, reserved = 0 WHERE id = ?", until.Unix(), id); err != nil {
 			return err
 		}
 		note := "до " + a.hhmm(until.Unix())
@@ -221,7 +234,7 @@ func (a *api) release(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		if o.HoldUntil == 0 {
 			return nil
 		}
-		if _, err := tx.ExecContext(r.Context(), "UPDATE orders SET hold_until = 0 WHERE id = ?", id); err != nil {
+		if err := setReserved(r.Context(), tx, id, false, 0); err != nil {
 			return err
 		}
 		return addEvent(r.Context(), tx, id, a.Now(), c, "hold_released", "Бронь знято", nil)
@@ -270,27 +283,39 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request, c *core.Caller) e
 		if err := checkRevision(o, in.Revision, a.zone()); err != nil {
 			return err
 		}
-		if ps := problems(o); len(ps) > 0 {
+		ps := problems(o)
+		if in.Partial {
+			ps = shortProblems(o)
+		}
+		if len(ps) > 0 {
 			return problemsError(ps)
 		}
 		now := a.Now()
+		if err := giveNumber(r.Context(), tx, &o); err != nil {
+			return err
+		}
+		o.Short = in.Partial
+		o.Short = o.Short && len(missing(o)) > 0
 		if !o.Booking.Empty() {
 			if a.Bookings == nil {
 				return errNoBook
 			}
-			if err := a.Bookings.Confirm(r.Context(), tx, request(o, c, ip), now); err != nil {
-				return bookingErr(err)
+			if err := a.bookOrKeep(r.Context(), tx, o, c, ip, now); err != nil {
+				return err
 			}
+		} else if err := setReserved(r.Context(), tx, id, false, 0); err != nil {
+			return err
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE orders SET status = ?, placed_at = ?, hold_until = 0, revision = revision + 1,
-			updated_by_name = ?, updated_at = ? WHERE id = ?`, Placed, now.Unix(), c.DisplayName(), now.Unix(), id); err != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE orders SET status = ?, placed_at = ?, short = ?, details = json_set(details, '$.contract_no', ?),
+			revision = revision + 1, updated_by_name = ?, updated_at = ? WHERE id = ?`, Placed, now.Unix(), core.BoolInt(o.Short), o.Details.ContractNo,
+			c.DisplayName(), now.Unix(), id); err != nil {
 			return err
 		}
 		_, _, total := o.Sums()
 		if err := addEvent(r.Context(), tx, id, now, c, "placed", Money(total), nil); err != nil {
 			return err
 		}
-		return a.Audit(tx, ip, c, "оформлено замовлення", core.JoinNames("№"+strconv.FormatInt(id, 10), o.Deceased, o.ServiceDate, Money(total)))
+		return a.Audit(tx, ip, c, "оформлено замовлення", core.JoinNames("№"+strconv.FormatInt(id, 10), contractMark(o), o.Deceased, o.ServiceDate, Money(total)))
 	})
 	if err != nil {
 		return err

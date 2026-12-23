@@ -125,6 +125,9 @@ func (a *api) contractXLSX(d orderDTO) ([]byte, error) {
 		b.text("A1:D1", "Замовлення в програмі № "+strconv.FormatInt(d.ID, 10), b.style(styleOpts{size: 8, color: "808080"}))
 	}
 	b.text("M1", "Стіл замовлень", b.style(styleOpts{align: "right"}))
+	if det.Provider != "" { // whose order it is, above everything else
+		b.text("E1:L1", det.Provider, b.style(styleOpts{size: 12, bold: true, align: "right"}))
+	}
 	b.text("A2:I2", "ДОГОВІР-ЗАМОВЛЕННЯ №", b.style(styleOpts{size: 12, bold: true, align: "right"}))
 	b.text("J2:L2", det.ContractNo, b.style(styleOpts{size: 12, bold: true, line: true}))
 	b.text("A3:N3", "на організацію та проведення поховання", b.style(styleOpts{size: 12, bold: true, align: "center"}))
