@@ -39,7 +39,7 @@ type: project
   (submitted, accepted, in_progress, bumped) vs «Закриті». Stored status codes unchanged; `in_progress` reads «В дорозі».
   Saving an order for another day jumps to that day. Open question for the user: a stored «оформлено/оплачено» status.
   Daily reminder (`DailyReminder`) to desks without an order for tomorrow. **Owner (2026-11-07): there is no 15:00 cutoff for orders**; `REMINDER_AT` (default 14:30) is just the reminder time. Never block late orders.
-- **transport v2** (2026-11-08, plan `.claude/plans/transport-cargo.md` + its "Deviations / amendments"): tabs Замовлення/Продукція/Рейси/
+- **transport v2** (2026-11-08; not built: `.claude/plans/open-items.md`): tabs Замовлення/Продукція/Рейси/
   Автопарк. Fleet `transport_cars` (plate normalised: Latin lookalikes -> Cyrillic, standard `АА 1234 ВВ`, else `nonstandard`;
   `Startup` backfills plates from old orders insert-only). **Desk car REQUIRED on orders** (owner), picked from the fleet;
   carriers default «Той самий автомобіль»; dispatcher reassigns car/time/stops (`/assignment`); `car_required` 409 guard on
@@ -50,7 +50,7 @@ type: project
   route, planned->in_progress->done|cancelled, editable while planned; car lock covers orders+runs; military never takes a
   run's car. Desk sees only its own stops/manifest of a run. No new permission codes; no 15:00 cutoff. Demo fleet: АА 1234 ВВ,
   ВС 5678 АА, КА 0101 КК, ЗСУ1234. Docs: `docs/modules/transport.md`, uk manual posibnyk/04, 05.
-- **transport v3** (2026-12-06, owner request; contract `.claude/plans/transport-timesheet.md` + its Deviations): tabs
+- **transport v3** (2026-12-06, owner request; docs/modules/transport.md): tabs
   Замовлення/Графік/Продукція/Рейси/Автопарк/Місця. **Places** `transport_places` (mourning_house/morgue/cemetery, unique
   name per kind, never deleted, only deactivated; «Місця» tab = manage; demo seeds 2 halls, 2 morgues, 3 cemeteries).
   **Ritual** (optional, between delivery and carriers): hall or morgue + start, **1 h** (`RitualLength`), must end by 24:00;
@@ -68,7 +68,7 @@ type: project
   змінено». `core.Module.Overview` got `now` (business zone). e2e covers ritual order, timesheet, hall refusal, places.
 - **Notifications** (platform): `notifications` table, `platform.Notify/Recipients`, API list/read/read-all (own rows only);
   scheduler `web.RunScheduler` runs module reminders at `REMINDER_AT` (default 14:30) in `APP_TIMEZONE` (Europe/Kyiv),
-  prunes old rows. Frontend bell polls every 20 s; device notifications go through the service worker (new Notification() throws on Android). **Web Push** (platform/webpush.go, web/push.go, sw.js): VAPID key in `<data>/vapid.key`, `push_subscriptions` table, dispatcher polls `pushed_at=0` every 3 s outside the write tx, stale rows (>10 min) retired unsent, allowlist of push hosts. `DeviceSetup` (first sign-in) asks notifications + install; shares a dialog slot with BiometricOffer. Real phone delivery was NOT tested in the sandbox.
+  prunes old rows. Frontend bell polls every 20 s; device notifications go through the service worker (new Notification() throws on Android). **Web Push** (platform/webpush.go, web/push.go, sw.js): VAPID key in `<data>/vapid.key`, `push_subscriptions` table, dispatcher polls `pushed_at=0` every 3 s outside the write tx, stale rows (>10 min) retired unsent, allowlist of push hosts. `DeviceSetup` (first sign-in) asks notifications + install; shares a dialog slot with BiometricOffer. Real phone delivery was NOT tested in the sandbox. The permission is one shared store (`device/permission.ts`); a new interface = a new worker (server stamps sw.js with `LEGKYI_BUILD`), never `skipWaiting` on install: the page offers «Оновити». Taps reach the page as `legkyi:open` messages (`device/worker.ts`, `AppNotices`). Urgent push kinds: `core.Module.UrgentKinds`.
 - **Backups** (store): UTC names `reports-YYYYMMDD-HHMMSSZ[-tag].db`, ordered by time in name; change detection by content
   fingerprint excluding volatile tables (sessions, devices, passkeys, notifications); snapshots (downloads) capped at 10
   outside `BACKUP_KEEP`; per-copy download endpoint validates names against the list.

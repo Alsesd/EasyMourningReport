@@ -1,7 +1,7 @@
 /**
  * On a device that has not decided yet: one dialog that offers the two things the browser only does after a tap,
  * device notifications and installing the app. It waits until the person has started working (a second page, or a few
- * minutes in the app), never over the landing page. Each button calls the browser directly from its click
+ * minutes in the app) and is not in the middle of something, never over the landing page. Each button calls the browser directly from its click
  * (no await before the call), and the two are never chained on one click. "Later" asks again after a week.
  */
 
@@ -12,7 +12,10 @@ import { useAuth } from "@/platform/auth/AuthContext";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { useDialogSlot } from "@/platform/device/dialogSlot";
 import { canPromptInstall, isIosTab, isStandalone, promptInstall, subscribeInstall } from "@/platform/device/installPrompt";
-import { notificationPermission, notificationsSupported } from "@/platform/device/notify";
+import { showAppBadge } from "@/platform/device/appBadge";
+import { AppNotices } from "@/platform/device/AppNotices";
+import { useQuietMoment } from "@/platform/device/interruption";
+import { askNotificationPermission, useNotificationPermission } from "@/platform/device/permission";
 import { syncPushSubscription } from "@/platform/device/push";
 import { Button } from "@/ui/Button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/Dialog";
@@ -62,10 +65,10 @@ function useSettledIn(active: boolean): boolean {
 }
 
 export function DeviceSetup() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading, connectionError } = useAuth();
   const settled = useSettledIn(isAuthenticated);
   const installable = useSyncExternalStore(subscribeInstall, canPromptInstall, () => false);
-  const [permission, setPermission] = useState(notificationPermission);
+  const permission = useNotificationPermission();
   const [skipped, setSkipped] = useState(laterActive);
   const [installed, setInstalled] = useState(isStandalone);
 
@@ -75,20 +78,21 @@ export function DeviceSetup() {
     return () => window.removeEventListener("appinstalled", done);
   }, []);
 
-  // With notifications allowed, register this browser for Web Push (on every signed-in load: subscriptions rotate).
+  const signedOut = !isAuthenticated && !isLoading && !connectionError;
+  useEffect(() => {
+    if (signedOut) showAppBadge(0);
+  }, [signedOut]);
+
+  // With notifications allowed (here, in the bell or in the phone's settings), register this browser for Web Push (on every signed-in load: subscriptions rotate).
   useEffect(() => {
     if (isAuthenticated && permission === "granted") syncPushSubscription().catch(() => undefined);
   }, [isAuthenticated, permission]);
 
-  const needNotifications = notificationsSupported() && permission === "default";
+  const needNotifications = permission === "default";
   const needInstall = !installed && (installable || isIosTab());
   const want = isAuthenticated && settled && !skipped && (needNotifications || needInstall);
-  const open = useDialogSlot(want);
+  const open = useDialogSlot(useQuietMoment(want));
 
-  const enable = async () => {
-    // Directly from the click: browsers (iPhone above all) ignore a request that is not.
-    setPermission(await Notification.requestPermission());
-  };
   const install = async () => {
     const outcome = await promptInstall();
     if (outcome === "accepted") setInstalled(true);
@@ -99,47 +103,50 @@ export function DeviceSetup() {
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && later()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t.title}</DialogTitle>
-          <DialogDescription>{t.text}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-5">
-          {needNotifications && (
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold text-text-main">{t.notificationsTitle}</h3>
-              <p className="text-sm text-text-muted">{t.notificationsText}</p>
-              <Button variant="primary" onClick={() => void enable()}>
-                <Bell className="mr-2 h-4 w-4" aria-hidden="true" />
-                {t.enableNotifications}
-              </Button>
-            </section>
-          )}
-          {needInstall && (
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold text-text-main">{t.installTitle}</h3>
-              <p className="text-sm text-text-muted">{installable ? t.installText : t.installIos}</p>
-              {installable ? (
-                <Button variant={needNotifications ? "outline" : "primary"} onClick={() => void install()}>
-                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
-                  {t.installApp}
+    <>
+      <AppNotices />
+      <Dialog open={open} onOpenChange={(o) => !o && later()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t.title}</DialogTitle>
+            <DialogDescription>{t.text}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-5">
+            {needNotifications && (
+              <section className="space-y-2">
+                <h3 className="text-sm font-semibold text-text-main">{t.notificationsTitle}</h3>
+                <p className="text-sm text-text-muted">{t.notificationsText}</p>
+                <Button variant="primary" onClick={() => void askNotificationPermission()}>
+                  <Bell className="mr-2 h-4 w-4" aria-hidden="true" />
+                  {t.enableNotifications}
                 </Button>
-              ) : (
-                <p className="flex items-center gap-2 text-sm font-medium text-text-main">
-                  <Share className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  {t.installIosSteps}
-                </p>
-              )}
-            </section>
-          )}
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" onClick={later}>
-            {t.later}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+              </section>
+            )}
+            {needInstall && (
+              <section className="space-y-2">
+                <h3 className="text-sm font-semibold text-text-main">{t.installTitle}</h3>
+                <p className="text-sm text-text-muted">{installable ? t.installText : t.installIos}</p>
+                {installable ? (
+                  <Button variant={needNotifications ? "outline" : "primary"} onClick={() => void install()}>
+                    <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                    {t.installApp}
+                  </Button>
+                ) : (
+                  <p className="flex items-center gap-2 text-sm font-medium text-text-main">
+                    <Share className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {t.installIosSteps}
+                  </p>
+                )}
+              </section>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={later}>
+              {t.later}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

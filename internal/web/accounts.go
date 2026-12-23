@@ -90,6 +90,7 @@ type roleDTO struct {
 func (a *App) mountAccounts(rt *Router) {
 	all := append([]string{platform.RolesManage}, anyAccountManager...)
 	rt.Handle("GET", "/permissions", a.authed(all, a.listPermissions))
+	rt.Handle("GET", "/access-areas", a.authed(all, a.listAccessAreas))
 
 	rt.Handle("GET", "/organisations", a.authed([]string{platform.OrganisationsManage, platform.UsersManage, platform.RolesManage}, a.listOrganisations))
 	om := []string{platform.OrganisationsManage}
@@ -149,6 +150,9 @@ func (a *App) organisationDTOs(ctx context.Context, q core.Querier, only *int64)
 		counts[id] = n
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	usage, err := a.Registry.OrganisationUsage(ctx, q)
 	if err != nil {
 		return nil, err
@@ -462,6 +466,9 @@ func (a *App) userDTOs(ctx context.Context, q core.Querier, where string, args .
 		out = append(out, d)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	if len(out) == 0 {
 		return out, nil
 	}
@@ -690,7 +697,6 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 			return platform.RuleError{Msg: "Не можна вимкнути власний обліковий запис."}
 		}
 		var notes []string
-		oldLogin := user.Login
 		if user.Login != login {
 			notes = append(notes, "логін "+user.Login+" → "+login)
 		}
@@ -723,7 +729,6 @@ func (a *App) updateUser(w http.ResponseWriter, r *http.Request, p *platform.Pri
 			}
 			notes = append(notes, "ролі: "+list)
 		}
-		_ = oldLogin
 		if _, err := tx.ExecContext(ctx, "UPDATE users SET login = ?, full_name = ?, organisation_id = ?, active = ? WHERE id = ?",
 			login, name, newOrg, boolInt(active), uid); err != nil {
 			return uniqueConflict(err, "Такий логін уже існує.")
@@ -893,6 +898,9 @@ func (a *App) roleDTOs(ctx context.Context, q core.Querier, roles []platform.Rol
 		counts[id] = n
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	names := map[int64]string{}
 	rows, err = q.QueryContext(ctx, "SELECT id, name FROM organisations")
 	if err != nil {
@@ -1271,6 +1279,9 @@ func (a *App) listLogs(w http.ResponseWriter, r *http.Request, p *platform.Princ
 		d.TS = ServedTime(d.TS)
 		out = append(out, d)
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	writeJSON(w, http.StatusOK, out)
-	return rows.Err()
+	return nil
 }

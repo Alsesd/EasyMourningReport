@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { SystemMetricsDTO } from "@/platform/api/types";
 import { formatBytes } from "./BackupSection";
-import { backupTone, diskTone, formatUptime, httpTone, issues, jobTone } from "./healthStatus";
+import { backupTone, diskTone, formatUptime, httpTone, issues, jobTone, tunnelTone } from "./healthStatus";
 
 const metrics = (over: Partial<SystemMetricsDTO> = {}): SystemMetricsDTO => ({
   build: { version: "Soup.V1.5", commit: "abcd1234", built_at: "", go: "go1.25", platform: "linux/amd64", started_at: "2026-11-07T08:00:00Z", uptime_sec: 3600, vcs_commit: "", vcs_modified: false, sqlite: "3.50.0", sqlite_driver: "v1.40.0" },
@@ -76,5 +76,11 @@ describe("health status", () => {
 
   it("writes big sizes in gigabytes", () => {
     expect([512, 2048, 5 * 1024 ** 2, 15 * 1024 ** 3, 3 * 1024 ** 4].map(formatBytes)).toEqual(["512 Б", "2.0 КБ", "5.0 МБ", "15.0 ГБ", "3.0 ТБ"]);
+  });
+});
+
+describe("tunnelTone", () => {
+  it("marks running, starting and failed; anything else is neutral", () => {
+    expect(["running", "starting", "error", "stopped"].map(tunnelTone)).toEqual(["ok", "busy", "error", "idle"]);
   });
 });

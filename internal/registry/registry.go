@@ -49,6 +49,23 @@ func (r *Registry) Codes(scope string) map[string]bool {
 	return out
 }
 
+// ModuleAreas is one module's access areas.
+type ModuleAreas struct {
+	Module, Title string
+	Areas         []core.AccessArea
+}
+
+// AccessAreas lists the access areas of the installed modules, in module order.
+func (r *Registry) AccessAreas() []ModuleAreas {
+	var out []ModuleAreas
+	for _, m := range r.Modules {
+		if len(m.AccessAreas) > 0 {
+			out = append(out, ModuleAreas{m.Name, m.Title, m.AccessAreas})
+		}
+	}
+	return out
+}
+
 func (r *Registry) AuditActions() []string {
 	var seen []string
 	have := map[string]bool{}

@@ -189,6 +189,11 @@ func TestProductRequestsArePricedScopedAndDerivedFromCargo(t *testing.T) {
 	v.call(v.view, "PUT", "/api/v1/transport/orders/1/cargo", map[string]any{"lines": []any{}}, 403)
 	v.call(v.view, "POST", "/api/v1/transport/runs", map[string]any{}, 403)
 	// Edit while nothing is loaded.
+	// A form opened before someone else's change is refused instead of overwriting it.
+	if w := v.post(v.a, "PATCH", "/api/v1/transport/product-requests/"+rid, map[string]any{"need_date": day, "updated_at": "2020-01-01T00:00:00Z",
+		"items": []map[string]any{{"product_id": v.cross, "quantity": 9}}}); w.Code != 409 {
+		t.Fatalf("stale request form: %d %s", w.Code, w.Body)
+	}
 	ed := v.call(v.a, "PATCH", "/api/v1/transport/product-requests/"+rid, map[string]any{"need_date": day, "car_id": nil, "items": []map[string]any{{"product_id": v.cross, "quantity": 4}}}, 200)
 	if ed["car"] != nil || len(ed["items"].([]any)) != 1 || num(ed["total_cents"]) != 120000 {
 		t.Fatalf("edited: %v", ed)

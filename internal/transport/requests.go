@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -81,16 +82,6 @@ func (r Request) TotalCents() int64 {
 // Open reports whether the request still waits to be fully planned (the dispatcher's "unplanned" panel).
 func (r Request) Open() bool { return r.Status == RequestSubmitted || r.Status == RequestPartial }
 
-// LoadedAny reports whether any quantity of the request is on an active carrier.
-func (r Request) LoadedAny() bool {
-	for _, i := range r.Items {
-		if i.Loaded > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 var ErrRequestNotFound = errors.New("product request not found")
 
 // deriveStatus turns the stored status and the loaded quantities into the status clients see.
@@ -125,6 +116,14 @@ const requestColumns = `r.id, r.organisation_id, org.name, r.need_date, r.deceas
 	c.id, c.plate, c.nonstandard, c.label, c.active, c.created_at, r.car_plate,
 	COALESCE(r.created_by_id, 0), r.created_by_name, r.created_at, r.updated_at`
 
+// openItemsSQL is Request.Open in SQL (on product_requests r): some item is not fully loaded yet. Rejected and
+// cancelled carriers carry nothing, as in fillRequests.
+const openItemsSQL = `EXISTS (SELECT 1 FROM product_request_items i WHERE i.request_id = r.id AND i.quantity > (
+	SELECT COALESCE(SUM(c.quantity), 0) FROM transport_cargo c
+		LEFT JOIN transport_orders o ON o.id = c.order_id
+		LEFT JOIN transport_run_stops st ON st.id = c.run_stop_id LEFT JOIN transport_runs ru ON ru.id = st.run_id
+	WHERE c.item_id = i.id AND (o.status NOT IN ('rejected', 'cancelled') OR ru.status != 'cancelled')))`
+
 // LoadRequests returns the requests matching where (conditions on r., may be empty) ordered by need date, with
 // items, carriers and the derived status.
 func LoadRequests(ctx context.Context, q core.Querier, where string, args ...any) ([]Request, error) {
@@ -154,8 +153,10 @@ func LoadRequests(ctx context.Context, q core.Querier, where string, args ...any
 		return nil, err
 	}
 	rows.Close()
-	if err := fillRequests(ctx, q, out); err != nil {
-		return nil, err
+	for part := range slices.Chunk(out, 500) { // SQLite limits the variables of one statement
+		if err := fillRequests(ctx, q, part); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -171,7 +172,7 @@ func fillRequests(ctx context.Context, q core.Querier, reqs []Request) error {
 		ids[i] = r.ID
 		pos[r.ID] = i
 	}
-	in, args := inClause(ids)
+	in, args := core.InClause(ids)
 	rows, err := q.QueryContext(ctx, `SELECT id, request_id, product_id, product_name, quantity, unit_price_cents FROM product_request_items WHERE request_id IN `+in+` ORDER BY id`, args...)
 	if err != nil {
 		return err
@@ -205,7 +206,7 @@ func fillRequests(ctx context.Context, q core.Querier, reqs []Request) error {
 		it.Loaded += c.Quantity
 		it.Carriers = append(it.Carriers, c)
 	}
-	iin, iargs := inClause(itemIDs)
+	iin, iargs := core.InClause(itemIDs)
 	// Orders that carry the items (rejected and cancelled ones carry nothing any more).
 	orows, err := q.QueryContext(ctx, `SELECT c.item_id, c.quantity, o.id, o.status, o.has_delivery, o.delivery_car, o.delivery_time,
 			o.has_carriers, o.carriers_car, o.carriers_time
@@ -292,6 +293,8 @@ type RequestInput struct {
 	NeedDate, Deceased, Notes string
 	Car                       *Car // optional preference (resolved by the handler)
 	Items                     []NewItem
+	// Seen is the updated_at the edited form was opened with ("" = not sent): an older one is refused.
+	Seen string
 }
 
 func (in RequestInput) carArgs() (any, string) {

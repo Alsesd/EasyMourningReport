@@ -1,22 +1,23 @@
 # EasyMourningReport / Легкий звіт
 
-A modular Go + React platform: organisations with multiple user accounts, roles and permissions, and feature modules (monthly reports of the divisions, transport orders, a management dashboard), plus audit logs and controlled public access through a Cloudflare Tunnel. The whole application is one Go binary with the React app embedded; the database is SQLite. See [docs/architecture.md](docs/architecture.md) for the module contract and how to add a feature.
+A modular Go + React platform: organisations with multiple user accounts, roles and permissions, and feature modules (daily reports of the divisions summed into months, the order desk, transport orders, a management dashboard), plus audit logs and controlled public access through a Cloudflare Tunnel. The whole application is one Go binary with the React app embedded; the database is SQLite. See [docs/architecture.md](docs/architecture.md) for the module contract and how to add a feature.
 
 ## Repository layout
 
 ```text
 repo/
-├── internal/                    # Go packages: config, store, core, platform, reports, transport, management,
-│                                # system (tunnel, health, error log), update (self-update), tunnelbin (embedded
-│                                # cloudflared), registry, web (HTTP), assets (embedded UI)
+├── internal/                    # Go packages: config, store, core, platform, reports, transport, orders, management,
+│                                # devtest (dev build only), system (tunnel, health, error log), update (self-update),
+│                                # tunnelbin (embedded cloudflared), registry, web (HTTP), assets (embedded UI)
 ├── frontend/src/
 │   ├── app/                     # shell: router, layout, login page, module registry
 │   ├── platform/                # API client/types, auth, i18n, theme, access & settings pages
 │   ├── ui/                      # reusable design-system primitives
-│   └── modules/                 # reports/, transport/, management/
-├── testdata/                    # frozen HTTP, money, pricing, XLSX, password and schema fixtures
+│   └── modules/                 # reports/, orders/, transport/, management/
+├── testdata/                    # frozen HTTP scenarios and money, pricing and XLSX fixtures
 ├── cmd/server, cmd/smoke        # the program, and the post-build smoke test
-├── .github/workflows/           # ci.yml (lint, test, build, smoke and browser test on every PR and push to main)
+├── .github/workflows/           # ci.yml (lint, test, build, smoke and browser test on every PR and push to main),
+│                                # vulnerabilities.yml (weekly govulncheck and npm audit)
 ├── .env.example                 # every setting, commented
 ├── README.md                    # this file; the index of the human documentation is docs/README.md
 ├── CLAUDE.md, .claude/          # internal working notes (plans, rules, migration record): not user documentation

@@ -121,6 +121,47 @@ func DayTotals(ctx context.Context, q core.Querier, reportID int64) ([]DayTotal,
 	return out, srows.Err()
 }
 
+// DayOfStores returns one date in every report of its month that has it, with the totals, by report id.
+func DayOfStores(ctx context.Context, q core.Querier, day string) (map[int64]DayTotal, error) {
+	const which = ` WHERE day = ? AND report_id IN (SELECT id FROM reports WHERE period = ?)`
+	out := map[int64]DayTotal{}
+	rows, err := q.QueryContext(ctx, "SELECT report_id, "+dayColumns+" FROM report_days"+which, day, day[:7])
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		d, err := scanDay(func(dest ...any) error { return rows.Scan(append([]any{&id}, dest...)...) })
+		if err != nil {
+			return nil, err
+		}
+		out[id] = DayTotal{Day: d}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	sums, err := q.QueryContext(ctx, `SELECT report_id, COALESCE(SUM(quantity * unit_price_cents), 0), COUNT(id)
+		FROM report_day_items`+which+` GROUP BY report_id`, day, day[:7])
+	if err != nil {
+		return nil, err
+	}
+	defer sums.Close()
+	for sums.Next() {
+		var id, total int64
+		var n int
+		if err := sums.Scan(&id, &total, &n); err != nil {
+			return nil, err
+		}
+		if d, ok := out[id]; ok {
+			d.Total, d.Count = total, n
+			out[id] = d
+		}
+	}
+	return out, sums.Err()
+}
+
 // LoadDayItems returns the quantities of one day.
 func LoadDayItems(ctx context.Context, q core.Querier, reportID int64, day string) ([]Item, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, product_id, quantity, quantity_calc, unit_price_cents

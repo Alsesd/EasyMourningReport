@@ -1,5 +1,6 @@
 /** Server administration: public tunnel, backups, health and the hub overview. */
 
+import { queryOptions } from "@tanstack/react-query";
 import { api } from "@/platform/api/client";
 import type {
   AdminOverviewDTO,
@@ -31,3 +32,7 @@ export const systemApi = {
   backupDownloadUrl: "/api/v1/admin/backup/download",
   backupFileUrl: (name: string) => `/api/v1/admin/backups/${encodeURIComponent(name)}/download`,
 };
+
+/** One key per endpoint: every screen that shows the tunnel or the update shares its cached answer. */
+export const tunnelQuery = queryOptions({ queryKey: ["adminTunnel"], queryFn: () => systemApi.tunnel() });
+export const updateQuery = queryOptions({ queryKey: ["adminUpdate"], queryFn: () => systemApi.update() });

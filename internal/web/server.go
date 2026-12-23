@@ -2,11 +2,17 @@
 package web
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -20,6 +26,9 @@ type Server struct {
 	API    http.Handler // /api/v1 router (nil: every /api/v1 path is a JSON 404)
 	// TestMode is sent by /healthz as test_data (the dev bar shows it).
 	TestMode bool
+
+	swOnce sync.Once
+	sw     []byte // sw.js with the build written into it
 }
 
 type route func(w http.ResponseWriter, r *http.Request)
@@ -36,7 +45,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	case p == "/sw.js":
 		s.only(w, r, get, func(w http.ResponseWriter, r *http.Request) {
-			s.file(w, r, "static/sw.js", "application/javascript", "no-cache")
+			s.serviceWorker(w, r)
 		})
 	case p == "/offline":
 		s.only(w, r, get, func(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +128,40 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 		httpError(w, r, http.StatusNotFound)
 		return
 	}
-	s.file(w, r, "static/"+rel, "", "")
+	cache := ""
+	if strings.HasPrefix(rel, "app/assets/") {
+		cache = "public, max-age=31536000, immutable" // Vite puts a content hash in these names
+	}
+	s.file(w, r, "static/"+rel, "", cache)
+}
+
+var buildAssetRE = regexp.MustCompile(`(?:src|href)="(/static/app/assets/[^"]+)"`)
+
+// serviceWorker serves sw.js with the current build's entry files written in front of it. The file therefore changes
+// with every new build of the interface, which is how a browser learns that there is a new version; the worker keeps
+// those files and drops the ones of older builds.
+func (s *Server) serviceWorker(w http.ResponseWriter, r *http.Request) {
+	s.swOnce.Do(func() {
+		sw, err := fs.ReadFile(s.Assets, "static/sw.js")
+		if err != nil {
+			return
+		}
+		files := []string{}
+		index, _ := fs.ReadFile(s.Assets, "static/app/index.html") // no build: an empty list
+		for _, m := range buildAssetRE.FindAllSubmatch(index, -1) {
+			files = append(files, string(m[1]))
+		}
+		sum := sha256.Sum256(index)
+		build, _ := json.Marshal(map[string]any{"id": hex.EncodeToString(sum[:6]), "files": files})
+		s.sw = append([]byte("self.LEGKYI_BUILD = "+string(build)+";\n"), sw...)
+	})
+	if s.sw == nil {
+		httpError(w, r, http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "application/javascript")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, "sw.js", time.Time{}, bytes.NewReader(s.sw))
 }
 
 // spaFallback serves index.html for client-side routes but never masks missing API or static files.
@@ -129,5 +171,5 @@ func (s *Server) spaFallback(w http.ResponseWriter, r *http.Request) {
 		httpError(w, r, http.StatusNotFound)
 		return
 	}
-	s.file(w, r, "static/app/index.html", "text/html; charset=utf-8", "")
+	s.file(w, r, "static/app/index.html", "text/html; charset=utf-8", "no-cache")
 }

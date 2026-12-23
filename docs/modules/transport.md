@@ -7,7 +7,7 @@ Order desks (organisation employees) order transport for the deceased and reques
 | File | Owns |
 |---|---|
 | `module.go` | `core.Module`: permissions, audit actions, usage, demo seed, `Startup` (fleet backfill) |
-| `orders.go`, `booking.go`, `http.go` | Orders for the deceased (delivery, ritual, carriers), bookings of cars and places (`orderBookings`, conflicts), military bumping, statuses, bearers |
+| `orders.go`, `booking.go`, `claim.go`, `http.go`, `http_orders.go`, `order_input.go`, `dto.go` | Orders for the deceased (delivery, ritual, carriers), bookings of cars and places (`orderBookings`, conflicts), military bumping, statuses, bearers |
 | `places.go`, `http_places.go` | The places registry (mourning houses, morgues, cemeteries) and how an order's places are resolved |
 | `schedule.go` | The weekly time sheet (`GET /schedule`) |
 | `http_override.go` | The manual override (`PUT /orders/{id}/override`) and its change list |
@@ -135,7 +135,7 @@ Go-owned tables (`internal/store/schema.go`, `goOwned`): `transport_orders` (plu
 
 `DEMO=1` seeds the fleet (АА 1234 ВВ «Катафалк Mercedes», ВС 5678 АА «Катафалк Ford», КА 0101 КК «Вантажний Renault», nonstandard ЗСУ1234 «Військовий (демо)»), the places (mourning houses «Зал прощання «Світлиця»», «Зал прощання на Лук’янівці»; morgues «Морг №1 (вул. Оранжерейна)», «Морг №2 (вул. Пирогова)»; cemeteries «Байкове кладовище», «Берковецьке кладовище», «Лісове кладовище»), two orders for today linked to those cars (one with both parts, a ritual in «Світлиця» and the final point «Байкове кладовище») for the demo divisions, and lets the demo desk role place orders and requests. The catalogue is the reports module's demo products, which carry prices.
 
-## Bookings for the order desk (dev branch only)
+## Bookings for the order desk
 
 Transport provides `core.Bookings` to the orders module (`internal/transport/provider.go`); the order desk never reads
 transport's tables.
@@ -147,6 +147,9 @@ transport's tables.
 - **Confirm** («Готово»): the same checks, bump, audit line and dispatcher notification as a desk's own order; the
   order keeps `source_ref` = the client order. The desk's transport form refuses to edit or cancel such an order
   («змініть … через «Замовлення»»); dispatcher actions and the override work as usual.
+- **Amend keeps the dispatcher's changes.** The order desk sends what the order held before (`Prev`); a part or field it did
+  not change keeps the transport order's current value (`internal/transport/amend.go`). With no change to the day, the ritual
+  or a trip, the schedule is not checked or claimed again.
 - **Amend** («Коригування»): normal checks (not the override), refused once the car is on the road or the order is
   done; history event `correction` with the reason and the change lines; the dispatcher is notified when the order
   was already accepted. **Cancel** likewise.

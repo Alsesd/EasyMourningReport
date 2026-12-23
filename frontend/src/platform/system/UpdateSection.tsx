@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle } from "lucide-react";
-import { systemApi } from "@/platform/system/api";
+import { systemApi, updateQuery } from "@/platform/system/api";
 import { formatDateTime, ukPlatform as uk } from "@/platform/i18n";
 import type { AdminSectionProps } from "@/platform/modules";
 import type { UpdateStatusDTO } from "@/platform/api/types";
@@ -18,12 +18,11 @@ export default function UpdateSection({ notify }: AdminSectionProps) {
   // "waiting" starts when the install is requested and ends with a page reload once the restarted program answers.
   const [waiting, setWaiting] = useState(false);
   const { data: status, isError, error, refetch } = useQuery({
-    queryKey: ["adminUpdate"],
-    queryFn: () => systemApi.update(),
+    ...updateQuery,
     refetchInterval: waiting ? 1500 : 30000,
     retry: false,
   });
-  const set = (next: UpdateStatusDTO) => queryClient.setQueryData(["adminUpdate"], next);
+  const set = (next: UpdateStatusDTO) => queryClient.setQueryData(updateQuery.queryKey, next);
   const onError = (err: Error) => notify(err.message, "err");
 
   const check = useMutation({ mutationFn: () => systemApi.checkUpdate(), onSuccess: set, onError });

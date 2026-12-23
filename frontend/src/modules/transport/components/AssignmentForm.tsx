@@ -15,7 +15,7 @@ import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { TimeField, isValidTime } from "@/ui/TimeField";
 import { CarPicker } from "./CarPicker";
 import { Field, SwitchRow } from "./Field";
-import { carIdOf } from "./OrderForm";
+import { carIdOf } from "@/modules/transport/orderDraft";
 import { PlaceSelect } from "./PlaceSelect";
 import { StopsEditor } from "./StopsEditor";
 import { DAY, RITUAL_MINUTES, clock, toMinutes } from "@/modules/transport/timesheet";

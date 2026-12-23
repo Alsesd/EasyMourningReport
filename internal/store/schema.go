@@ -291,6 +291,8 @@ var goOwned = []string{
 		placed_at INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_orders_org ON orders (organisation_id, status, service_date)`,
+	// The same days over every division (orders.view_all, the rituals scheme).
+	`CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (service_date, status)`,
 	// A goods or services line: name and unit price are snapshots taken from the catalogue when the line was chosen.
 	// Goods lines carry the preparation tick (prepared_at 0 = not prepared) and an optional ready-by time.
 	`CREATE TABLE IF NOT EXISTS order_items (
@@ -362,6 +364,22 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	{"transport_orders", "final_place_id", "INTEGER"},
 	{"transport_orders", "final_place", "TEXT NOT NULL DEFAULT ''"},
 }
+
+// goOwnedColumnIndexes are indexes on goOwnedColumns: they are created after the columns exist.
+var goOwnedColumnIndexes = []string{
+	// The booking provider finds the transport orders of client orders by their ref.
+	`CREATE INDEX IF NOT EXISTS ix_transport_orders_source ON transport_orders (source_ref)`,
+	// The push dispatcher asks every few seconds; almost every row is already pushed.
+	`CREATE INDEX IF NOT EXISTS ix_notifications_unpushed ON notifications (id) WHERE pushed_at = 0`,
+	// The dashboard's counts of open orders and of cars taken by military ones.
+	`CREATE INDEX IF NOT EXISTS ix_transport_orders_open ON transport_orders (service_date)
+		WHERE status IN ('submitted', 'accepted', 'in_progress', 'bumped')`,
+	`CREATE INDEX IF NOT EXISTS ix_transport_events_bumped ON transport_order_events (ts) WHERE kind = 'bumped'`,
+}
+
+// droppedIndexes are indexes of older databases that no query uses, or that repeat a UNIQUE constraint (owner's decision,
+// 2026-12-23). Only indexes may be listed here: tables, columns and rows are never dropped.
+var droppedIndexes = []string{"ix_audit_log_ts", "ix_audit_log_login", "ix_reports_store_id", "ix_product_prices_product_id", "ix_reports_status"}
 
 func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 	var n int
@@ -462,6 +480,16 @@ func (s *Store) EnsureSchema() error {
 	for _, c := range goOwnedColumns {
 		if err := addColumn(tx, c); err != nil {
 			return err
+		}
+	}
+	for _, ddl := range goOwnedColumnIndexes {
+		if _, err := tx.Exec(ddl); err != nil {
+			return fmt.Errorf("go-owned column index: %w", err)
+		}
+	}
+	for _, name := range droppedIndexes {
+		if _, err := tx.Exec("DROP INDEX IF EXISTS " + name); err != nil {
+			return fmt.Errorf("drop index %s: %w", name, err)
 		}
 	}
 	return tx.Commit()

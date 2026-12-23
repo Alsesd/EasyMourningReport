@@ -163,7 +163,7 @@ func (a *api) updatePlace(w http.ResponseWriter, r *http.Request, p *core.Caller
 		}
 		place.UpdatedAt = a.Now().Unix()
 		if _, err := tx.ExecContext(r.Context(), "UPDATE transport_places SET name = ?, name_key = ?, address = ?, note = ?, active = ?, updated_at = ? WHERE id = ?",
-			place.Name, PlaceKey(place.Name), place.Address, place.Note, b2i(place.Active), place.UpdatedAt, id); err != nil {
+			place.Name, PlaceKey(place.Name), place.Address, place.Note, core.BoolInt(place.Active), place.UpdatedAt, id); err != nil {
 			return err
 		}
 		return a.Audit(tx, ip, p, "змінено місце", core.JoinNames(placeKindLabel[place.Kind], place.Name, strings.Join(changes, "; ")))

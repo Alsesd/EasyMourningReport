@@ -7,6 +7,7 @@ import { LedgerSection } from "@/ui/LedgerSection";
 import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { Filter, RefreshCw } from "lucide-react";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 export default function AuditLogSection() {
@@ -61,11 +62,11 @@ export default function AuditLogSection() {
           aria-label="Логін"
           className="sm:max-w-[16rem]"
         />
-        <select
+        <Select
           value={actionInput}
           onChange={(e) => setActionInput(e.target.value)}
           aria-label="Тип дії"
-          className="min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main hover:border-text-muted/50 sm:w-60"
+          className="sm:w-60"
         >
           <option value="">{uk.logs.allActions}</option>
           {(actionsList || []).map((item) => (
@@ -73,7 +74,7 @@ export default function AuditLogSection() {
               {item}
             </option>
           ))}
-        </select>
+        </Select>
         <div className="flex gap-2">
           <Button type="submit" variant="outline" disabled={isLoading} className="flex-1 sm:flex-none">
             <Filter className="h-4 w-4" aria-hidden="true" />

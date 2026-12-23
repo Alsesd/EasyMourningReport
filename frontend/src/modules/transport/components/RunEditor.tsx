@@ -15,6 +15,7 @@ import { Input } from "@/ui/Input";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { QuantityStepper } from "@/ui/QuantityStepper";
 import { TimeField, isValidTime } from "@/ui/TimeField";
+import { Select } from "@/ui/Select";
 import { CarPicker } from "./CarPicker";
 import { Field } from "./Field";
 
@@ -165,14 +166,13 @@ export function RunEditor({
                   <span className="figure mt-3 w-5 shrink-0 text-sm font-semibold text-text-muted">{i + 1}.</span>
                   <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
                     <Field id={`stop-org-${s.key}`} label={t.runStopOrg(i + 1)}>
-                      <select
+                      <Select
                         id={`stop-org-${s.key}`}
                         value={s.orgId ?? ""}
                         onChange={(e) => {
                           const orgId = e.target.value ? Number(e.target.value) : null;
                           setStop(s.key, { orgId, place: orgs.find((o) => o.id === orgId)?.name ?? "", lines: [] });
                         }}
-                        className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main"
                       >
                         <option value="">{t.pickOrg}</option>
                         {orgs.map((o) => (
@@ -180,7 +180,7 @@ export function RunEditor({
                             {o.name}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </Field>
                     <Field id={`stop-place-${s.key}`} label={t.runStopPlace(i + 1)}>
                       <Input id={`stop-place-${s.key}`} value={s.place} maxLength={300} onChange={(e) => setStop(s.key, { place: e.target.value })} />

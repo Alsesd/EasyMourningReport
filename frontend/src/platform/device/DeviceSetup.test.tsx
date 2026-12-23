@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter, useNavigate } from "react-router-dom";
 import { DeviceSetup } from "./DeviceSetup";
+import { NotificationBell } from "@/platform/notifications/NotificationBell";
 import { AuthProvider } from "@/platform/auth/AuthContext";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { captureInstallPrompt } from "./installPrompt";
@@ -13,13 +14,13 @@ const session: SessionDTO = {
   roles: [], permissions: [], modules: [], period: "2026-11",
 };
 
-vi.mock("./push", () => ({ syncPushSubscription: vi.fn(() => Promise.resolve()), dropPushSubscription: vi.fn(() => Promise.resolve()) }));
+vi.mock("./push", () => ({ syncPushSubscription: vi.fn(() => Promise.resolve()), dropPushSubscription: vi.fn(() => Promise.resolve()), pushSupported: () => false, pushDelivers: () => Promise.resolve(false) }));
 function GoTo({ to }: { to: string }) {
   const navigate = useNavigate();
   return <button onClick={() => navigate(to)}>go {to}</button>;
 }
 
-function renderSetup(signedIn = true) {
+function renderSetup(signedIn = true, extra: React.ReactNode = null) {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(signedIn
     ? { ok: true, status: 200, json: () => Promise.resolve(session) }
     : { ok: false, status: 401, json: () => Promise.resolve({ detail: "no" }) })));
@@ -29,6 +30,7 @@ function renderSetup(signedIn = true) {
       <AuthProvider>
         <MemoryRouter initialEntries={["/admin/orders"]}>
           <DeviceSetup />
+          {extra}
           <GoTo to="/admin/transport" />
           <GoTo to="/admin/orders?tab=preparation" />
         </MemoryRouter>
@@ -117,5 +119,51 @@ describe("DeviceSetup", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Встановити програму" }));
     await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("waits while the person is typing or another dialog is open", async () => {
+    renderSetup(true, <input aria-label="Кількість" />);
+    const field = screen.getByLabelText("Кількість");
+    field.focus();
+    await moveOn();
+    await new Promise((r) => setTimeout(r, 2300));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    field.blur();
+    expect(await screen.findByRole("dialog")).toBeDefined();
+  });
+
+  it("never opens over a form", async () => {
+    renderSetup(true, <main><form aria-label="Нове замовлення" /></main>);
+    await moveOn();
+    await new Promise((r) => setTimeout(r, 2300));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("registers for push when the permission is given in the phone's settings meanwhile", async () => {
+    vi.mocked(syncPushSubscription).mockClear();
+    FakeNotification.permission = "denied";
+    renderSetup();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(syncPushSubscription).not.toHaveBeenCalled();
+    FakeNotification.permission = "granted";
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(syncPushSubscription).toHaveBeenCalled());
+  });
+
+  it("registers for push right after the bell's switch is turned on", async () => {
+    vi.mocked(syncPushSubscription).mockClear();
+    renderSetup(true, <NotificationBell />);
+    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.click(await screen.findByRole("button", { name: /Сповіщення/ }));
+    fireEvent.click(await screen.findByRole("switch"));
+    await waitFor(() => expect(syncPushSubscription).toHaveBeenCalledTimes(1));
+  });
+
+  it("clears the number on the app icon for a signed-out visitor", async () => {
+    const clearAppBadge = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clearAppBadge });
+    renderSetup(false);
+    await waitFor(() => expect(clearAppBadge).toHaveBeenCalled());
+    Reflect.deleteProperty(navigator, "clearAppBadge");
   });
 });

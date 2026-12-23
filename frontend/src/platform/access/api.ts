@@ -2,6 +2,7 @@
 
 import { api } from "@/platform/api/client";
 import type {
+  AccessAreaDTO,
   AdminSessionDTO,
   AuditLogDTO,
   MessageDTO,
@@ -43,6 +44,7 @@ export const accessApi = {
   updateRole: (id: number, payload: RoleInputDTO) => api.put<RoleDTO>(`/api/v1/roles/${id}`, payload),
   deleteRole: (id: number) => api.delete<MutationDTO>(`/api/v1/roles/${id}`),
   permissions: () => api.get<PermissionDTO[]>("/api/v1/permissions"),
+  accessAreas: () => api.get<AccessAreaDTO[]>("/api/v1/access-areas"),
 
   changeOwnPassword: (currentPassword: string, password: string) =>
     api.put<MessageDTO>("/api/v1/me/password", { current_password: currentPassword, password }),

@@ -3,7 +3,8 @@
  * flushed when the tab is hidden or the page closes. One request at a time, leaving the page included: changes made
  * while a save is running go in the next one. The first change of a new order creates it, under a key chosen here,
  * so a retried create returns the same draft instead of a second one. A revision conflict loads the colleague's
- * version; a failed save of a draft keeps a copy on this device and retries.
+ * version; a failed save of a draft keeps a copy on this device. A network failure, a busy or failing server is
+ * retried by itself; a save the server refused (any other 4xx) waits for the next edit.
  *
  * The copy names the account, the division, the order and the revision it was based on. It is offered again only to
  * the same account and division, and only while the server still holds that revision; it then saves at that
@@ -19,7 +20,14 @@ import type { Order } from "./types";
 const t = uk.orders;
 const RETRY_MS = 5000;
 
-export type SaveState = "idle" | "pending" | "saving" | "saved" | "error";
+/** "error" is retried by itself; "refused" waits for the next edit. */
+export type SaveState = "idle" | "pending" | "saving" | "saved" | "error" | "refused";
+
+/** Whether the same request can succeed later: not when the server answered with a 4xx about the request itself. */
+function worthRetrying(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status ?? 0;
+  return status < 400 || status >= 500 || status === 408 || status === 429;
+}
 
 const localKey = (id: number | "new") => `orders.draft.${id}`;
 
@@ -64,8 +72,11 @@ function newClientKey(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** owner names the signed-in account and its division ("user:organisation"); a local copy belongs to it. */
-export function useOrderDraft(initial: Order | null, today: string, onCreated: (o: Order) => void, owner: string) {
+/**
+ * owner names the signed-in account and its division ("user:organisation"); a local copy belongs to it.
+ * onServer gets every version the server returns, also after the page was left.
+ */
+export function useOrderDraft(initial: Order | null, today: string, onCreated: (o: Order) => void, owner: string, onServer?: (o: Order) => void) {
   const restored = useRef(false);
   const staleCopy = useRef(false);
   const [form, setFormState] = useState<OrderForm>(() => {
@@ -98,9 +109,13 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stopped = useRef(false);
   const unmounted = useRef(false);
+  /** When the last failed save goes again: after RETRY_MS, at once (edited meanwhile), or only on the next edit. */
+  const retryIn = useRef<number | null>(null);
   const clientKey = useRef(newClientKey());
   const onCreatedRef = useRef(onCreated);
   onCreatedRef.current = onCreated;
+  const onServerRef = useRef(onServer);
+  onServerRef.current = onServer;
 
   const setForm = (next: OrderForm) => {
     formRef.current = next;
@@ -110,6 +125,7 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
   const applyServer = useCallback((o: Order) => {
     serverRef.current = o;
     setServer(o);
+    onServerRef.current?.(o);
   }, []);
 
   const saveOnce = useCallback(async (): Promise<Order | null> => {
@@ -132,8 +148,12 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
       setState(dirty.current ? "pending" : "saved");
       return saved;
     } catch (err) {
+      let retry = worthRetrying(err);
       if (srv && errorCode(err) === "revision_conflict") {
-        const fresh = await ordersApi.order(srv.id).catch(() => null);
+        const fresh = await ordersApi.order(srv.id).catch((e: unknown) => {
+          retry = worthRetrying(e);
+          return null;
+        });
         if (fresh) {
           applyServer(fresh);
           setForm(formFromOrder(fresh));
@@ -147,10 +167,10 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
       dirty.current = true;
       // A new form is retried from memory (its key makes the retry safe); a draft also keeps a copy on the device.
       if (srv) writeLocal({ form: formRef.current, owner, order: srv.id, base: srv.revision });
-      setState("error");
-      if ((err as { status?: number }).status === 422 || (err as { status?: number }).status === 400) {
-        setNotice({ text: (err as Error).message, kind: "err" });
-      }
+      // An edit made while the refused save was running is a new attempt of its own.
+      retryIn.current = retry ? RETRY_MS : formRef.current !== f ? 0 : null;
+      setState(retry ? "error" : "refused");
+      if (!retry) setNotice({ text: (err as Error).message, kind: "err" });
       return null;
     }
   }, [applyServer, owner]);
@@ -165,7 +185,9 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
     inFlight.current = p;
     try {
       const out = await p;
-      if (!out && dirty.current && !stopped.current && !unmounted.current) timer.current = setTimeout(() => void flush(), RETRY_MS);
+      if (!out && dirty.current && !stopped.current && !unmounted.current && retryIn.current !== null) {
+        timer.current = setTimeout(() => void flush(), retryIn.current);
+      }
       return out;
     } finally {
       inFlight.current = null;
@@ -174,22 +196,27 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
 
   const update = useCallback(
     (change: (f: OrderForm) => OrderForm, mode: "text" | "now" = "now") => {
-      if (stopped.current) return;
       setForm(change(formRef.current));
       dirty.current = true;
       setState("pending");
       clearTimeout(timer.current);
+      if (stopped.current) return; // kept for resume()
       timer.current = setTimeout(() => void flush(), mode === "text" ? 600 : 0);
     },
     [flush],
   );
 
-  /** Stop saving (the draft was deleted or placed). */
+  /** Stop saving (the draft is being deleted, or was placed). */
   const stop = useCallback(() => {
     stopped.current = true;
-    dirty.current = false;
     clearTimeout(timer.current);
   }, []);
+
+  /** Go on after stop() (the delete failed): a change not saved yet, made meanwhile included, is saved now. */
+  const resume = useCallback(() => {
+    stopped.current = false;
+    if (dirty.current) void flush();
+  }, [flush]);
 
   useEffect(() => {
     // Continue from a copy kept on this device: save it now.
@@ -225,5 +252,5 @@ export function useOrderDraft(initial: Order | null, today: string, onCreated: (
     };
   }, []);
 
-  return { form, server, state, savedAt, notice, setNotice, update, flush, applyServer, stop };
+  return { form, server, state, savedAt, notice, setNotice, update, flush, applyServer, stop, resume };
 }

@@ -9,6 +9,7 @@ import { Plus, X } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 import { emptyTrip, fromMinutes, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
 import { uk } from "../i18n";
@@ -17,9 +18,6 @@ import type { Availability, BusySpan, Booking, CarSlots, Problem, TripPick } fro
 const t = uk.orders;
 
 type Update = (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => void;
-
-const selectClass =
-  "h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main disabled:opacity-60 aria-[invalid=true]:border-destructive";
 
 function setBooking(update: Update, change: (b: Booking) => Booking, mode: "text" | "now" = "now") {
   update((f) => ({ ...f, booking: change(f.booking) }), mode);
@@ -89,7 +87,7 @@ function CarSelect({
   return (
     <div>
       <Label htmlFor={id}>{t.car}</Label>
-      <select id={id} className={selectClass} value={value || ""} disabled={disabled} aria-invalid={invalid || (chosen ? clash(chosen) : false)} onChange={(e) => onChange(Number(e.target.value) || 0)}>
+      <Select id={id} value={value || ""} disabled={disabled} aria-invalid={invalid || (chosen ? clash(chosen) : false)} onChange={(e) => onChange(Number(e.target.value) || 0)}>
         <option value="">{t.noCar}</option>
         {sorted.map((c) => {
           const busy = clash(c);
@@ -102,7 +100,7 @@ function CarSelect({
             </option>
           );
         })}
-      </select>
+      </Select>
       {chosen && clash(chosen) && <p className="mt-1 text-sm text-destructive">{t.carClash}</p>}
     </div>
   );
@@ -127,8 +125,8 @@ export function BookingSection({
   const places = availability?.places ?? [];
   const cars = availability?.cars ?? [];
   const ritualPlaces = places.filter((p) => p.kind === "mourning_house" || p.kind === "morgue");
-  const ritualMinutes = availability?.ritual_minutes ?? 120;
-  const tripMinutes = availability?.trip_minutes ?? 60;
+  const ritualMinutes = availability?.ritual_minutes ?? 60;
+  const tripMinutes = availability?.trip_minutes ?? 120;
   const chosenPlace = places.find((p) => p.id === b.ritual?.place_id);
   const startTaken = Boolean(b.ritual?.start && chosenPlace && !chosenPlace.free_starts.includes(b.ritual.start));
 
@@ -142,9 +140,8 @@ export function BookingSection({
         <Part title={t.ritual} onRemove={disabled ? undefined : () => setBooking(update, (x) => ({ ...x, ritual: null }))}>
           <div>
             <Label htmlFor="ritual-place">{t.ritualPlace}</Label>
-            <select
+            <Select
               id="ritual-place"
-              className={selectClass}
               value={b.ritual.place_id || ""}
               disabled={disabled}
               aria-invalid={Boolean(problemFor(problems, "booking.ritual.place_id"))}
@@ -156,7 +153,7 @@ export function BookingSection({
                   {p.name}
                 </option>
               ))}
-            </select>
+            </Select>
             <FieldError text={problemFor(problems, "booking.ritual.place_id")} />
           </div>
           {chosenPlace && (
@@ -219,9 +216,8 @@ export function BookingSection({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label htmlFor="delivery-place">{t.pickup}</Label>
-              <select
+              <Select
                 id="delivery-place"
-                className={selectClass}
                 disabled={disabled}
                 value={b.delivery.place_id || (b.delivery.departure ? "other" : "")}
                 aria-invalid={Boolean(problemFor(problems, "booking.delivery.departure"))}
@@ -237,7 +233,7 @@ export function BookingSection({
                   </option>
                 ))}
                 <option value="other">{t.pickupOther}</option>
-              </select>
+              </Select>
               {!b.delivery.place_id && (
                 <Input
                   className="mt-2"
@@ -328,9 +324,8 @@ export function BookingSection({
             </div>
             <div>
               <Label htmlFor="carriers-final">{t.finalKind}</Label>
-              <select
+              <Select
                 id="carriers-final"
-                className={selectClass}
                 disabled={disabled}
                 value={b.carriers.final_kind}
                 onChange={(e) => setTrip("carriers", { final_kind: e.target.value as TripPick["final_kind"], place_id: 0 })}
@@ -338,14 +333,13 @@ export function BookingSection({
                 <option value="">—</option>
                 <option value="cemetery">{t.cemetery}</option>
                 <option value="cremation">{t.cremation}</option>
-              </select>
+              </Select>
             </div>
             {b.carriers.final_kind && (
               <div className="sm:col-span-2">
                 <Label htmlFor="carriers-place">{t.finalPlace}</Label>
-                <select
+                <Select
                   id="carriers-place"
-                  className={selectClass}
                   disabled={disabled}
                   value={b.carriers.place_id || ""}
                   aria-invalid={Boolean(problemFor(problems, "booking.carriers.final"))}
@@ -359,7 +353,7 @@ export function BookingSection({
                         {p.name}
                       </option>
                     ))}
-                </select>
+                </Select>
               </div>
             )}
             <div className="sm:col-span-2">

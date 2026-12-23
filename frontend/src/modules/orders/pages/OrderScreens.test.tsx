@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { AuthProvider } from "@/platform/auth/AuthContext";
+import { SESSION_KEY } from "@/platform/auth/queryClient";
 import type { SessionDTO } from "@/platform/api/types";
 import { mockFetch, type Call } from "@/test/fetchMock";
 import OrderPage from "./OrderPage";
@@ -72,9 +73,12 @@ function order(over: Partial<Order> = {}): Order {
   };
 }
 
-function renderAt(path: string, routes: Record<string, unknown>): Call[] {
+function renderAt(path: string, routes: Record<string, unknown>, visited: Order[] = []): Call[] {
   const calls = mockFetch({ "GET /api/v1/session": session, "GET /api/v1/orders/catalog": catalog, "GET /api/v1/orders/availability": availability, ...routes });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // Orders seen earlier in this visit: they and the session are in the cache already.
+  if (visited.length > 0) client.setQueryData(SESSION_KEY, session);
+  for (const o of visited) client.setQueryData(["orders", "order", o.id], o);
   render(
     <QueryClientProvider client={client}>
       <AuthProvider>
@@ -130,6 +134,47 @@ describe("order desk", () => {
     expect(await screen.findByText("Показано іншу версію.")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
     await waitFor(() => expect(calls.some((c) => c.url.endsWith("/complete"))).toBe(true));
+  });
+
+  it("opens a draft visited before from the server's version, not the cached one", async () => {
+    const calls = renderAt(
+      "/admin/orders/5",
+      { "GET /api/v1/orders/5": order({ deceased: "Нове ім’я", revision: 2 }), "PUT /api/v1/orders/5/draft": order({ deceased: "Ще новіше", revision: 3 }) },
+      [order({ deceased: "Старе ім’я", revision: 1 })],
+    );
+    const field = (await screen.findByRole("textbox", { name: /ПІБ померлого/ })) as HTMLInputElement;
+    expect(field.value).toBe("Нове ім’я");
+    fireEvent.change(field, { target: { value: "Ще новіше" } });
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ revision: 2, deceased: "Ще новіше" }));
+  });
+
+  it("offline, opens the cached draft and keeps the editor when the connection returns", async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ deceased: "З сервера", revision: 2 }) }, [order({ deceased: "З кешу" })]);
+      const field = (await screen.findByRole("textbox", { name: /ПІБ померлого/ })) as HTMLInputElement;
+      expect(field.value).toBe("З кешу");
+      act(() => onlineManager.setOnline(true));
+      await screen.findByRole("heading", { name: "З сервера" });
+      expect(field.isConnected).toBe(true);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("goes on saving after the delete failed", async () => {
+    const calls = renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": order({ deceased: "Іваненко" }),
+      "DELETE /api/v1/orders/5": [500, { detail: "Сервер зайнятий." }],
+      "PUT /api/v1/orders/5/draft": order({ deceased: "Петренко", revision: 2 }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Видалити чернетку" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Видалити чернетку" }));
+    expect(await screen.findByText("Сервер зайнятий.")).toBeDefined();
+    const field = screen.getByRole("textbox", { name: /ПІБ померлого/ });
+    fireEvent.change(field, { target: { value: "Петренко" } });
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && (c.body as { deceased: string }).deceased === "Петренко")).toBe(true));
+    expect((field as HTMLInputElement).value).toBe("Петренко");
   });
 
   it("lists what is missing instead of placing an incomplete draft", async () => {

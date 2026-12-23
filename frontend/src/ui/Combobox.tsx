@@ -129,6 +129,7 @@ export function Combobox<T>({
     close();
   };
   const shown = typing ? query : value ? getLabel(value) : "";
+  const clearing = Boolean(clearable && value && !disabled);
   const optionId = (i: number) => `${listId}-${i}`;
 
   return (
@@ -186,11 +187,13 @@ export function Combobox<T>({
             }
           }}
           className={cn(
-            "flex min-h-[44px] w-full rounded-control border border-border bg-surface py-2 pl-3 pr-16 text-[0.9375rem] text-text-main placeholder:text-text-muted/70 transition-colors duration-150 hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive",
+            "flex min-h-[44px] w-full rounded-control border border-border bg-surface py-2 pl-3 text-[0.9375rem] text-text-main placeholder:text-text-muted/70 transition-colors duration-150 hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive",
+            // Room for one or two buttons: 44px each, wider with a larger interface scale.
+            clearing ? "pr-[max(92px,4.75rem)]" : "pr-[max(48px,2.5rem)]",
           )}
         />
         <div className="absolute inset-y-0 right-0 flex items-center">
-          {clearable && value && !disabled && (
+          {clearing && (
             <button
               type="button"
               aria-label={l.clear}
@@ -199,7 +202,7 @@ export function Combobox<T>({
                 onChange(null);
                 close();
               }}
-              className="flex h-11 w-9 items-center justify-center text-text-muted hover:text-text-main"
+              className="flex h-11 min-h-[44px] w-9 min-w-[44px] items-center justify-center text-text-muted hover:text-text-main"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -211,7 +214,7 @@ export function Combobox<T>({
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : (inputRef.current?.focus(), setOpen(true)))}
-            className="flex h-11 w-9 items-center justify-center text-text-muted hover:text-text-main"
+            className="flex h-11 min-h-[44px] w-9 min-w-[44px] items-center justify-center text-text-muted hover:text-text-main"
           >
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
           </button>

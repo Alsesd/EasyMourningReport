@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"legkyi/internal/platform"
 	"legkyi/internal/registry"
 )
 
@@ -146,6 +147,7 @@ func TestOnlyAHashOfTheTokenIsStored(t *testing.T) {
 
 // A hash made with fewer iterations than today (an older setting) is upgraded on a successful sign-in only.
 func TestWeakerHashIsUpgradedOnSuccessfulLoginOnly(t *testing.T) {
+	defer platform.SetTestIterations(0)() // the upgrade must reach the production work factor
 	e := newEnv(t, nil)
 	salt := make([]byte, 16)
 	key, err := pbkdf2.Key(sha256.New, "Boss-pass1", salt, 1000, 32)

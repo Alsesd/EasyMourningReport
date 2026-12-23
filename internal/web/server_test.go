@@ -127,3 +127,34 @@ func TestJSONNotHTMLEscaped(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 }
+
+func TestCacheHeadersOfTheInterface(t *testing.T) {
+	s := newServer(true)
+	for path, want := range map[string]string{
+		"/static/app/assets/main.js": "public, max-age=31536000, immutable",
+		"/static/app/assets/nope.js": "", // a missing file must never be remembered
+		"/static/icon-192.png":       "",
+		"/":                          "no-cache",
+		"/admin/transport":           "no-cache",
+	} {
+		if got := do(s, "GET", path).Header().Get("Cache-Control"); got != want {
+			t.Errorf("%s: Cache-Control %q, want %q", path, got, want)
+		}
+	}
+}
+
+func TestServiceWorkerChangesWithTheBuild(t *testing.T) {
+	worker := func(index string) string {
+		s := newServer(true)
+		s.Assets.(fstest.MapFS)["static/app/index.html"] = &fstest.MapFile{Data: []byte(index)}
+		return do(s, "GET", "/sw.js").Body.String()
+	}
+	one := worker(`<script type="module" src="/static/app/assets/index-A.js"></script><link href="/static/app/assets/index-B.css">`)
+	two := worker(`<script type="module" src="/static/app/assets/index-C.js"></script>`)
+	if one == two || !strings.Contains(one, `"files":["/static/app/assets/index-A.js","/static/app/assets/index-B.css"]`) || !strings.HasSuffix(one, "//sw") {
+		t.Fatalf("worker: %s", one)
+	}
+	if w := do(newServer(false), "GET", "/sw.js"); w.Code != 200 || !strings.Contains(w.Body.String(), `"files":[]`) {
+		t.Fatalf("without a build: %d %s", w.Code, w.Body)
+	}
+}

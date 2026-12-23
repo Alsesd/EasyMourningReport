@@ -14,6 +14,7 @@ import { isAcceptablePassword } from "@/platform/passwordPolicy";
 import { Button } from "@/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/ui/Card";
 import { Input } from "@/ui/Input";
+import { Select } from "@/ui/Select";
 
 interface Employee {
   key: number;
@@ -69,9 +70,9 @@ export function NewOrganisationForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: roles = [] } = useQuery({ queryKey: ["access", "roles", "all"], queryFn: () => accessApi.roles(), enabled: canManageUsers });
+  const { data: roles = [] } = useQuery({ queryKey: ["access", "roles"], queryFn: () => accessApi.roles(), enabled: canManageUsers });
   const { data: users = [] } = useQuery({
-    queryKey: ["access", "users", "all"],
+    queryKey: ["access", "users"],
     queryFn: () => accessApi.users(),
     enabled: canManageUsers && showExisting,
   });
@@ -240,17 +241,17 @@ export function NewOrganisationForm({
                   <div className="space-y-1.5">
                     <label htmlFor={`emp-role-${e.key}`} className="block text-xs font-medium text-text-muted">{uk.access.employeeRole}</label>
                     {offered.length === 0 && <p className="text-xs text-attention">{uk.access.createRoleFirst}</p>}
-                    <select
+                    <Select
                       id={`emp-role-${e.key}`}
                       value={e.roleId ?? ""}
                       onChange={(ev) => patch(e.key, { roleId: ev.target.value ? Number(ev.target.value) : null })}
-                      className="h-11 w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+                      className="text-sm"
                     >
                       {offered.length === 0 && <option value="">{uk.access.noRoles}</option>}
                       {offered.map((r) => (
                         <option key={r.id} value={r.id}>{r.name}</option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                   <Button
                     type="button"

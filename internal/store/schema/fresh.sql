@@ -116,12 +116,6 @@ CREATE TABLE users (
 -- index ix_audit_log_action (table audit_log)
 CREATE INDEX ix_audit_log_action ON audit_log (action);
 
--- index ix_audit_log_login (table audit_log)
-CREATE INDEX ix_audit_log_login ON audit_log (login);
-
--- index ix_audit_log_ts (table audit_log)
-CREATE INDEX ix_audit_log_ts ON audit_log (ts);
-
 -- index ix_organisations_archived (table organisations)
 CREATE INDEX ix_organisations_archived ON organisations (archived);
 
@@ -131,9 +125,6 @@ CREATE UNIQUE INDEX ix_organisations_name ON organisations (name);
 -- index ix_product_prices_period (table product_prices)
 CREATE INDEX ix_product_prices_period ON product_prices (period);
 
--- index ix_product_prices_product_id (table product_prices)
-CREATE INDEX ix_product_prices_product_id ON product_prices (product_id);
-
 -- index ix_report_items_product_id (table report_items)
 CREATE INDEX ix_report_items_product_id ON report_items (product_id);
 
@@ -142,12 +133,6 @@ CREATE INDEX ix_report_items_report_id ON report_items (report_id);
 
 -- index ix_reports_period (table reports)
 CREATE INDEX ix_reports_period ON reports (period);
-
--- index ix_reports_status (table reports)
-CREATE INDEX ix_reports_status ON reports (status);
-
--- index ix_reports_store_id (table reports)
-CREATE INDEX ix_reports_store_id ON reports (store_id);
 
 -- index ix_roles_key (table roles)
 CREATE UNIQUE INDEX ix_roles_key ON roles ("key");

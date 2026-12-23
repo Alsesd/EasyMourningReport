@@ -11,7 +11,7 @@ created on start on any existing database (`goOwned`/`goOwnedColumns`; nothing i
   reading transport's tables. Without transport the order still works; the pickers say transport is not installed.
 - It reads products through the catalogue that the reports module provides (`core.Services.Catalog`).
 - Products have a **kind**: `goods` (prepared for an order) or `service` (only listed). It is set in
-  «Налаштування → Товари» per product; every existing product is goods.
+  «Адміністрування → Товари й ціни» per product; every existing product is goods.
 
 ## Permissions (no built-in role holds them)
 

@@ -66,6 +66,8 @@ type Services struct {
 	// Catalog lists the products that may be ordered (active, not archived), sorted by name; nil when no module
 	// provides a catalogue.
 	Catalog func(ctx context.Context, q Querier) ([]CatalogProduct, error)
+	// ProductUse sums every module's records per catalogue product (Module.ProductUse).
+	ProductUse func(ctx context.Context, q Querier) (map[int64]int, error)
 	// Bookings reserves cars and places of the module that owns them; nil when no installed module provides it.
 	Bookings Bookings
 }

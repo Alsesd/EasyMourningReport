@@ -122,6 +122,62 @@ describe("draft autosave", () => {
     unmount();
   });
 
+  it.each([400, 403, 404, 409, 422])("a save refused with %i waits for the next edit and keeps the device copy", async (status) => {
+    api.saveDraft.mockRejectedValue(Object.assign(new Error("Не можна"), { status }));
+    const { result, unmount } = renderHook(() => useOrderDraft(order(), "2026-12-20", vi.fn(), OWNER));
+    act(() => result.current.update((f) => ({ ...f, deceased: "Нове" })));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(api.saveDraft).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toBe("refused");
+    expect(result.current.notice).toEqual({ text: "Не можна", kind: "err" });
+    expect(JSON.parse(localStorage.getItem("orders.draft.5")!)).toMatchObject({ base: 3, form: { deceased: "Нове" } });
+
+    api.saveDraft.mockResolvedValue(order({ revision: 4, deceased: "Виправлено" }));
+    act(() => result.current.update((f) => ({ ...f, deceased: "Виправлено" })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(api.saveDraft).toHaveBeenCalledTimes(2);
+    expect(result.current.state).toBe("saved");
+    expect(localStorage.getItem("orders.draft.5")).toBeNull();
+    unmount();
+  });
+
+  it.each([0, 408, 429, 500, 503])("a save that failed with %i goes again by itself", async (status) => {
+    api.saveDraft.mockRejectedValueOnce(Object.assign(new Error("збій"), { status })).mockResolvedValueOnce(order({ revision: 4 }));
+    const { result } = renderHook(() => useOrderDraft(order(), "2026-12-20", vi.fn(), OWNER));
+    act(() => result.current.update((f) => ({ ...f, deceased: "Нове" })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.state).toBe("error");
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(api.saveDraft).toHaveBeenCalledTimes(2);
+    expect(result.current.state).toBe("saved");
+  });
+
+  it("saves an edit made while a refused save was still running", async () => {
+    const running = deferred<Order>();
+    api.saveDraft.mockReturnValueOnce(running.promise).mockResolvedValueOnce(order({ revision: 4, deceased: "Друге" }));
+    const { result } = renderHook(() => useOrderDraft(order(), "2026-12-20", vi.fn(), OWNER));
+    act(() => result.current.update((f) => ({ ...f, deceased: "Перше" })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => result.current.update((f) => ({ ...f, deceased: "Друге" })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(async () => running.reject(Object.assign(new Error("Не можна"), { status: 422 })));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(api.saveDraft).toHaveBeenCalledTimes(2);
+    expect(api.saveDraft.mock.calls[1][1]).toMatchObject({ deceased: "Друге" });
+  });
+
+  it("saves nothing while stopped and everything after resume()", async () => {
+    api.saveDraft.mockResolvedValue(order({ revision: 4, deceased: "Нове" }));
+    const { result } = renderHook(() => useOrderDraft(order(), "2026-12-20", vi.fn(), OWNER));
+    act(() => result.current.stop());
+    act(() => result.current.update((f) => ({ ...f, deceased: "Нове" })));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(api.saveDraft).not.toHaveBeenCalled();
+    act(() => result.current.resume());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(api.saveDraft).toHaveBeenCalledWith(5, expect.objectContaining({ deceased: "Нове" }));
+  });
+
   it("leaving the page while a save runs queues the last change after it, once", async () => {
     const running = deferred<Order>();
     api.saveDraft.mockReturnValueOnce(running.promise).mockResolvedValueOnce(order({ revision: 5 }));

@@ -169,14 +169,14 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 		if err := a.Audit(tx, ip, p, "змінено замовлення транспорту вручну", core.JoinNames(o.OrganisationName, in.Deceased, in.ServiceDate, reason)); err != nil {
 			return err
 		}
-		if warnings, err = overrideWarnings(r.Context(), tx, in, id, status, a.Now()); err != nil {
+		if warnings, err = overrideWarnings(r.Context(), tx, in, id, status, a.Now(), a.zone()); err != nil {
 			return err
 		}
 		if o.SubmittedByID == 0 || o.SubmittedByID == p.ID {
 			return nil
 		}
 		return a.Notify(tx, []int64{o.SubmittedByID}, "transport.override", "Замовлення змінено вручну",
-			core.JoinNames(in.Deceased, in.ServiceDate, reason), "/admin/transport")
+			core.JoinNames(in.Deceased, in.ServiceDate, reason), orderLink(id))
 	})
 	if err != nil {
 		return err
@@ -191,7 +191,7 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 
 // overrideWarnings are the conflicts the overridden content has (worded like the refusals), for what the new status
 // still holds: a car while submitted, accepted or in progress, a place also while bumped.
-func overrideWarnings(ctx context.Context, q core.Querier, in Input, id int64, status string, now time.Time) ([]string, error) {
+func overrideWarnings(ctx context.Context, q core.Querier, in Input, id int64, status string, now time.Time, zone *time.Location) ([]string, error) {
 	out := []string{}
 	conflicts, err := FindConflicts(ctx, q, in, id, now)
 	if err != nil {
@@ -202,7 +202,7 @@ func overrideWarnings(ctx context.Context, q core.Querier, in Input, id int64, s
 		if (c.Place && !holdsPlace(status)) || (!c.Place && !holdsCar(status)) {
 			continue
 		}
-		if t := busyText(c); !seen[t] {
+		if t := busyText(c, zone); !seen[t] {
 			seen[t] = true
 			out = append(out, t)
 		}

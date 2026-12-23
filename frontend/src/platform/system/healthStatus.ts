@@ -6,7 +6,6 @@ import type { StateTone } from "@/ui/Figures";
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
-
 /** Tone of the free disk space: red below 500 МБ, amber below 2 ГБ. Unknown space is neutral. */
 export function diskTone(m: SystemMetricsDTO): StateTone {
   if (!m.disk.known) return "idle";
@@ -20,6 +19,13 @@ export function backupTone(m: SystemMetricsDTO): StateTone {
   if (!m.backups.configured) return "idle";
   if (m.backups.run_overdue) return "error";
   return m.backups.count === 0 ? "idle" : "ok";
+}
+
+/** Tone of the public tunnel; a stopped one is neutral. */
+export function tunnelTone(state: string): StateTone {
+  if (state === "running") return "ok";
+  if (state === "starting") return "busy";
+  return state === "error" ? "error" : "idle";
 }
 
 export function jobTone(j: SystemMetricsDTO["jobs"][number]): StateTone {

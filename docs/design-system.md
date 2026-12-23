@@ -19,12 +19,12 @@ typography:
   interface:
     fontFamily: "Manrope Variable, system-ui, sans-serif"
 rounded:
-  card: "16px"
-  control: "10px"
+  card: "20px"
+  control: "12px"
 components:
   button:
     minHeight: "44px"
-    radius: "10px"
+    radius: "12px"
   navigation:
     desktopRailWidth: "clamp(240px, 17rem, 30vw)"
     mobileBottomBar: "enabled"
@@ -54,7 +54,7 @@ Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platfo
 
 The sign-in panel and desktop rail use the fixed navy and mint palette in `.brand-surface`. The mark pairs a periwinkle with a diamond from woven ornament. The production artwork is evergreen and ivory. DEV uses burgundy and a permanent DEV label. Keep the application, browser, Apple touch, manifest and notification assets consistent. Keep the red development warning visible in development builds.
 
-Use 16px corners for work areas and 10px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
+Use 20px corners for work areas and 12px corners for controls. Keep related rows in a single surface with thin dividers. Use the subtle `shadow-card` on panels and reserve stronger shadows for overlays. Keep the line illustration on the sign-in screen. Avoid funeral imagery and ambient motion.
 
 ## Type and controls
 
@@ -81,9 +81,9 @@ Use 16px corners for work areas and 10px corners for controls. Keep related rows
 - **Dialogs** (`ui/Dialog`, Radix): a centred modal on wide screens and a **bottom sheet** with a grab handle on phones (below 640px). The panel is placed by `.dialog-panel` in `index.css` with `inset` and `margin: auto`, never by `transform`, so an animation cannot knock it off centre. `ui/ConfirmDialog` wraps it for yes/no questions. Never browser `alert`/`confirm`.
 - **Anchored panel** (`ui/Popover`, `AnchoredPanel`): a panel anchored to its trigger on wide screens (the notification bell, quick lists) and the same content as a bottom sheet on phones. Callers write the content once.
 - **Loading:** `ui/Skeleton` (a quiet block) and `SkeletonRows` (ruled placeholder rows announced once as busy); they pulse only without reduced motion. No spinners for lists.
-- **Empty state:** `ui/EmptyState`: a short heading saying what is missing, an optional sentence and the action that fills it.
+- **Selects** (`ui/Select`): a native select in the look of `Input`. Give rem-sized controls a 44px floor in px (`min-h-[44px]`), because «Вигляд» can shrink a rem size to 80%.
 - **Combobox** (`ui/Combobox`): an ARIA combobox with 44px rows, highlighted matches, a clear button and a «nothing found» line; the caller supplies the matching (transport's product search: any word, prefix of any word, numbers exact, a Latin layout falls back to Ukrainian).
-- **Tabs** inside a page (transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
+- **Tabs** inside a page (`ui/ViewTabs`: reports, orders, transport): a row of `role="tab"` buttons with arrow-key movement, the selection in the URL (`?tab=`), only the tabs the person may use.
 - **Plates:** transport's `PlateInput` formats as you type to `АА 1234 ВВ` and converts Latin lookalikes live; car pickers are selects over the fleet.
 - **Maker mark.** Activate the A. tile on login or in the workspace to reveal «made by Alsesd» in place. Escape, focus loss, an outside tap or another activation folds it back. Respect reduced motion.
 
