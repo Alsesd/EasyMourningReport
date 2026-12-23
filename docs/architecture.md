@@ -41,6 +41,7 @@ frontend/src/
 |---|---|
 | `Name`, `Title` | Identifier and Ukrainian title |
 | `Permissions` | `core.Permission{Code, Label, Scope, Description}`; they appear in the role editor automatically |
+| `AccessAreas` | How the role editor presents those codes: `core.AccessArea` with named `core.AccessLevel`s (see «Access levels» below). A test in `internal/registry` fails when a new code is in no area |
 | `AuditActions` | Audit action names offered as log filters |
 | `DefaultGrants` | Permissions a built-in role receives, e.g. `{"store": {reports.Submit}}` |
 | `OrganisationUsage` | Records held per organisation id. An organisation with data in any module is archived instead of deleted |
@@ -89,6 +90,7 @@ Every entry lists the permission codes that unlock it. The shell builds routing,
 - **Role**: a named, plain set of permissions (any codes; the stored `scope` is legacy and informational). A role can be shared by all divisions or limited to one. A user may hold several roles. The user's division is the scope of what they see; seeing other divisions needs a permission that says so (for example `transport.orders.manage`, `reports.review`).
   - Built-in **Адміністратор** (`platform_admin`) always holds every platform-scope permission, including those of modules installed later. A new database starts with this role only.
   - **Підрозділ** (`store`, editable, starts with `reports.submit`) is the only other built-in role, created on demand: by the `DEMO=1` seed (as «Підрозділ (демо)»), or by `POST /organisations` with `first_user` (`platform.EnsureStoreRole`, with the modules' default grants). Otherwise the roles for the divisions are made in «Ролі».
+- **Access levels** are a view over the codes, never stored. A level grants `Codes`; `Covers` are redundant codes that still match it. A role whose codes fit no level shows «Особливий набір» and is never changed by itself. A code in no area (`transport.orders.override`) is offered separately as a warned exception.
 - **Effective permissions** are the union of what the user's roles grant (`internal/platform/principal.go`); the built-in administrator holds every platform-level code.
 - **Escalation guards**: organisation managers (`org.users.manage`) only see and edit their own organisation, and only hand out roles whose permissions they hold themselves. The last active platform administrator cannot be disabled, demoted or deleted.
 
