@@ -1,7 +1,16 @@
-/* The header keeps a single touch target. Only the tile itself grows inward. */
+/* The logo can be held without the phone selecting it or offering its own menu. */
+.brand-logo {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* The maker tile takes the mark's place and unfolds over the name, to the right. */
 .maker-tile {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset: 0 auto 0 0;
+  margin: auto 0;
   z-index: 2;
   width: 44px;
   height: 44px;
@@ -23,7 +32,7 @@
 .maker-initial,
 .maker-signature {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset: 0 auto 0 0;
   display: grid;
   place-content: center;
 }
@@ -43,7 +52,7 @@
   font-size: 13px;
   font-weight: 500;
   opacity: 0;
-  transform: translateX(14px);
+  transform: translateX(-14px);
 }
 
 .maker-signature .font-serif {
@@ -54,7 +63,7 @@
 
 .maker-tile[aria-expanded="true"] .maker-initial {
   opacity: 0;
-  transform: translateX(-24px) scale(.8);
+  transform: translateX(24px) scale(.8);
 }
 
 .maker-tile[aria-expanded="true"] .maker-signature {
@@ -62,7 +71,21 @@
   transform: none;
 }
 
+.brand-logo-name-hidden {
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  /* The logo turns over into the tile and back. */
+  .brand-logo-slot {
+    animation: brand-logo-turn 260ms cubic-bezier(.22,.8,.22,1);
+  }
+  .brand-logo-slot[data-face="credit"] {
+    animation: none;
+  }
+  .brand-logo-name {
+    transition: opacity 160ms;
+  }
   .maker-tile {
     transition: scale 100ms, width 380ms cubic-bezier(.22,.8,.22,1), color 220ms, background-color 260ms;
   }
@@ -81,17 +104,7 @@
   }
 }
 
-/* Keep the wordmark from being cut in half as the tile unfolds. */
-@media (max-width: 399px) {
-  .brand-surface:has(.maker-tile[aria-expanded="true"]) h1 {
-    opacity: 0;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .brand-surface:has(.maker-tile) h1 {
-      transition: opacity 100ms 200ms;
-    }
-    .brand-surface:has(.maker-tile[aria-expanded="true"]) h1 {
-      transition-delay: 0ms;
-    }
-  }
+@keyframes brand-logo-turn {
+  from { transform: perspective(400px) rotateY(90deg); }
+  to { transform: none; }
 }

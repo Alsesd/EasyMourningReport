@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -85,6 +86,8 @@ type roleDTO struct {
 	BuiltIn          bool     `json:"built_in"`
 	AllPermissions   bool     `json:"all_permissions"`
 	UserCount        int      `json:"user_count"`
+	// HomePage is the role's start page (an internal app path); left out for the automatic choice.
+	HomePage string `json:"home_page,omitempty"`
 }
 
 func (a *App) mountAccounts(rt *Router) {
@@ -919,7 +922,7 @@ func (a *App) roleDTOs(ctx context.Context, q core.Querier, roles []platform.Rol
 	out := make([]roleDTO, 0, len(roles))
 	for _, ro := range roles {
 		d := roleDTO{ID: ro.ID, Name: ro.Name, Scope: ro.Scope, OrganisationID: ro.OrgID, Permissions: []string{},
-			BuiltIn: ro.Key != "", UserCount: counts[ro.ID]}
+			BuiltIn: ro.Key != "", UserCount: counts[ro.ID], HomePage: ro.HomePage}
 		if ro.Key != "" {
 			k := ro.Key
 			d.Key = &k
@@ -1009,7 +1012,12 @@ func (a *App) createRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		}
 	}
 	perms := body.StringList("permissions", 500)
+	rawHome := body.OptString("home_page", "", homePageMax)
 	if err := body.Err(); err != nil {
+		return err
+	}
+	home, err := cleanHomePage(rawHome)
+	if err != nil {
 		return err
 	}
 	ip := a.Trusted.ClientIP(r)
@@ -1033,7 +1041,7 @@ func (a *App) createRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, "INSERT INTO roles (name, scope, organisation_id) VALUES (?, ?, ?)", name, scope, oid)
+		res, err := tx.ExecContext(ctx, "INSERT INTO roles (name, scope, organisation_id, home_page) VALUES (?, ?, ?, ?)", name, scope, oid, home)
 		if err != nil {
 			return err
 		}
@@ -1046,6 +1054,9 @@ func (a *App) createRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 		list := strings.Join(codes, ", ")
 		if list == "" {
 			list = "—"
+		}
+		if home != "" {
+			list += "; стартова сторінка: " + home
 		}
 		return a.auditTx(tx, ip, p, "додано роль", name+": "+list)
 	})
@@ -1084,7 +1095,13 @@ func (a *App) updateRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 	rawName := body.String("name", 1, 100)
 	orgID := body.OptInt("organisation_id")
 	perms := body.StringList("permissions", 500)
+	homeSent := body.Has("home_page")
+	rawHome := body.OptString("home_page", "", homePageMax)
 	if err := body.Err(); err != nil {
+		return err
+	}
+	home, err := cleanHomePage(rawHome)
+	if err != nil {
 		return err
 	}
 	ip := a.Trusted.ClientIP(r)
@@ -1131,7 +1148,13 @@ func (a *App) updateRole(w http.ResponseWriter, r *http.Request, p *platform.Pri
 				scope = "organisation"
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE roles SET name = ?, scope = ?, organisation_id = ? WHERE id = ?", name, scope, oid, rid); err != nil {
+		if !homeSent { // an older client that knows nothing of start pages keeps the role's one
+			home = role.HomePage
+		}
+		if home != role.HomePage {
+			notes = append(notes, "стартова сторінка: "+homePageLabel(role.HomePage)+" → "+homePageLabel(home))
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE roles SET name = ?, scope = ?, organisation_id = ?, home_page = ? WHERE id = ?", name, scope, oid, home, rid); err != nil {
 			return err
 		}
 		if _, all := platform.AllOfScope[role.Key]; !all {
@@ -1244,11 +1267,33 @@ func ServedTime(stored string) string {
 	return stored
 }
 
+// logDay is the UTC moment a local day (YYYY-MM-DD) starts, `add` days later, as the audit log stores it; "" for "".
+func logDay(day string, add int, zone *time.Location) (string, error) {
+	if day == "" {
+		return "", nil
+	}
+	t, err := time.ParseInLocation("2006-01-02", day, zone)
+	if err != nil {
+		return "", HTTPError{Status: http.StatusUnprocessableEntity, Detail: "Вкажіть день у форматі РРРР-ММ-ДД."}
+	}
+	return t.AddDate(0, 0, add).UTC().Format(platform.SQLTimeFormat), nil
+}
+
 func (a *App) listLogs(w http.ResponseWriter, r *http.Request, p *platform.Principal) error {
 	pm := Query(r)
 	login, action := pm.String("login"), pm.String("action")
 	limit := pm.Int("limit", 200, 1, 500)
+	before := pm.Int("before", 0, 0, math.MaxInt32)
 	if err := pm.Err(); err != nil {
+		return err
+	}
+	// Whole days of the program's time zone, both included; the log keeps UTC.
+	from, err := logDay(pm.String("from"), 0, a.zone())
+	if err != nil {
+		return err
+	}
+	to, err := logDay(pm.String("to"), 1, a.zone())
+	if err != nil {
 		return err
 	}
 	q := "SELECT id, CAST(ts AS TEXT), login, role, action, detail, ip FROM audit_log"
@@ -1261,6 +1306,18 @@ func (a *App) listLogs(w http.ResponseWriter, r *http.Request, p *platform.Princ
 	if action != "" {
 		conds = append(conds, "action = ?")
 		args = append(args, action)
+	}
+	if from != "" {
+		conds = append(conds, "ts >= ?")
+		args = append(args, from)
+	}
+	if to != "" {
+		conds = append(conds, "ts < ?")
+		args = append(args, to)
+	}
+	if before > 0 {
+		conds = append(conds, "id < ?")
+		args = append(args, before)
 	}
 	if len(conds) > 0 {
 		q += " WHERE " + strings.Join(conds, " AND ")

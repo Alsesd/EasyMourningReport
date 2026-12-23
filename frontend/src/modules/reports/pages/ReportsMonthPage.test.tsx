@@ -126,6 +126,25 @@ describe("ReportsMonthPage", () => {
     expect((screen.getByRole("combobox", { name: "День для перегляду" }) as HTMLSelectElement).value).toBe("2026-10-05");
   });
 
+  it("steps through the days and keeps only the divisions without a report", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation((url) => {
+      const u = String(url);
+      const rows = [daily[0], { ...daily[1], status: "none", missed: false }];
+      const body = u.includes("/summary") ? summary : u.includes("/daily-reports") ? rows : u.includes("/missed-days") ? [] : reports;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+    });
+    renderPage("/admin/reports?period=2026-10&day=2026-10-05");
+    const stores = await screen.findByRole("region", { name: "Підрозділи" });
+    expect(await within(stores).findByText("Магазин Центр")).toBeDefined();
+    fireEvent.click(within(stores).getByRole("switch", { name: "Лише без звіту" }));
+    expect(within(stores).queryByText("Магазин Центр")).toBeNull();
+    expect(within(stores).getByText("Магазин Вокзал")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Попередній день" }));
+    expect(screen.getByRole("heading", { level: 1, name: /4 жовтня 2026/ })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Наступний день" }));
+    expect(screen.getByRole("heading", { level: 1, name: /5 жовтня 2026/ })).toBeDefined();
+  });
+
   it("opens on the day tab and switches to the read-only month tab", async () => {
     renderPage("/admin/reports?period=2026-10");
     expect(screen.getByRole("tab", { name: "За день" }).getAttribute("aria-selected")).toBe("true");

@@ -203,7 +203,7 @@ export function RunEditor({
                   <ul className="divide-y divide-border border-y border-border">
                     {s.lines.map((l) => (
                       <li key={l.item_id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                        <span className="min-w-0 break-words text-[0.9375rem] text-text-main">{l.name}</span>
+                        <span className="min-w-0 wrap-break-word text-[0.9375rem] text-text-main">{l.name}</span>
                         <div className="flex items-center gap-2">
                           <QuantityStepper label={`${l.name} (${t.runStopLines(i + 1)})`} value={l.quantity} min={1} max={l.max} onChange={(quantity) => setStop(s.key, { lines: s.lines.map((x) => (x.item_id === l.item_id ? { ...x, quantity } : x)) })} />
                           <Button type="button" variant="ghost" size="icon" aria-label={`${uk.common.delete}: ${l.name}`} onClick={() => setStop(s.key, { lines: s.lines.filter((x) => x.item_id !== l.item_id) })}>
@@ -244,7 +244,7 @@ export function RunEditor({
       </Field>
 
       <div className={stickyActions}>
-        <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={save.isPending}>
+        <Button type="submit" className="min-h-touch w-full sm:w-auto" disabled={save.isPending}>
           {save.isPending ? t.saving : uk.common.save}
         </Button>
       </div>

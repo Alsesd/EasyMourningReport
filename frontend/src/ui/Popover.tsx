@@ -43,7 +43,7 @@ export function AnchoredPanel({ open, onOpenChange, trigger, title, children, al
               <h2 className="text-base font-semibold text-text-main">{title}</h2>
               <PopoverPrimitive.Close
                 aria-label={uk.common.close}
-                className="grid h-11 min-h-[44px] w-11 min-w-[44px] place-items-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="grid h-11 min-h-touch w-11 min-w-touch place-items-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </PopoverPrimitive.Close>

@@ -19,6 +19,9 @@ type Input struct {
 	Details     Details  `json:"details"`
 	Items       []ItemIn `json:"items"`
 	Reason      string   `json:"reason"`
+	// Rebook, on a correction, sends the transport booking again although nothing in it changed (it was refused or lost
+	// its car, and the desk wants the same once more).
+	Rebook bool `json:"rebook"`
 	// ClientKey names a new draft on the device that creates it, so a retried create (the first reached the server
 	// but its reply was lost) returns that draft instead of making a second one. Only POST /orders/drafts reads it.
 	ClientKey string `json:"client_key"`

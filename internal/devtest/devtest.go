@@ -56,6 +56,7 @@ type role struct {
 var roles = []role{
 	{"Тест: стіл замовлень", "organisation", []string{"orders.create", "orders.view", "orders.prepare", "reports.submit", "transport.orders.create"}},
 	{"Тест: склад", "organisation", []string{"orders.view", "orders.prepare"}},
+	{"Тест: касир", "organisation", []string{"orders.view", "orders.prepare", "orders.payment", "transport.schedule.view"}},
 	{"Тест: диспетчер", "platform", []string{"transport.orders.view_all", "transport.orders.manage", "transport.orders.override"}},
 	{"Тест: керівник", "platform", []string{"reports.review", "management.dashboard.view", "orders.view_all", "transport.orders.view_all"}},
 }
@@ -115,6 +116,7 @@ func SeedFixtures(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		org               *int64
 	}{
 		{"test-sklad", "Тест Склад", "Тест: склад", org1},
+		{"test-kasyr", "Тест Касир", "Тест: касир", org1},
 		{"test-dispatcher", "Тест Диспетчер", "Тест: диспетчер", nil},
 		{"test-boss", "Тест Керівник", "Тест: керівник", nil},
 	}

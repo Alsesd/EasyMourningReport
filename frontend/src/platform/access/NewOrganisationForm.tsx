@@ -218,7 +218,7 @@ export function NewOrganisationForm({
                         type="button"
                         variant="outline"
                         size="icon"
-                        className="min-h-[44px] min-w-[44px]"
+                        className="min-h-touch min-w-touch"
                         aria-label={e.show ? uk.auth.hidePassword : uk.auth.showPassword}
                         aria-pressed={e.show}
                         onClick={() => patch(e.key, { show: !e.show })}
@@ -229,7 +229,7 @@ export function NewOrganisationForm({
                         type="button"
                         variant="outline"
                         size="icon"
-                        className="min-h-[44px] min-w-[44px]"
+                        className="min-h-touch min-w-touch"
                         aria-label={uk.access.generatePassword}
                         title={uk.access.generatePassword}
                         onClick={() => patch(e.key, { password: generatePassword(), show: true })}
@@ -257,7 +257,7 @@ export function NewOrganisationForm({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="min-h-[44px] min-w-[44px] justify-self-end text-text-muted"
+                    className="min-h-touch min-w-touch justify-self-end text-text-muted"
                     aria-label={uk.access.removeEmployee(e.login.trim() || String(index + 1))}
                     onClick={() => setEmployees((list) => list.filter((x) => x.key !== e.key))}
                   >
@@ -267,12 +267,12 @@ export function NewOrganisationForm({
               ))}
 
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" variant="outline" className="min-h-[44px]" onClick={addEmployee}>
+                <Button type="button" variant="outline" className="min-h-touch" onClick={addEmployee}>
                   <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" />
                   {uk.access.addEmployee}
                 </Button>
                 {!showExisting && (
-                  <Button type="button" variant="ghost" className="min-h-[44px]" onClick={() => setShowExisting(true)}>
+                  <Button type="button" variant="ghost" className="min-h-touch" onClick={() => setShowExisting(true)}>
                     {uk.access.moveExisting}
                   </Button>
                 )}
@@ -288,10 +288,10 @@ export function NewOrganisationForm({
                     <ul className="max-h-56 divide-y divide-border overflow-y-auto">
                       {movable.map((u) => (
                         <li key={u.id}>
-                          <label className="flex min-h-[44px] cursor-pointer items-center gap-3 px-1 text-sm">
+                          <label className="flex min-h-touch cursor-pointer items-center gap-3 px-1 text-sm">
                             <input
                               type="checkbox"
-                              className="h-5 w-5 accent-[var(--primary)]"
+                              className="h-5 w-5 accent-(--primary)"
                               checked={moveIds.has(u.id)}
                               onChange={() => toggleMove(u.id)}
                             />
@@ -308,10 +308,10 @@ export function NewOrganisationForm({
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" className="min-h-[44px]" disabled={pending}>
+            <Button type="submit" className="min-h-touch" disabled={pending}>
               {pending ? uk.common.loading : uk.access.createOrganisationButton}
             </Button>
-            <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel} disabled={pending}>
+            <Button type="button" variant="ghost" className="min-h-touch" onClick={onCancel} disabled={pending}>
               {uk.common.cancel}
             </Button>
           </div>

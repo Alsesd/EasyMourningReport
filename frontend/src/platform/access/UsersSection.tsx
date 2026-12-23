@@ -14,9 +14,11 @@ import { useConfirm } from "@/ui/ConfirmDialog";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import type { AdminSectionProps } from "@/platform/modules";
 import { MIN_PASSWORD_LENGTH, PASSWORD_RULE, isAcceptablePassword } from "@/platform/passwordPolicy";
+import { PasswordField } from "@/platform/access/PasswordField";
 import { useTestMode } from "@/platform/dev/testMode";
 import { QueryError } from "@/ui/QueryError";
 import { Select } from "@/ui/Select";
+import { Switch } from "@/ui/Switch";
 
 const PLATFORM = "platform";
 
@@ -101,21 +103,15 @@ function UserForm({
           />
         </div>
         {withPassword && (
-          <div className="space-y-1.5">
-            <label htmlFor={`${idPrefix}-password`} className="block text-xs font-medium text-text-muted">{uk.access.passwordLabel}</label>
-            <Input
-              id={`${idPrefix}-password`}
-              type="password"
-              value={value.password}
-              onChange={(e) => setValue({ ...value, password: e.target.value })}
-              minLength={testMode ? undefined : MIN_PASSWORD_LENGTH}
-              required={!testMode}
-              autoComplete="new-password"
-              aria-describedby={`${idPrefix}-password-rule`}
-              className="h-11"
-            />
-            <p id={`${idPrefix}-password-rule`} className="text-xs text-text-muted">{testMode ? "Тестовий режим: пароль можна не вказувати — вхід без пароля." : PASSWORD_RULE}</p>
-          </div>
+          <PasswordField
+            id={`${idPrefix}-password`}
+            label={uk.access.passwordLabel}
+            rule={testMode ? "Тестовий режим: пароль можна не вказувати — вхід без пароля." : PASSWORD_RULE}
+            value={value.password}
+            onChange={(password) => setValue({ ...value, password })}
+            minLength={testMode ? undefined : MIN_PASSWORD_LENGTH}
+            required={!testMode}
+          />
         )}
         {platformManager && (
           <div className="space-y-1.5">
@@ -146,7 +142,7 @@ function UserForm({
               return (
                 <label
                   key={role.id}
-                  className={`flex items-center gap-2 rounded-control border px-3 min-h-[44px] text-sm cursor-pointer ${
+                  className={`flex items-center gap-2 rounded-control border px-3 min-h-touch text-sm cursor-pointer ${
                     checked ? "border-primary bg-primary/10 text-text-main" : "border-border text-text-muted"
                   }`}
                 >
@@ -171,7 +167,7 @@ function UserForm({
         )}
       </fieldset>
 
-      <label className="flex items-center gap-2 text-sm text-text-main min-h-[44px] cursor-pointer">
+      <label className="flex items-center gap-2 text-sm text-text-main min-h-touch cursor-pointer">
         <input
           type="checkbox"
           className="h-4 w-4"
@@ -182,10 +178,10 @@ function UserForm({
       </label>
 
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="min-h-[44px]" disabled={pending}>
+        <Button type="submit" className="min-h-touch" disabled={pending}>
           {pending ? uk.common.loading : submitLabel}
         </Button>
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="min-h-touch" onClick={onCancel}>
           {uk.common.cancel}
         </Button>
       </div>
@@ -211,21 +207,10 @@ function PasswordReset({ user, notify }: { user: UserDTO; notify: AdminSectionPr
         if (isAcceptablePassword(password)) reset.mutate();
       }}
     >
-      <div className="flex-1 space-y-1.5">
-        <label htmlFor={`reset-${user.id}`} className="block text-xs font-medium text-text-muted">{uk.access.resetPassword}</label>
-        <Input
-          id={`reset-${user.id}`}
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_PASSWORD_LENGTH}
-          aria-describedby={`reset-${user.id}-rule`}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="h-11"
-        />
-        <p id={`reset-${user.id}-rule`} className="text-xs text-text-muted">{PASSWORD_RULE}</p>
+      <div className="flex-1">
+        <PasswordField id={`reset-${user.id}`} label={uk.access.resetPassword} rule={PASSWORD_RULE} value={password} onChange={setPassword} minLength={MIN_PASSWORD_LENGTH} />
       </div>
-      <Button type="submit" variant="outline" className="min-h-[44px]" disabled={!isAcceptablePassword(password) || reset.isPending}>
+      <Button type="submit" variant="outline" className="min-h-touch" disabled={!isAcceptablePassword(password) || reset.isPending}>
         <KeyRound className="h-4 w-4 mr-1.5" />
         {uk.access.resetPasswordButton}
       </Button>
@@ -239,6 +224,8 @@ export default function UsersSection({ notify }: AdminSectionProps) {
   const queryClient = useQueryClient();
   const { ask, dialog } = useConfirm();
   const [filter, setFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [activeOnly, setActiveOnly] = useState(false);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -288,10 +275,14 @@ export default function UsersSection({ notify }: AdminSectionProps) {
   });
 
   const visible = useMemo(() => {
-    if (filter === "all") return users;
-    if (filter === PLATFORM) return users.filter((u) => !u.organisation);
-    return users.filter((u) => u.organisation?.id === Number(filter));
-  }, [users, filter]);
+    const words = search.trim().toLocaleLowerCase("uk");
+    return users.filter(
+      (u) =>
+        (filter === "all" || (filter === PLATFORM ? !u.organisation : u.organisation?.id === Number(filter))) &&
+        (!activeOnly || u.active) &&
+        (!words || `${u.login} ${u.full_name ?? ""}`.toLocaleLowerCase("uk").includes(words)),
+    );
+  }, [users, filter, search, activeOnly]);
 
   const defaultOrganisation =
     filter !== "all" && filter !== PLATFORM ? Number(filter) : session?.organisation?.id ?? null;
@@ -321,10 +312,15 @@ export default function UsersSection({ notify }: AdminSectionProps) {
         ) : (
           <p className="text-sm text-text-muted">{session?.organisation?.name}</p>
         )}
-        <Button className="min-h-[44px]" onClick={() => setCreating(!creating)}>
+        <Button className="min-h-touch" onClick={() => setCreating(!creating)}>
           <Plus className="h-4 w-4 mr-1.5" />
           {creating ? uk.common.cancel : uk.access.addUser}
         </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label={uk.access.searchUsers} placeholder={uk.access.searchUsers} className="h-11 sm:w-72" />
+        <Switch checked={activeOnly} onChange={setActiveOnly} label={uk.access.activeOnly} onText={uk.access.activeOnly} offText={uk.access.activeOnly} />
       </div>
 
       <AnimatedCollapse open={creating}>
@@ -387,7 +383,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         aria-expanded={editing}
                         onClick={() => setEditingId(editing ? null : user.id)}
                       >
@@ -398,7 +394,7 @@ export default function UsersSection({ notify }: AdminSectionProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                          className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                           aria-label={`${uk.access.deleteUser} ${user.login}`}
                           title={uk.access.deleteUser}
                           onClick={() =>

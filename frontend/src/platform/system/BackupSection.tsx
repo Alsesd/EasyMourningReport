@@ -101,7 +101,7 @@ export default function BackupSection() {
                     href={systemApi.backupFileUrl(item.name)}
                     download
                     aria-label={b.downloadItem(item.name)}
-                    className="inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-md text-text-muted hover:bg-primary/10 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    className="inline-flex h-11 min-h-touch w-11 min-w-touch items-center justify-center rounded-md text-text-muted hover:bg-primary/10 hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                   >
                     <Download className="h-4 w-4" aria-hidden="true" />
                   </a>

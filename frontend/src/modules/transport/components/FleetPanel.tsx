@@ -71,7 +71,7 @@ export function FleetPanel() {
           <Field id="fleet-label" label={t.fleetLabelField}>
             <Input id="fleet-label" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />
           </Field>
-          <Button type="submit" className="sm:mt-[1.875rem]" disabled={add.isPending}>
+          <Button type="submit" className="sm:mt-7.5" disabled={add.isPending}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             {t.fleetAdd}
           </Button>
@@ -90,8 +90,8 @@ export function FleetPanel() {
             {items.map((c) => (
               <li key={c.id} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-1 py-3", !c.active && "opacity-60")}>
                 <CarFront className="h-5 w-5 shrink-0 text-text-muted" aria-hidden="true" />
-                <span className="figure min-w-[8.5rem] text-lg font-semibold text-text-main">{c.display}</span>
-                <span className="min-w-0 flex-1 break-words text-sm text-text-muted">
+                <span className="figure min-w-34 text-lg font-semibold text-text-main">{c.display}</span>
+                <span className="min-w-0 flex-1 wrap-break-word text-sm text-text-muted">
                   {c.label}
                   {c.nonstandard && <span className="ml-2 rounded-control border border-border px-1.5 py-0.5 text-xs">{t.plateNonstandard.split(" (")[0]}</span>}
                 </span>

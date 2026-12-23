@@ -71,6 +71,8 @@ export interface AppModule {
   nav?: NavItem[];
   admin?: AdminSection[];
   landing?: LandingPage[];
+  /** Where a client's order is taken when this module books its transport too, so another module can point there. */
+  clientOrders?: { to: string; label: string; permissions: string[] };
 }
 
 /** An empty list means "any signed-in user". */

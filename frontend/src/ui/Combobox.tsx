@@ -32,7 +32,7 @@ export function Highlighted({ text, ranges }: { text: string; ranges?: [number, 
   ranges.forEach(([a, b], i) => {
     if (a > at) parts.push(text.slice(at, a));
     parts.push(
-      <mark key={i} className="rounded-sm bg-primary-soft px-0 font-semibold text-text-main">
+      <mark key={i} className="rounded-xs bg-primary-soft px-0 font-semibold text-text-main">
         {text.slice(a, b)}
       </mark>,
     );
@@ -187,7 +187,7 @@ export function Combobox<T>({
             }
           }}
           className={cn(
-            "flex min-h-[44px] w-full rounded-control border border-border bg-surface py-2 pl-3 text-[0.9375rem] text-text-main placeholder:text-text-muted/70 transition-colors duration-150 hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-destructive",
+            "flex min-h-touch w-full rounded-control border border-border bg-surface py-2 pl-3 text-[0.9375rem] text-text-main placeholder:text-text-muted/70 transition-colors duration-150 hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive",
             // Room for one or two buttons: 44px each, wider with a larger interface scale.
             clearing ? "pr-[max(92px,4.75rem)]" : "pr-[max(48px,2.5rem)]",
           )}
@@ -202,7 +202,7 @@ export function Combobox<T>({
                 onChange(null);
                 close();
               }}
-              className="flex h-11 min-h-[44px] w-9 min-w-[44px] items-center justify-center text-text-muted hover:text-text-main"
+              className="flex h-11 min-h-touch w-9 min-w-touch items-center justify-center text-text-muted hover:text-text-main"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -214,7 +214,7 @@ export function Combobox<T>({
             disabled={disabled}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => (open ? close() : (inputRef.current?.focus(), setOpen(true)))}
-            className="flex h-11 min-h-[44px] w-9 min-w-[44px] items-center justify-center text-text-muted hover:text-text-main"
+            className="flex h-11 min-h-touch w-9 min-w-touch items-center justify-center text-text-muted hover:text-text-main"
           >
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -232,7 +232,7 @@ export function Combobox<T>({
         className="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-control border border-border bg-surface py-1 shadow-overlay"
       >
         {hits.length === 0 && (
-          <li role="presentation" className="flex min-h-[44px] items-center px-3 text-sm text-text-muted">
+          <li role="presentation" className="flex min-h-touch items-center px-3 text-sm text-text-muted">
             {l.empty}
           </li>
         )}
@@ -249,12 +249,12 @@ export function Combobox<T>({
               onMouseMove={() => setActive(i)}
               onClick={() => choose(h.item)}
               className={cn(
-                "flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 py-2 text-[0.9375rem] text-text-main",
+                "flex min-h-touch cursor-pointer items-center justify-between gap-3 px-3 py-2 text-[0.9375rem] text-text-main",
                 i === active && "bg-surface-raised",
                 selected && "font-semibold",
               )}
             >
-              <span className="min-w-0 break-words">
+              <span className="min-w-0 wrap-break-word">
                 <Highlighted text={getLabel(h.item)} ranges={h.ranges} />
               </span>
               {renderMeta && <span className="shrink-0 text-sm text-text-muted">{renderMeta(h.item)}</span>}

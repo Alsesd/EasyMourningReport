@@ -31,7 +31,7 @@ import {
   blockDraft,
   busyThatDay,
   draftFrom,
-  draftProblem,
+  draftProblems,
   lastEnd,
   oneCar,
   overrideProblem,
@@ -66,7 +66,7 @@ const t = uk.transport;
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
     <fieldset className="space-y-4 border-t border-border pt-5">
-      <div className="flex min-h-[44px] items-center justify-between gap-3">
+      <div className="flex min-h-touch items-center justify-between gap-3">
         <legend className="float-left text-base font-semibold text-text-main">{title}</legend>
         {aside}
       </div>
@@ -191,7 +191,7 @@ function OrderFormBody({
   const tripMinutes = override ? Number(extra.tripMinutes) || TRIP_MINUTES : TRIP_MINUTES;
   const blocksInput = blockDraft(draft, { ritualMinutes, tripMinutes, explicitCarry: override });
   // The desk's carrying follows the ritual and must start before midnight: a carry at 24:00 or later is never shown
-  // as a time or as a car block (draftProblem refuses it with the server's message).
+  // as a time or as a car block (draftProblems refuses it with the server's message).
   const carryRaw = carryStart(blocksInput);
   const carryLate = !override && carryRaw !== null && carryRaw >= DAY;
   const carry = carryLate ? null : carryRaw;
@@ -236,8 +236,14 @@ function OrderFormBody({
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        const problem = draftProblem(draft, override ? "override" : "desk") ?? (override ? overrideProblem(draft, extra) : null);
-        if (problem) return setMessage({ text: problem, kind: "err" });
+        const problems = draftProblems(draft, override ? "override" : "desk");
+        const more = override ? overrideProblem(draft, extra) : null;
+        if (more) problems.push(more);
+        if (problems.length > 0) {
+          setMessage({ text: problems.length === 1 ? problems[0] : [t.fixAll, ...problems.map((p) => `• ${p}`)].join("\n"), kind: "err" });
+          e.currentTarget.scrollIntoView?.({ block: "start" });
+          return;
+        }
         setMessage(null);
         save.mutate();
       }}
@@ -425,7 +431,7 @@ function OrderFormBody({
               <legend className="mb-1.5 text-sm font-medium text-text-main">{t.finalPoint}</legend>
               <div className="flex flex-wrap gap-x-5">
                 {(["cemetery", "cremation"] as const).map((k) => (
-                  <label key={k} className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-text-main">
+                  <label key={k} className="inline-flex min-h-touch cursor-pointer items-center gap-2 text-sm text-text-main">
                     <input
                       type="radio"
                       name="final-kind"
@@ -436,7 +442,7 @@ function OrderFormBody({
                         const fits = current && current.kind === (k === "cremation" ? "morgue" : "cemetery");
                         setCarriers({ finalKind: k, finalPlaceId: fits ? current.id : null });
                       }}
-                      className="h-5 w-5 accent-[var(--primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                      className="h-5 w-5 accent-(--primary) focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                     />
                     {t.finalKinds[k]}
                   </label>
@@ -496,7 +502,7 @@ function OrderFormBody({
                 rows={3}
                 value={extra.bearers}
                 onChange={(e) => setExtra((x) => ({ ...x, bearers: e.target.value }))}
-                className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+                className="w-full rounded-control border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text-main focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary"
               />
             </Field>
           )}
@@ -507,7 +513,7 @@ function OrderFormBody({
       )}
 
       <div className={stickyActions}>
-        <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={save.isPending}>
+        <Button type="submit" className="min-h-touch w-full sm:w-auto" disabled={save.isPending}>
           {save.isPending ? t.saving : override ? t.overrideSave : order ? t.saveChanges : t.save}
         </Button>
       </div>

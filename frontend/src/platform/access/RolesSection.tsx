@@ -13,16 +13,37 @@ import { Input } from "@/ui/Input";
 import { AnimatedCollapse } from "@/ui/AnimatedCollapse";
 import { useConfirm } from "@/ui/ConfirmDialog";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { AdminSectionProps } from "@/platform/modules";
+import { useModuleRegistry, type AdminSectionProps, type AppModule } from "@/platform/modules";
 import { QueryError } from "@/ui/QueryError";
 
 type Scope = "platform" | "organisation";
+
+interface StartPageOption {
+  path: string;
+  label: string;
+}
+
+/** A start page can be any menu item of this build: the server only stores the path, the browser checks access. */
+function startPageOptions(modules: AppModule[]): StartPageOption[] {
+  const seen = new Set<string>();
+  return modules
+    .flatMap((m) => m.nav ?? [])
+    .sort((a, b) => a.order - b.order)
+    .filter((item) => !seen.has(item.to) && Boolean(seen.add(item.to)))
+    .map((item) => ({ path: item.to, label: item.label }));
+}
+
+function startPageLabel(options: StartPageOption[], path: string | undefined): string {
+  if (!path) return uk.access.roleHomePageAuto;
+  return options.find((o) => o.path === path)?.label ?? uk.access.roleHomePageUnavailable(path);
+}
 
 function RoleForm({
   initial,
   role,
   permissions,
   organisations,
+  startPages,
   pending,
   submitLabel,
   onSubmit,
@@ -32,6 +53,7 @@ function RoleForm({
   role?: RoleDTO;
   permissions: PermissionDTO[];
   organisations: OrganisationDTO[];
+  startPages: StartPageOption[];
   pending: boolean;
   submitLabel: string;
   onSubmit: (value: RoleInputDTO) => void;
@@ -48,7 +70,8 @@ function RoleForm({
         e.preventDefault();
         // A role is a plain set of permissions; the old "type" is only recorded: a role made for one division is
         // "organisation", any other "platform".
-        onSubmit(role?.built_in ? value : { ...value, scope: value.organisation_id ? "organisation" : "platform" });
+        const sent = { ...value, home_page: value.home_page ?? "" };
+        onSubmit(role?.built_in ? sent : { ...sent, scope: value.organisation_id ? "organisation" : "platform" });
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -70,7 +93,7 @@ function RoleForm({
               id={`${idPrefix}-org`}
               value={value.organisation_id ?? ""}
               onChange={(e) => setValue({ ...value, organisation_id: e.target.value ? Number(e.target.value) : null })}
-              className="h-11 min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+              className="h-11 min-h-touch w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
             >
               <option value="">{uk.access.allOrganisations}</option>
               {organisations.filter((o) => !o.archived).map((o) => (
@@ -79,6 +102,25 @@ function RoleForm({
             </select>
           </div>
         )}
+        <div className="space-y-1.5 sm:col-span-2">
+          <label htmlFor={`${idPrefix}-home`} className="block text-xs font-medium text-text-muted">{uk.access.roleHomePage}</label>
+          <select
+            id={`${idPrefix}-home`}
+            value={value.home_page ?? ""}
+            onChange={(e) => setValue({ ...value, home_page: e.target.value })}
+            aria-describedby={`${idPrefix}-home-hint`}
+            className="h-11 w-full rounded-control border border-border bg-surface px-3 text-sm text-text-main"
+          >
+            <option value="">{uk.access.roleHomePageAuto}</option>
+            {startPages.map((o) => (
+              <option key={o.path} value={o.path}>{o.label}</option>
+            ))}
+            {value.home_page && !startPages.some((o) => o.path === value.home_page) && (
+              <option value={value.home_page}>{uk.access.roleHomePageUnavailable(value.home_page)}</option>
+            )}
+          </select>
+          <p id={`${idPrefix}-home-hint`} className="text-xs text-text-muted">{uk.access.roleHomePageHint}</p>
+        </div>
       </div>
       <AccessPicker
         permissions={permissions}
@@ -89,10 +131,10 @@ function RoleForm({
         idPrefix={idPrefix}
       />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" className="min-h-[44px]" disabled={pending}>
+        <Button type="submit" className="min-h-touch" disabled={pending}>
           {pending ? uk.common.loading : submitLabel}
         </Button>
-        <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel}>
+        <Button type="button" variant="ghost" className="min-h-touch" onClick={onCancel}>
           {uk.common.cancel}
         </Button>
       </div>
@@ -110,6 +152,8 @@ export default function RolesSection({ notify }: AdminSectionProps) {
   const { data: permissions = [] } = useQuery({ queryKey: ["access", "permissions"], queryFn: () => accessApi.permissions() });
   const { data: organisations = [] } = useQuery({ queryKey: ["access", "organisations"], queryFn: () => accessApi.organisations() });
   const labels = useMemo(() => new Map(permissions.map((p) => [p.code, p.label])), [permissions]);
+  const modules = useModuleRegistry();
+  const startPages = useMemo(() => startPageOptions(modules), [modules]);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["access"] });
   const onError = (err: Error) => notify(err.message, "err");
@@ -143,7 +187,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button className="min-h-[44px]" onClick={() => setCreating(!creating)}>
+        <Button className="min-h-touch" onClick={() => setCreating(!creating)}>
           <Plus className="h-4 w-4 mr-1.5" />
           {creating ? uk.common.cancel : uk.access.addRole}
         </Button>
@@ -157,9 +201,10 @@ export default function RolesSection({ notify }: AdminSectionProps) {
             </CardHeader>
             <CardContent className="p-4 sm:p-5">
               <RoleForm
-                initial={{ name: "", scope: "organisation", organisation_id: null, permissions: [] }}
+                initial={{ name: "", scope: "organisation", organisation_id: null, permissions: [], home_page: "" }}
                 permissions={permissions}
                 organisations={organisations}
+                startPages={startPages}
                 pending={create.isPending}
                 submitLabel={uk.access.addRole}
                 onSubmit={(v) => create.mutate(v)}
@@ -197,6 +242,9 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                           : (role.organisation_name ?? uk.access.allOrganisations)}
                         , {uk.access.roleUsers(role.user_count ?? 0)}
                       </p>
+                      {role.home_page && (
+                        <p className="text-xs text-text-muted mt-0.5">{uk.access.roleHomePageListed(startPageLabel(startPages, role.home_page))}</p>
+                      )}
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         <AccessChips codes={role.permissions ?? []} labels={labels} />
                       </div>
@@ -205,7 +253,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="min-h-[44px]"
+                        className="min-h-touch"
                         aria-expanded={editing}
                         onClick={() => setEditingId(editing ? null : role.id)}
                       >
@@ -216,7 +264,7 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="text-destructive hover:bg-destructive/10 min-h-[44px] min-w-[44px]"
+                          className="text-destructive hover:bg-destructive/10 min-h-touch min-w-touch"
                           aria-label={`${uk.access.deleteRole} ${role.name}`}
                           title={uk.access.deleteRole}
                           onClick={() =>
@@ -242,9 +290,11 @@ export default function RolesSection({ notify }: AdminSectionProps) {
                           scope: role.scope,
                           organisation_id: role.organisation_id ?? null,
                           permissions: role.permissions ?? [],
+                          home_page: role.home_page ?? "",
                         }}
                         permissions={permissions}
                         organisations={organisations}
+                        startPages={startPages}
                         pending={update.isPending}
                         submitLabel={uk.common.save}
                         onSubmit={(v) => update.mutate({ id: role.id, v })}

@@ -21,8 +21,7 @@ export function Notice({
     <AnimatedCollapse open={Boolean(message)}>
       {message && (
         <div
-          role="status"
-          aria-live="polite"
+          role={message.kind === "err" ? "alert" : "status"}
           className={`py-1 pl-4 pr-1 rounded-control border border-l-[3px] flex items-center justify-between gap-3 text-sm ${
             message.kind === "ok"
               ? "bg-primary-soft border-primary/30 text-primary"
@@ -39,11 +38,11 @@ export function Notice({
             ) : (
               <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
             )}
-            <span className="whitespace-pre-line break-words">{message.text}</span>
+            <span className="whitespace-pre-line wrap-break-word">{message.text}</span>
           </div>
           <button
             type="button"
-            className="grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-control text-current opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="grid min-h-touch min-w-touch shrink-0 place-items-center rounded-control text-current opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             onClick={onDismiss}
             aria-label={dismissLabel}
           >

@@ -30,6 +30,8 @@ type sessionDTO struct {
 	Modules      []string         `json:"modules"`
 	Period       string           `json:"period"`
 	TimeZone     string           `json:"time_zone,omitempty"`
+	// HomePages: the start pages of the user's roles, earliest-created role first; left out when none is set.
+	HomePages []string `json:"home_pages,omitempty"`
 }
 
 type messageDTO struct {
@@ -56,6 +58,7 @@ func (a *App) sessionDTO(p *platform.Principal) sessionDTO {
 		d.Permissions = append(d.Permissions, c)
 	}
 	sort.Strings(d.Permissions)
+	d.HomePages = homePages(u.Roles)
 	return d
 }
 

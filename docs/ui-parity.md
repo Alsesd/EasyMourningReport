@@ -71,7 +71,7 @@ This document records the current browser behavior and points to the code that o
 | REST API error envelopes and minimal non-API error page | `internal/web/errors.go` |
 | Offline page, PWA endpoints and `/healthz` | `internal/web/server.go`, `internal/assets/static/` |
 | Last-resort SPA routing after API/PWA routes | `internal/web/server.go` |
-| Browser styles and theme tokens | `frontend/src/app/index.css`, `frontend/tailwind.config.js` |
+| Browser styles and theme tokens | `frontend/src/app/index.css` (`:root`/`.dark` and `@theme`) |
 | API types | `frontend/src/platform/api/schema.d.ts` (maintained by hand since the Go port) |
 
 ## Release verification

@@ -86,9 +86,9 @@ export function AddToRunForm({ request, onDone, onNewRun }: { request: ProductRe
           <fieldset className="space-y-1.5">
             <legend className="mb-1 text-sm font-medium text-text-main">{t.addToRunPick}</legend>
             {targets.map((x) => (
-              <label key={x.key} className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-control border border-border px-3 py-2 text-sm text-text-main has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
-                <input type="radio" name="target" checked={pick === x.key} onChange={() => setPicked(x.key)} className="h-4 w-4 accent-[var(--primary)]" />
-                <span className="min-w-0 break-words">{x.label}</span>
+              <label key={x.key} className="flex min-h-touch cursor-pointer items-center gap-3 rounded-control border border-border px-3 py-2 text-sm text-text-main has-checked:border-primary has-checked:bg-primary-soft">
+                <input type="radio" name="target" checked={pick === x.key} onChange={() => setPicked(x.key)} className="h-4 w-4 accent-(--primary)" />
+                <span className="min-w-0 wrap-break-word">{x.label}</span>
               </label>
             ))}
           </fieldset>
@@ -96,7 +96,7 @@ export function AddToRunForm({ request, onDone, onNewRun }: { request: ProductRe
             {items.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
-                  <p className="break-words text-[0.9375rem] font-medium text-text-main">{i.product_name}</p>
+                  <p className="wrap-break-word text-[0.9375rem] font-medium text-text-main">{i.product_name}</p>
                   <p className="text-sm text-text-muted">{t.remaining(i.remaining)}</p>
                 </div>
                 <QuantityStepper label={i.product_name} value={qty[i.id] ?? 0} min={0} max={i.remaining} onChange={(n) => setQty((q) => ({ ...q, [i.id]: n }))} />
@@ -104,7 +104,7 @@ export function AddToRunForm({ request, onDone, onNewRun }: { request: ProductRe
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" className="min-h-[44px]" disabled={apply.isPending}>
+            <Button type="submit" className="min-h-touch" disabled={apply.isPending}>
               {apply.isPending ? t.saving : t.addToRunApply}
             </Button>
             <Button type="button" variant="outline" onClick={() => onNewRun(request)}>

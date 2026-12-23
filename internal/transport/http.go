@@ -40,7 +40,7 @@ func routes(s core.Services) []core.Route {
 		{Method: "GET", Path: "/transport/places", Codes: anyCode, Handler: a.listPlaces},
 		{Method: "POST", Path: "/transport/places", Codes: manage, Handler: a.createPlace},
 		{Method: "PATCH", Path: "/transport/places/{pid}", Codes: manage, Handler: a.updatePlace},
-		{Method: "GET", Path: "/transport/schedule", Codes: anyCode, Handler: a.schedule},
+		{Method: "GET", Path: "/transport/schedule", Codes: append([]string{ScheduleView}, anyCode...), Handler: a.schedule},
 		{Method: "GET", Path: "/transport/catalog", Codes: anyCode, Handler: a.getCatalog},
 		{Method: "GET", Path: "/transport/product-requests", Codes: anyCode, Handler: a.listRequests},
 		{Method: "POST", Path: "/transport/product-requests", Codes: create, Member: true, Handler: a.createRequest},
@@ -75,9 +75,6 @@ func viewScope(p *core.Caller, asked *int64) (int64, error) {
 	}
 	return 0, nil
 }
-
-// seesHistory: the order history is for staff.
-func seesHistory(p *core.Caller) bool { return seesAll(p) }
 
 // loadOrder resolves an order the caller may see; other divisions' orders answer 404 unless the caller may
 // see every division's orders.

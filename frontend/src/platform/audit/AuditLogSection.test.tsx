@@ -36,7 +36,6 @@ describe("AdminLogsPage", () => {
       defaultOptions: { queries: { retry: false } },
     });
     queryClient.setQueryData(["adminLogActions"], mockActions);
-    queryClient.setQueryData(["adminLogs", "", ""], mockLogs);
 
     globalThis.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes("/api/v1/admin/log-actions")) {
@@ -71,10 +70,28 @@ describe("AdminLogsPage", () => {
     renderPage();
     expect(await screen.findByPlaceholderText("Фільтр за логіном…")).toBeDefined();
     expect(screen.getByText("Усі дії")).toBeDefined();
-    expect(screen.getAllByText("auth.login").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("report.submit").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("Успішний вхід")).toBeDefined();
+    expect((await screen.findAllByText("auth.login")).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText("report.submit")).length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText("Успішний вхід")).toBeDefined();
     expect(screen.getByText("Звіт за 2026-10 подано")).toBeDefined();
+  });
+
+  it("asks for one period and goes on past the first page", async () => {
+    const page = Array.from({ length: 200 }, (_, i) => ({ ...mockLogs[0], id: 1000 - i }));
+    const urls: string[] = [];
+    vi.mocked(globalThis.fetch).mockImplementation((url) => {
+      urls.push(String(url));
+      const body = String(url).includes("log-actions") ? mockActions : String(url).includes("before=801") ? mockLogs : page;
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) } as Response);
+    });
+    renderPage(["/admin/logs?login=admin"]);
+    expect(await screen.findByText("Показано записів: 200")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Показати давніші" }));
+    expect(await screen.findByText("Показано записів: 202")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Показати давніші" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("За який час"), { target: { value: "week" } });
+    await screen.findByText("Показано записів: 200");
+    expect(urls.at(-1)).toMatch(/login=admin.*from=\d{4}-\d{2}-\d{2}/);
   });
 
   it("allows entering login and submitting filter", async () => {
@@ -93,6 +110,6 @@ describe("AdminLogsPage", () => {
     renderPage();
     await screen.findByPlaceholderText("Фільтр за логіном…");
 
-    expect(screen.getByText("Успішний вхід")).toBeDefined();
+    expect(await screen.findByText("Успішний вхід")).toBeDefined();
   });
 });

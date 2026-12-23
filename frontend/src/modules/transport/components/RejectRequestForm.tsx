@@ -35,7 +35,7 @@ export function RejectRequestForm({ request, onDone }: { request: ProductRequest
       <Field id="reject-note" label={t.rejectReason}>
         <Input id="reject-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} autoFocus />
       </Field>
-      <Button type="submit" variant="destructive" className="min-h-[44px]" disabled={reject.isPending}>
+      <Button type="submit" variant="destructive" className="min-h-touch" disabled={reject.isPending}>
         {reject.isPending ? uk.common.loading : t.rejectRequest}
       </Button>
     </form>

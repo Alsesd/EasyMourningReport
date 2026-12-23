@@ -39,7 +39,7 @@ export function StepIndicator({ step, flagged, onGo }: { step: number; flagged: 
             onClick={() => onGo(i)}
             aria-current={i === step ? "step" : undefined}
             aria-label={flagged[i] ? `${t.stepGo(i + 1, name)} (${t.stepHasProblems})` : t.stepGo(i + 1, name)}
-            className="group flex min-h-[44px] flex-1 items-center px-1 focus-visible:outline-none"
+            className="group flex min-h-touch flex-1 items-center px-1 focus-visible:outline-hidden"
           >
             <span
               className={cn(

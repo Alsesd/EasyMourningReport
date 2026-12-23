@@ -21,7 +21,7 @@ export function Switch({
   offText: string;
 }) {
   return (
-    <label className={cn("inline-flex min-h-[44px] cursor-pointer items-center gap-2.5", disabled && "cursor-wait opacity-70")}>
+    <label className={cn("inline-flex min-h-touch cursor-pointer items-center gap-2.5", disabled && "cursor-wait opacity-70")}>
       <span className={cn("text-xs font-medium", checked ? "text-primary" : "text-text-muted")} aria-hidden="true">
         {checked ? onText : offText}
       </span>
@@ -44,7 +44,7 @@ export function Switch({
       >
         <span
           className={cn(
-            "absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-sm transition-transform duration-200 motion-reduce:transition-none",
+            "absolute top-0.5 h-[18px] w-[18px] rounded-full bg-white shadow-xs transition-transform duration-200 motion-reduce:transition-none",
             checked ? "translate-x-[22px]" : "translate-x-0.5",
           )}
         />

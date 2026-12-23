@@ -75,7 +75,7 @@ export default function HealthSection() {
           {stackRows(m).map(([label, value]) => (
             <div key={label} className="min-w-0">
               <dt className="truncate text-xs text-text-muted">{label}</dt>
-              <dd className="figure break-words text-text-main">{value || "—"}</dd>
+              <dd className="figure wrap-break-word text-text-main">{value || "—"}</dd>
             </div>
           ))}
         </dl>
@@ -185,7 +185,7 @@ export default function HealthSection() {
             detail={formatDateTime(m.http.last_server_error.at)}
           />
         )}
-        {m.http.last_server_error?.message && <p className="break-words px-1 pb-2 text-sm text-text-main">{m.http.last_server_error.message}</p>}
+        {m.http.last_server_error?.message && <p className="wrap-break-word px-1 pb-2 text-sm text-text-main">{m.http.last_server_error.message}</p>}
       </LedgerSection>
 
       <LedgerSection id="health-log" title={h.log} description={h.logHint}>
@@ -211,7 +211,7 @@ export default function HealthSection() {
                   </span>
                   {e.count > 1 && <span className="figure text-xs text-text-muted">{h.times(e.count)}</span>}
                 </p>
-                <p className="break-words text-text-main">{e.message}</p>
+                <p className="wrap-break-word text-text-main">{e.message}</p>
               </li>
             ))}
           </ul>

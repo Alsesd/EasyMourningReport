@@ -125,7 +125,7 @@ export function AssignmentForm({ order, cars, onDone }: { order: TransportOrderD
           <StopsEditor idPrefix="assign-carriers" label={t.carriersStops} stops={cStops} onChange={setCStops} />
         </fieldset>
       )}
-      <Button type="submit" className="min-h-[44px] w-full sm:w-auto" disabled={save.isPending}>
+      <Button type="submit" className="min-h-touch w-full sm:w-auto" disabled={save.isPending}>
         {save.isPending ? t.saving : uk.common.save}
       </Button>
     </form>

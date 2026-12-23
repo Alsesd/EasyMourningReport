@@ -158,7 +158,7 @@ func (a *api) readTransportOrder(w http.ResponseWriter, r *http.Request, p *core
 	if err := pm.Err(); err != nil {
 		return err
 	}
-	return a.sendOrder(w, r, p, id, seesHistory(p))
+	return a.sendOrder(w, r, p, id, true)
 }
 
 func (a *api) createTransportOrder(w http.ResponseWriter, r *http.Request, p *core.Caller) error {
@@ -321,7 +321,7 @@ func (a *api) setTransportOrderStatus(w http.ResponseWriter, r *http.Request, p 
 			return nil
 		}
 		return a.Notify(tx, []int64{o.SubmittedByID}, "transport.status", "Замовлення «"+o.Deceased+"»: "+statusLabel(status),
-			core.JoinNames(note, o.ServiceDate), orderLink(id))
+			core.JoinNames(note, o.ServiceDate), deskLink(o))
 	})
 	if err != nil {
 		return err

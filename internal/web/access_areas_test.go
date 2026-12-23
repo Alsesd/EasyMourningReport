@@ -55,11 +55,11 @@ func TestAccessAreasGateAndShape(t *testing.T) {
 			orders = a
 		}
 	}
-	if len(orders["levels"].([]any)) != 4 || orders["module"] != "orders" {
+	if len(orders["levels"].([]any)) != 5 || orders["module"] != "orders" {
 		t.Fatalf("orders.own: %v", orders)
 	}
-	create := orders["levels"].([]any)[2].(map[string]any)
-	if create["label"] != "Оформлення" || fmt.Sprint(create["codes"], create["covers"]) != "[orders.create] [orders.view]" {
+	create := orders["levels"].([]any)[3].(map[string]any)
+	if create["label"] != "Оформлення" || fmt.Sprint(create["codes"], create["covers"]) != "[orders.create] [orders.view orders.payment]" {
 		t.Fatalf("create level: %v", create)
 	}
 }

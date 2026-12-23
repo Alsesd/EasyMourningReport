@@ -47,18 +47,18 @@ export function PlateInput({
         placeholder="АА 1234 ВВ"
         aria-invalid={error ? true : undefined}
         aria-describedby={hintId}
-        className="figure max-w-[14rem] uppercase tracking-wide"
+        className="figure max-w-56 uppercase tracking-wide"
         onChange={(e) => onChange({ ...value, plate: formatPlateInput(e.target.value, value.nonstandard) })}
       />
       <p id={hintId} className={error ? "mt-1 text-sm text-destructive" : "mt-1 text-xs text-text-muted"} role={error ? "alert" : undefined}>
         {error ?? t.plateHint}
       </p>
-      <label className="mt-1 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 text-sm text-text-main">
+      <label className="mt-1 inline-flex min-h-touch cursor-pointer items-center gap-2.5 text-sm text-text-main">
         <input
           type="checkbox"
           checked={value.nonstandard}
           onChange={(e) => onChange({ plate: formatPlateInput(value.plate, e.target.checked), nonstandard: e.target.checked })}
-          className="h-5 w-5 rounded-control border-border accent-[var(--primary)]"
+          className="h-5 w-5 rounded-control border-border accent-(--primary)"
         />
         {t.plateNonstandard}
       </label>

@@ -37,7 +37,7 @@ export function PeriodPicker({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={labels.month}
-        className="min-w-0 flex-1 sm:min-w-[11rem] !rounded-none text-center font-medium"
+        className="min-w-0 flex-1 sm:min-w-44 rounded-none! text-center font-medium"
       >
         {periodOptions(value).map((period) => (
           <option key={period} value={period}>

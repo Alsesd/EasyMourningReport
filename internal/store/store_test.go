@@ -683,3 +683,25 @@ func TestUnusedIndexesAreDropped(t *testing.T) {
 		}
 	}
 }
+
+// A database from before role start pages: its roles stay, each gets an empty home_page (the automatic choice), and a
+// second start changes nothing.
+func TestEnsureSchemaAddsHomePageToExistingRoles(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	if _, err := s.W.Exec(`INSERT INTO roles (id, "key", name, scope) VALUES (7, NULL, 'Old role', 'platform')`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	var name, home string
+	if err := s.R.QueryRow("SELECT name, home_page FROM roles WHERE id = 7").Scan(&name, &home); err != nil {
+		t.Fatal(err)
+	}
+	if name != "Old role" || home != "" {
+		t.Fatalf("role after migration: %q %q", name, home)
+	}
+}

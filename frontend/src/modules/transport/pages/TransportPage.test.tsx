@@ -6,6 +6,7 @@ import TransportPage from "./TransportPage";
 import { transportApi } from "@/modules/transport/api";
 import { AuthProvider } from "@/platform/auth/AuthContext";
 import type { SessionDTO, TransportOrderDTO } from "@/platform/api/types";
+import { ModuleRegistryContext, type AppModule } from "@/platform/modules";
 import { shiftDay, todayIso } from "@/platform/i18n";
 import type { Car, Place, Schedule } from "@/modules/transport/types";
 
@@ -48,19 +49,23 @@ const order = (over: Partial<TransportOrderDTO>): TransportOrderDTO => ({
   carriers: null, sort_time: "09:30", submitted_by: "Оксана", created_at: "", updated_at: "", can_edit: true, next_statuses: [], events: [], ritual: null, trip_minutes: 120, car_bookings: [], can_override: false, ...over,
 });
 
-function renderPage(session: SessionDTO, url = "/") {
+function page(session: SessionDTO, url = "/", modules: AppModule[] = []) {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(session) })));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  return (
     <QueryClientProvider client={client}>
       <AuthProvider>
-        <MemoryRouter initialEntries={[url]}>
-          <TransportPage />
-        </MemoryRouter>
+        <ModuleRegistryContext.Provider value={modules}>
+          <MemoryRouter initialEntries={[url]}>
+            <TransportPage />
+          </MemoryRouter>
+        </ModuleRegistryContext.Provider>
       </AuthProvider>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
 }
+
+const renderPage = (session: SessionDTO, url?: string) => render(page(session, url));
 
 describe("TransportPage", () => {
   beforeEach(() => {
@@ -121,14 +126,18 @@ describe("TransportPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
     await screen.findByLabelText("Прізвище та ініціали померлого");
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Прізвище та ініціали померлого/);
+    // Everything that is wrong at once, not one problem per attempt.
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toMatch(/Прізвище та ініціали померлого/);
+    expect(alert).toMatch(/Оберіть автомобіль/);
+    expect(alert).toMatch(/Доставка.*Звідки забирає/);
     expect(create).not.toHaveBeenCalled();
 
     fillDelivery();
     // The car is required for an order: nothing is sent without one.
     expect(screen.getByRole("combobox", { name: "Автомобіль" }).getAttribute("aria-required")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/Оберіть автомобіль/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Оберіть автомобіль/);
     expect(create).not.toHaveBeenCalled();
     pickCar("Автомобіль", "АА 1111 АА");
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
@@ -138,6 +147,19 @@ describe("TransportPage", () => {
       carriers: null,
       delivery: { car_id: 1, car_number: "АА 1111 АА", departure: "вул. Квітуча, 5", time: "09:30", destination: "Кладовище №2" },
     });
+  });
+
+  it("sends a desk that takes client orders to «Замовлення» before it books the same funeral twice", async () => {
+    vi.spyOn(transportApi, "orders").mockResolvedValue([]);
+    const orders = [{ id: "orders", permissions: [], admin: [], clientOrders: { to: "/admin/orders/new", label: "Нове замовлення клієнта", permissions: ["orders.create"] } }] as unknown as AppModule[];
+    const { unmount } = render(page(base, "/", orders));
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    await screen.findByLabelText("Прізвище та ініціали померлого");
+    expect(screen.queryByRole("link", { name: "Нове замовлення клієнта" })).toBeNull();
+    unmount();
+    render(page({ ...base, permissions: ["transport.orders.create", "orders.create"] }, "/", orders));
+    fireEvent.click(await screen.findByRole("button", { name: /Нове замовлення/ }));
+    expect((await screen.findByRole("link", { name: "Нове замовлення клієнта" })).getAttribute("href")).toBe("/admin/orders/new");
   });
 
   it("asks for the car once and sends it from the fleet", async () => {
@@ -222,7 +244,7 @@ describe("TransportPage", () => {
     pickCar("Автомобіль", "ВС 5555 ВС");
     fillDelivery();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/уже зайняте/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/уже зайняте/);
     expect(create.mock.calls[0][0].military).toBe(false);
 
     fireEvent.click(screen.getByRole("switch", { name: "Військове замовлення" }));
@@ -329,7 +351,7 @@ describe("TransportPage", () => {
     expect(cemeteries).toEqual(["Оберіть кладовище", "Байкове кладовище"]);
     expect(screen.queryByLabelText("Кладовище №")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/кладовище або морг/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/кладовище або морг/);
     expect(create).not.toHaveBeenCalled();
     pickCemetery();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
@@ -363,7 +385,7 @@ describe("TransportPage", () => {
     expect(screen.getByText("Звідки: Зал «Світлиця»")).toBeDefined();
     pickCemetery();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/раніше, ніж авто забере померлого \(09:00\)/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/раніше, ніж авто забере померлого \(09:00\)/);
     expect(create).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Початок прощання"), { target: { value: "1000" } });
     expect(screen.getByText("Триває 1 год: до 11:00")).toBeDefined();
@@ -427,7 +449,7 @@ describe("TransportPage", () => {
     expect(screen.queryByText(/наступного дня/)).toBeNull();
     expect(screen.getAllByText(/має бути до півночі/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/має бути до півночі/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/має бути до півночі/);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -471,7 +493,7 @@ describe("TransportPage", () => {
     fireEvent.change(screen.getByLabelText("Час виносу (час авто)"), { target: { value: "0800" } });
     pickCemetery();
     fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/не може бути раніше доставки \(09:30\)/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/не може бути раніше доставки \(09:30\)/);
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -633,8 +655,8 @@ describe("TransportPage", () => {
     const card = await screen.findByRole("article", { name: /Іваненко/ });
     expect(within(card).getByText(/Прощання: Зал «Світлиця»/)).toBeDefined();
     // Only orders that say so can be corrected.
-    expect(within(screen.getByRole("article", { name: /Інший/ })).queryByRole("button", { name: "Коригувати" })).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Коригувати" }));
+    expect(within(screen.getByRole("article", { name: /Інший/ })).queryByRole("button", { name: "Змінити вручну" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Змінити вручну" }));
     const dialog = await screen.findByRole("dialog", { name: "Ручне коригування" });
     expect(await within(dialog).findByText(/Перевірки зайнятості й порядку часу не застосовуються/)).toBeDefined();
     // The carrying time that only followed the ritual stays empty, so it keeps following it.
@@ -644,7 +666,7 @@ describe("TransportPage", () => {
     // The form shows where the longer ritual puts the carrying (the server computes it the same way).
     expect(within(dialog).getByText(/Винос о 11:30/)).toBeDefined();
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти коригування" }));
-    expect((await within(dialog).findByRole("status")).textContent).toMatch(/причину зміни/);
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/причину зміни/);
     expect(override).not.toHaveBeenCalled();
     fireEvent.change(within(dialog).getByLabelText("Причина зміни"), { target: { value: "Родина перенесла прощання" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Зберегти коригування" }));

@@ -120,7 +120,7 @@ export function AccessPicker({
   const checkbox = (p: PermissionDTO) => {
     const id = `${idPrefix}-${p.code}`;
     return (
-      <label key={p.code} htmlFor={id} className="flex min-h-[44px] cursor-pointer items-start gap-3 py-1.5">
+      <label key={p.code} htmlFor={id} className="flex min-h-touch cursor-pointer items-start gap-3 py-1.5">
         <input
           id={id}
           type="checkbox"
@@ -176,7 +176,7 @@ export function AccessPicker({
               aria-expanded={open}
               aria-controls={extraId}
               onClick={() => setOpen(!open)}
-              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left"
+              className="flex min-h-touch w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left"
             >
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-text-main">{t.extra}</span>

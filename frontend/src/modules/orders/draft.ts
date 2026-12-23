@@ -52,6 +52,7 @@ export function emptyTrip(patch: Partial<TripPick> = {}): TripPick {
 
 export function emptyDetails(): Details {
   return {
+    contract_no: "",
     customer: "",
     certificate: "",
     cemetery_id: 0,
@@ -62,6 +63,8 @@ export function emptyDetails(): Details {
     sector: "",
     plot: "",
     burial_time: "",
+    grave_size: "",
+    burial_kind: "",
     goods_address: "",
     goods_time: "",
     body_address: "",
@@ -74,6 +77,7 @@ export function emptyDetails(): Details {
     payment: "",
     receipt_no: "",
     receipt_date: "",
+    signer: "",
   };
 }
 
@@ -244,6 +248,12 @@ export function tripWindow(b: Booking, part: "delivery" | "carriers", ritualMinu
   }
   const start = part === "delivery" ? delivery : carriers;
   return Number.isNaN(start) ? null : [start, start + tripMinutes];
+}
+
+/** The up to three free starts closest to a taken one, in the order of the day. */
+export function nearest(starts: string[], taken: string): string[] {
+  const away = (s: string) => Math.abs(toMinutes(s) - toMinutes(taken));
+  return [...starts].sort((a, b) => away(a) - away(b)).slice(0, 3).sort();
 }
 
 /** The server's problem for a form field ("booking.ritual.start", "items.2"), if any. */
