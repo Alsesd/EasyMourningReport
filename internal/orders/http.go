@@ -660,26 +660,35 @@ func (a *api) rangeOf(pm *core.Params) (string, string, error) {
 	return from, start.AddDate(0, 0, int(days)-1).Format("2006-01-02"), nil
 }
 
-// scoped lists the placed orders the caller may see in [from, to] (view_all: all divisions, or ?organisation_id=).
-func (a *api) scoped(r *http.Request, c *core.Caller, from, to string, statuses ...string) ([]Order, error) {
-	where := "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ") + ")"
-	args := []any{from, to}
-	for _, s := range statuses {
-		args = append(args, s)
-	}
+// divisionOf is the division whose orders the caller may see, nil for every one (view_all: all divisions, or
+// ?organisation_id=; anyone else only their own, 403 without one).
+func divisionOf(r *http.Request, c *core.Caller) (*int64, error) {
 	pm := core.Query(r)
 	org := pm.OptInt("organisation_id")
 	if err := pm.Err(); err != nil {
 		return nil, err
 	}
-	switch {
-	case !c.Can(ViewAll):
-		if c.Org == nil {
-			return nil, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
-		}
-		where += " AND o.organisation_id = ?"
-		args = append(args, c.Org.ID)
-	case org != nil:
+	if c.Can(ViewAll) {
+		return org, nil
+	}
+	if c.Org == nil {
+		return nil, core.HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
+	}
+	return &c.Org.ID, nil
+}
+
+// scoped lists the orders the caller may see in [from, to] (see divisionOf).
+func (a *api) scoped(r *http.Request, c *core.Caller, from, to string, statuses ...string) ([]Order, error) {
+	org, err := divisionOf(r, c)
+	if err != nil {
+		return nil, err
+	}
+	where := "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(statuses)), ", ") + ")"
+	args := []any{from, to}
+	for _, s := range statuses {
+		args = append(args, s)
+	}
+	if org != nil {
 		where += " AND o.organisation_id = ?"
 		args = append(args, *org)
 	}
@@ -984,17 +993,13 @@ func (a *api) rituals(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 	if err != nil {
 		return err
 	}
-	mine, err := a.scoped(r, c, from, to, Placed)
+	org, err := divisionOf(r, c)
 	if err != nil {
 		return err
 	}
 	all, err := listOrders(r.Context(), a.Read, "WHERE o.service_date >= ? AND o.service_date <= ? AND o.status = ? ORDER BY o.id", from, to, Placed)
 	if err != nil {
 		return err
-	}
-	visible := map[int64]bool{}
-	for _, o := range mine {
-		visible[o.ID] = true
 	}
 	sts, err := a.states(r.Context(), all)
 	if err != nil {
@@ -1008,7 +1013,7 @@ func (a *api) rituals(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		}
 		d := ritualDTO{OrderID: o.ID, Date: o.ServiceDate, Start: st.Ritual.Start, End: st.Ritual.End, PlaceID: st.Ritual.PlaceID, Place: st.Ritual.Name,
 			Status: st.Status, StatusLabel: st.StatusLabel, Route: []string{}, Cars: []string{}, Mine: c.Org != nil && c.Org.ID == o.OrgID}
-		if !visible[o.ID] {
+		if org != nil && o.OrgID != *org {
 			d.OrderID, d.Hidden, d.Status, d.StatusLabel = 0, true, "", ""
 			out = append(out, d)
 			continue
