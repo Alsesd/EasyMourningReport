@@ -153,26 +153,7 @@ func SaveHistory(ctx context.Context, tx *sql.Tx, pid int64, wanted History) err
 
 // ProductUsage counts report rows per product.
 func ProductUsage(ctx context.Context, q core.Querier) (map[int64]int, error) {
-	return countsBy(ctx, q, "SELECT product_id, COUNT(id) FROM report_items GROUP BY product_id")
-}
-
-// countsBy reads (id, count) rows into a map.
-func countsBy(ctx context.Context, q core.Querier, query string) (map[int64]int, error) {
-	rows, err := q.QueryContext(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]int{}
-	for rows.Next() {
-		var id int64
-		var n int
-		if err := rows.Scan(&id, &n); err != nil {
-			return nil, err
-		}
-		out[id] = n
-	}
-	return out, rows.Err()
+	return core.CountsBy(ctx, q, "SELECT product_id, COUNT(id) FROM report_items GROUP BY product_id")
 }
 
 // --- settings --------------------------------------------------------------------------

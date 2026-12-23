@@ -82,3 +82,17 @@ Architecture:
   `transport` and `orders` (most coverage comes from `internal/web`).
 - 7: shared date helpers in `core`. 8: split the largest files. 9: query-key factories. 10: `slog`, request ids, a
   slow-transaction log. 11: smaller transport chunk. 13: default grants (question above).
+
+## Open from the database study of 2026-12-23
+
+Verdict: stay on SQLite (a remote Postgres such as Neon makes a day save about 6 s at 35 ms per round trip: 180 statements).
+Reconsider with a second app server or over about 100 writes a second (ADR 0003). Fixed at once: a desk's correction undoing the
+dispatcher's change, the board reading every delivered request, products in orders deleted for good, two dashboard queries.
+
+- **Owner:** drop five unused or duplicate indexes (`ix_audit_log_ts`, `ix_audit_log_login`, `ix_reports_store_id`,
+  `ix_product_prices_product_id`, `ix_reports_status`)? About 10 % of a large file; it bends "nothing is ever dropped".
+- **Owner:** Litestream to R2 (about a second of lost data instead of up to an hour) for one more process?
+- A desk's transport order edit has no stale-form check (product requests have one through `updated_at`).
+- Month and day reads run several SELECTs without one read transaction: a total can differ from its days during a save.
+- The hourly backup hashes every row to see whether anything changed (`fingerprint()`): 26 s on a 1 GB database.
+- Permissions are checked before the write transaction, so a write already queued while its account is disabled still lands.

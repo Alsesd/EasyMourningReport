@@ -118,7 +118,9 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 			}
 			lines = append(lines, "Транспорт скасовано")
 		default:
-			tl, err := a.Bookings.Amend(r.Context(), tx, request(n, c, ip), reason, now)
+			req, prev := request(n, c, ip), request(o, c, ip)
+			req.Prev = &prev
+			tl, err := a.Bookings.Amend(r.Context(), tx, req, reason, now)
 			if err != nil {
 				return bookingErr(err)
 			}

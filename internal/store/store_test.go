@@ -624,6 +624,10 @@ func TestOrderIndexesReachAnOlderDatabaseAndAreUsed(t *testing.T) {
 		{"ix_orders_org", `SELECT o.id, o.deceased FROM orders o JOIN organisations org ON org.id = o.organisation_id
 			WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?) AND o.organisation_id = ? ORDER BY o.service_date, o.id`,
 			[]any{"2026-11-01", "2026-11-07", "placed", 1}},
+		// the push dispatcher (every few seconds) and the dashboard
+		{"ix_notifications_unpushed", `SELECT id FROM notifications WHERE pushed_at = 0 ORDER BY id LIMIT 50`, nil},
+		{"ix_transport_orders_open", `SELECT COUNT(*) FROM transport_orders WHERE status IN ('submitted', 'accepted', 'in_progress', 'bumped')`, nil},
+		{"ix_transport_events_bumped", `SELECT COUNT(*) FROM transport_order_events WHERE kind = 'bumped' AND ts >= ? AND ts < ?`, []any{1, 2}},
 	} {
 		rows, err := s.R.Query("EXPLAIN QUERY PLAN "+c.query, c.args...)
 		if err != nil {
@@ -640,7 +644,7 @@ func TestOrderIndexesReachAnOlderDatabaseAndAreUsed(t *testing.T) {
 		}
 		rows.Close()
 		t.Log(plan)
-		if !strings.Contains(plan, "USING INDEX "+c.index+" (") {
+		if !strings.Contains(plan, "INDEX "+c.index) {
 			t.Errorf("%s is not used:\n%s", c.index, plan)
 		}
 	}

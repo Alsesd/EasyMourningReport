@@ -82,7 +82,8 @@ const openRequestsHorizon = 120
 // openRequests lists the requests that are not fully planned yet, needed up to openRequestsHorizon days after date.
 func openRequests(a *api, r *http.Request, org int64, date string) ([]Request, error) {
 	day, _ := time.Parse("2006-01-02", date)
-	where, args := "WHERE r.status = ? AND r.need_date <= ?", []any{RequestSubmitted, day.AddDate(0, 0, openRequestsHorizon).Format("2006-01-02")}
+	// openItemsSQL keeps the fully planned ones (years of delivered requests) out of the read.
+	where, args := "WHERE r.status = ? AND r.need_date <= ? AND "+openItemsSQL, []any{RequestSubmitted, day.AddDate(0, 0, openRequestsHorizon).Format("2006-01-02")}
 	if org != 0 {
 		where += " AND r.organisation_id = ?"
 		args = append(args, org)
@@ -144,6 +145,7 @@ func parseRequest(r *http.Request) (RequestInput, error) {
 		NeedDate: strings.TrimSpace(body.String("need_date", 10, 10)),
 		Deceased: strings.TrimSpace(body.OptString("deceased", "", 200)),
 		Notes:    strings.TrimSpace(body.OptString("notes", "", 1000)),
+		Seen:     body.OptString("updated_at", "", 40),
 	}
 	if in.NeedDate != "" && !core.ValidDate(in.NeedDate) {
 		body.Fail("need_date", "Дата має мати вигляд 2026-10-31", "value_error")
@@ -287,6 +289,9 @@ func (a *api) updateRequest(w http.ResponseWriter, r *http.Request, p *core.Call
 		req, err := ownRequest(r, tx, p, id)
 		if err != nil {
 			return err
+		}
+		if in.Seen != "" && in.Seen != requestJSON(req).UpdatedAt {
+			return core.HTTPError{Status: 409, Detail: "Заявку тим часом змінили. Закрийте форму, перегляньте нові дані й внесіть зміни ще раз."}
 		}
 		if req.Status != RequestSubmitted {
 			return errRequestLocked

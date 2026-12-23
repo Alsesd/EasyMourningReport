@@ -281,8 +281,18 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	if err != nil {
 		return nil, err
 	}
-	if err := prepareOrder(ctx, tx, &in, &full); err != nil {
-		return nil, err
+	schedule := true // whether the caller changed the day, the ritual or a trip
+	if req.Prev != nil {
+		prev, err := p.input(ctx, tx, *req.Prev, false)
+		if err != nil {
+			return nil, err
+		}
+		schedule = keepUntouched(prev, &in, full)
+	}
+	if schedule {
+		if err := prepareOrder(ctx, tx, &in, &full); err != nil {
+			return nil, err
+		}
 	}
 	next := in.order()
 	next.Status = full.Status
@@ -294,8 +304,12 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 		return nil, nil
 	}
 	name := by.DisplayName()
-	if err := p.a.claimOrder(ctx, tx, in, o.ID, by, name, req.IP); err != nil {
-		return nil, asConflict(err, "")
+	// With the cars and times as they were there is nothing new to claim (a manual override may have allowed an overlap);
+	// a bumped order lost its car and must claim one again.
+	if schedule || in.Military != full.Military || full.Status == Bumped {
+		if err := p.a.claimOrder(ctx, tx, in, o.ID, by, name, req.IP); err != nil {
+			return nil, asConflict(err, "")
+		}
 	}
 	if err := UpdateOrder(ctx, tx, o.ID, by.ID, name, in, now); err != nil {
 		return nil, err

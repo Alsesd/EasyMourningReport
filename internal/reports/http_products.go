@@ -33,7 +33,7 @@ func (a *api) oneProductDTO(ctx context.Context, q core.Querier, id int64, withU
 	}
 	used := 0
 	if withUsage {
-		u, err := ProductUsage(ctx, q)
+		u, err := a.ProductUse(ctx, q)
 		if err != nil {
 			return productDTO{}, err
 		}
@@ -48,7 +48,7 @@ func (a *api) listProducts(w http.ResponseWriter, r *http.Request, p *core.Calle
 		return err
 	}
 	ctx := r.Context()
-	used, err := ProductUsage(ctx, a.Read)
+	used, err := a.ProductUse(ctx, a.Read)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func (a *api) deleteProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 	if _, err := productOr404(ctx, a.Read, pid, true); err != nil {
 		return err
 	}
-	usage, err := ProductUsage(ctx, a.Read)
+	usage, err := a.ProductUse(ctx, a.Read)
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (a *api) deleteProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		if err != nil {
 			return err
 		}
-		usage, err := ProductUsage(ctx, tx)
+		usage, err := a.ProductUse(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -311,7 +311,7 @@ func (a *api) deleteProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 			if _, err := tx.ExecContext(ctx, "UPDATE products SET archived = 1, active = 0 WHERE id = ?", pid); err != nil {
 				return err
 			}
-			if err := a.Audit(tx, ip, p, "архівовано товар", pr.Name+" · рядків у звітах: "+strconv.Itoa(used)); err != nil {
+			if err := a.Audit(tx, ip, p, "архівовано товар", pr.Name+" · використань: "+strconv.Itoa(used)); err != nil {
 				return err
 			}
 			out = mutationDTO{ID: pid, Archived: true, Message: "«" + pr.Name + "» переміщено в архів. Дані звітів збережено."}

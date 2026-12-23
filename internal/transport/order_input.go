@@ -182,6 +182,8 @@ func prepareOrder(ctx context.Context, tx *sql.Tx, in *Input, old *Order) error 
 	if err := resolveCars(ctx, tx, in, keepCars); err != nil {
 		return err
 	}
-	in.TripMinutes = TripMinutes
+	if in.TripMinutes == 0 {
+		in.TripMinutes = TripMinutes
+	}
 	return checkSequence(*in)
 }

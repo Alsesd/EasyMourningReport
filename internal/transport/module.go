@@ -57,6 +57,7 @@ var Module = core.Module{
 	},
 	// The car or the order itself is gone: whoever planned around it must know now.
 	UrgentKinds:       []string{"transport.cancelled", "transport.bumped"},
+	ProductUse:        productUse,
 	OrganisationUsage: usage,
 	Seed:              seed,
 	DailyReminder:     remindMissingOrders,
@@ -208,4 +209,8 @@ func seedFleet(ctx context.Context, tx *sql.Tx, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+func productUse(ctx context.Context, q core.Querier) (map[int64]int, error) {
+	return core.CountsBy(ctx, q, "SELECT product_id, COUNT(*) FROM product_request_items GROUP BY product_id")
 }

@@ -75,6 +75,8 @@ function RequestFormBody({
   const [rows, setRows] = useState<Row[]>(() =>
     request ? request.items.map((i) => ({ key: nextKey++, product: products.find((p) => p.id === i.product_id) ?? null, quantity: i.quantity })) : [blank()],
   );
+  // What the form was opened with: the server refuses the save when the request changed since.
+  const [seen] = useState(request?.updated_at);
   const [message, setMessage] = useState<NoticeMessage | null>(null);
 
   const save = useMutation({
@@ -97,7 +99,7 @@ function RequestFormBody({
         const items = requestItems(rows);
         if (items.length === 0) return setMessage({ text: t.requestNeedItem, kind: "err" });
         setMessage(null);
-        save.mutate({ need_date: needDate, deceased: deceased.trim(), notes: notes.trim(), car_id: carId, items });
+        save.mutate({ need_date: needDate, deceased: deceased.trim(), notes: notes.trim(), car_id: carId, items, updated_at: seen });
       }}
     >
       <Notice message={message} onDismiss={() => setMessage(null)} dismissLabel={uk.common.close} />

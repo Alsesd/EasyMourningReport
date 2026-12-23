@@ -147,6 +147,9 @@ transport's tables.
 - **Confirm** («Готово»): the same checks, bump, audit line and dispatcher notification as a desk's own order; the
   order keeps `source_ref` = the client order. The desk's transport form refuses to edit or cancel such an order
   («змініть … через «Замовлення»»); dispatcher actions and the override work as usual.
+- **Amend keeps the dispatcher's changes.** The order desk sends what the order held before (`Prev`); a part or field it did
+  not change keeps the transport order's current value (`internal/transport/amend.go`). With no change to the day, the ritual
+  or a trip, the schedule is not checked or claimed again.
 - **Amend** («Коригування»): normal checks (not the override), refused once the car is on the road or the order is
   done; history event `correction` with the reason and the change lines; the dispatcher is notified when the order
   was already accepted. **Cancel** likewise.

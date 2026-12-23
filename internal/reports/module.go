@@ -54,6 +54,7 @@ var Module = core.Module{
 	Dashboard:         Dashboard,
 	Routes:            routes,
 	Catalog:           catalog,
+	ProductUse:        ProductUsage,
 	OrganisationUsage: UsagePerOrganisation,
 	DayClose:          CloseDays,
 }

@@ -2075,6 +2075,8 @@ export interface components {
             notes: string;
             car_id: number | null;
             items: { product_id: number; quantity: number }[];
+            /** On a change: the request's updated_at as the form was opened; an older one answers 409 */
+            updated_at?: string;
         };
         /** RunStopDTO: one desk on the route of a goods run */
         RunStopDTO: {

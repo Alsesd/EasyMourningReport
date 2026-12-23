@@ -58,6 +58,7 @@ var Module = core.Module{
 		"скориговано замовлення", "скасовано замовлення",
 	},
 	Routes:            routes,
+	ProductUse:        productUse,
 	OrganisationUsage: usage,
 }
 
@@ -135,4 +136,8 @@ func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
 		out[id] = n
 	}
 	return out, rows.Err()
+}
+
+func productUse(ctx context.Context, q core.Querier) (map[int64]int, error) {
+	return core.CountsBy(ctx, q, "SELECT product_id, COUNT(*) FROM order_items GROUP BY product_id")
 }

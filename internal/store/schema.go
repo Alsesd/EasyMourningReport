@@ -369,6 +369,12 @@ var goOwnedColumns = []struct{ table, column, def string }{
 var goOwnedColumnIndexes = []string{
 	// The booking provider finds the transport orders of client orders by their ref.
 	`CREATE INDEX IF NOT EXISTS ix_transport_orders_source ON transport_orders (source_ref)`,
+	// The push dispatcher asks every few seconds; almost every row is already pushed.
+	`CREATE INDEX IF NOT EXISTS ix_notifications_unpushed ON notifications (id) WHERE pushed_at = 0`,
+	// The dashboard's counts of open orders and of cars taken by military ones.
+	`CREATE INDEX IF NOT EXISTS ix_transport_orders_open ON transport_orders (service_date)
+		WHERE status IN ('submitted', 'accepted', 'in_progress', 'bumped')`,
+	`CREATE INDEX IF NOT EXISTS ix_transport_events_bumped ON transport_order_events (ts) WHERE kind = 'bumped'`,
 }
 
 func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
