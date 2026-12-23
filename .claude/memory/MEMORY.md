@@ -13,3 +13,4 @@
 - [feedback-beta-is-dev](feedback-beta-is-dev.md) - "beta branch" = origin/dev; review of 2026-12-19 in .claude/notes/
 - [dev-markers](feedback-dev-markers.md) - merging main into dev drops the DEV markers without a conflict; what to restore and how to check
 - [project-test-and-access-facts](project-test-and-access-facts.md) - fast test hashing, access levels in the role editor, corrections keep dispatcher changes, ProductUse hook, SQLite verdict
+- [feedback-telegram-bot](feedback-telegram-bot.md) - one bot, one pinned message edited in place; only trouble makes a message (user directive)
