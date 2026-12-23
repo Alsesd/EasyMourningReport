@@ -22,6 +22,7 @@ import { LedgerSection } from "@/ui/LedgerSection";
 import { PageHeader } from "@/ui/PageHeader";
 import { PeriodPicker } from "@/ui/PeriodPicker";
 import { Switch } from "@/ui/Switch";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 const m = uk.month;
@@ -99,11 +100,11 @@ export default function ReportsMonthPage() {
           labels={{ previous: uk.store.previousMonth, next: uk.store.nextMonth, month: uk.store.monthLabel }}
         />
         {tab === "day" && monthDays.length > 0 && (
-          <select
+          <Select
             value={day}
             onChange={(e) => update((n) => n.set("day", e.target.value))}
             aria-label={uk.daily.pickDay}
-            className="min-h-[44px] min-w-0 flex-auto rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50 sm:min-w-[11rem] sm:flex-initial"
+            className="w-auto min-w-0 flex-auto font-medium sm:min-w-[11rem] sm:flex-initial"
           >
             {[...monthDays].reverse().map((d) => (
               <option key={d} value={d}>
@@ -111,7 +112,7 @@ export default function ReportsMonthPage() {
                 {d === today ? ` · ${uk.daily.today}` : ""}
               </option>
             ))}
-          </select>
+          </Select>
         )}
       </div>
 

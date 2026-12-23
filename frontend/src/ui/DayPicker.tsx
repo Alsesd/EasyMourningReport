@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDayReadable, formatDayShort, shiftDay, todayIso } from "@/platform/i18n";
 import { useMediaQuery } from "@/ui/useMediaQuery";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 /** Days offered in the list: a month back up to three months ahead, plus the selected one. */
@@ -43,11 +44,11 @@ export function DayPicker({
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
         </Button>
       )}
-      <select
+      <Select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={labels.day}
-        className="h-11 min-w-0 flex-1 truncate rounded-control border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50"
+        className="min-w-0 flex-1 truncate font-medium"
       >
         {dayOptions(value, today).map((day) => (
           <option key={day} value={day}>
@@ -55,7 +56,7 @@ export function DayPicker({
             {day === today ? " · сьогодні" : ""}
           </option>
         ))}
-      </select>
+      </Select>
       {!compact && (
         <Button variant="outline" size="icon" className="h-11 w-11 shrink-0" onClick={() => onChange(shiftDay(value, 1))} aria-label={labels.next}>
           <ChevronRight className="h-5 w-5" aria-hidden="true" />

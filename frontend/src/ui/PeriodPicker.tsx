@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatPeriodReadable, shiftPeriod } from "@/platform/i18n";
 import { Button } from "@/ui/Button";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 /** Months offered in the list: three years back up to next month, plus the selected one. */
@@ -32,18 +33,18 @@ export function PeriodPicker({
       <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-r-none border-r-0" onClick={() => onChange(shiftPeriod(value, -1))} aria-label={labels.previous}>
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
       </Button>
-      <select
+      <Select
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={labels.month}
-        className="h-11 min-w-0 flex-1 sm:min-w-[11rem] rounded-none text-center border border-border bg-surface px-3 text-[0.9375rem] font-medium text-text-main hover:border-text-muted/50"
+        className="min-w-0 flex-1 sm:min-w-[11rem] !rounded-none text-center font-medium"
       >
         {periodOptions(value).map((period) => (
           <option key={period} value={period}>
             {formatPeriodReadable(period)}
           </option>
         ))}
-      </select>
+      </Select>
       <Button variant="outline" size="icon" className="h-11 w-11 shrink-0 rounded-l-none border-l-0" onClick={() => onChange(shiftPeriod(value, 1))} aria-label={labels.next}>
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
       </Button>

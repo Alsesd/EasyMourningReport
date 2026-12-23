@@ -42,9 +42,10 @@ import { Switch } from "@/ui/Switch";
 import { TimeField, isValidTime } from "@/ui/TimeField";
 import { CarPicker } from "./CarPicker";
 import { Field, SwitchRow, onOff } from "./Field";
-import { PlaceSelect, selectClass } from "./PlaceSelect";
+import { PlaceSelect } from "./PlaceSelect";
 import { StopsEditor } from "./StopsEditor";
 import { OrderTiming } from "./StatusPill";
+import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
 
 const t = uk.transport;
@@ -632,10 +633,10 @@ function OrderFormBody({
                 </Field>
               )}
               <Field id="carriers-count" label={t.crewLabel}>
-                <select id="carriers-count" value={draft.carriers.count} onChange={(e) => setCarriers({ count: e.target.value })} className={cn(selectClass, "figure sm:w-40")}>
+                <Select id="carriers-count" value={draft.carriers.count} onChange={(e) => setCarriers({ count: e.target.value })} className="figure sm:w-40">
                   <option value="4">{t.crew(4)}</option>
                   <option value="6">{t.crew(6)}</option>
-                </select>
+                </Select>
               </Field>
             </div>
             {!draft.ritual.on && !(draft.delivery.on && draft.sameCar) && (
@@ -697,13 +698,13 @@ function OrderFormBody({
       {override && (
         <Section title={t.overrideTitle}>
           <Field id="override-status" label={t.overrideStatus}>
-            <select id="override-status" className={cn(selectClass, "sm:w-60")} value={extra.status} onChange={(e) => setExtra((x) => ({ ...x, status: e.target.value }))}>
+            <Select id="override-status" className="sm:w-60" value={extra.status} onChange={(e) => setExtra((x) => ({ ...x, status: e.target.value }))}>
               {Object.entries(t.statuses).map(([k, label]) => (
                 <option key={k} value={k}>
                   {label}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="override-ritual-minutes" label={t.overrideRitualMinutes} hint={t.overrideMinutesHint(15, 600)}>

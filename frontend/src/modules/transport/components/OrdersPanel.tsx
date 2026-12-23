@@ -27,6 +27,7 @@ import { ItemDialog, wideDialog } from "@/modules/transport/components/ItemDialo
 import { QueryError } from "@/ui/QueryError";
 import { LedgerSection } from "@/ui/LedgerSection";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
+import { Select } from "@/ui/Select";
 import { OrderStatus } from "@/modules/transport/components/StatusPill";
 import { dayTiming, isOpen } from "@/modules/transport/timing";
 import type { TransportDayDTO } from "@/platform/api/types";
@@ -246,11 +247,11 @@ export function OrdersPanel() {
             </label>
           </>
         )}
-        <select
+        <Select
           aria-label={t.statusFilter}
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          className="h-11 w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main sm:w-auto"
+          className="sm:w-auto"
         >
           <option value="">{t.allStatuses}</option>
           <option value="open">{t.groupOpen}</option>
@@ -263,7 +264,7 @@ export function OrdersPanel() {
               </option>
             ))}
           </optgroup>
-        </select>
+        </Select>
       </div>
 
       {mode === "day" && <DateStrip start={start} onStart={setStart} value={day} onChange={setDay} today={today} counts={stripCounts} />}
