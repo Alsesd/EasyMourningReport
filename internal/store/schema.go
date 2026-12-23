@@ -246,6 +246,20 @@ var goOwned = []string{
 		created_at INTEGER NOT NULL
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_push_subscriptions_user ON push_subscriptions (user_id)`,
+	// One row per (notification, device) still to be pushed. A pass turns a new notification into these rows, then
+	// sends what is due and deletes a row once it is delivered, expired or dropped; next_at is the retry time (and, while
+	// a send is under way, a short lease so overlapping passes never pick the same row). Volatile like notifications:
+	// a change here is no reason for a backup copy.
+	`CREATE TABLE IF NOT EXISTS push_deliveries (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		notification_id INTEGER NOT NULL REFERENCES notifications (id) ON DELETE CASCADE,
+		subscription_id INTEGER NOT NULL REFERENCES push_subscriptions (id) ON DELETE CASCADE,
+		attempts INTEGER NOT NULL DEFAULT 0,
+		next_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		UNIQUE (notification_id, subscription_id)
+	)`,
+	`CREATE INDEX IF NOT EXISTS ix_push_deliveries_next ON push_deliveries (next_at)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS ux_notifications_dedupe ON notifications (user_id, dedupe_key) WHERE dedupe_key != ''`,
 	// Order desk: a draft order's 20-minute reservation of a place or a car («Забронювати на 20 хв»). One row per
 	// resource; ref names the client order ("orders:<id>"). A row counts as busy only while until (unix) is in the
@@ -358,6 +372,18 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	{"roles", "home_page", "TEXT NOT NULL DEFAULT ''"},
 	// pushed_at: 0 = not yet handed to the push dispatcher (a stale row is retired by the dispatcher, never sent).
 	{"notifications", "pushed_at", "INTEGER NOT NULL DEFAULT 0"},
+	// Push devices: session_hash ties a subscription to the session it was registered from ('' = from before: it keeps
+	// receiving until a sign-out that is not tied to a live session); confirmed_at = a person confirmed that a test
+	// arrived; muted = removed from the list (the browser re-registers on every load, only an explicit tap turns it on
+	// again); fails counts failed sends since the last success.
+	{"push_subscriptions", "session_hash", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "user_agent", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "synced_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "confirmed_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "last_ok_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "fails", "INTEGER NOT NULL DEFAULT 0"},
+	{"push_subscriptions", "last_error", "TEXT NOT NULL DEFAULT ''"},
+	{"push_subscriptions", "muted", "INTEGER NOT NULL DEFAULT 0"},
 	// Fleet links of an order's two parts (NULL = a free-text car, or none yet). The text columns stay the snapshot.
 	{"transport_orders", "delivery_car_id", "INTEGER"},
 	{"transport_orders", "carriers_car_id", "INTEGER"},
@@ -415,7 +441,7 @@ func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
 }
 
 // GoOwnedTables are the table names created from goOwned.
-var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions",
+var GoOwnedTables = []string{"user_sessions", "session_devices", "passkeys", "transport_orders", "transport_order_stops", "transport_order_events", "notifications", "push_subscriptions", "push_deliveries",
 	"transport_cars", "product_requests", "product_request_items", "transport_runs", "transport_run_stops", "transport_cargo", "report_days", "report_day_items", "report_day_close",
 	"transport_places", "transport_holds", "orders", "order_items", "order_events", "order_providers", "order_numbering"}
 

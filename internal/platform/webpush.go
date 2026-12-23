@@ -184,24 +184,39 @@ type PushSubscription struct {
 // ErrSubscriptionGone: the push service says the subscription no longer exists (404/410); delete it.
 var ErrSubscriptionGone = errors.New("push subscription is gone")
 
-// PushStatusError is a refusal by the push service other than "gone".
-type PushStatusError struct {
-	Status     int
-	RetryAfter time.Duration // what the service asked for in seconds, 0 when it did not say
-}
-
-func (e *PushStatusError) Error() string { return fmt.Sprintf("push service answered %d", e.Status) }
-
-// Temporary: the service is busy or broken (429, 5xx), so the same message may go through later.
-func (e *PushStatusError) Temporary() bool {
-	return e.Status == http.StatusTooManyRequests || e.Status >= 500
-}
-
 // Urgency of a message (RFC 8030 section 5.3): a phone saving its battery may hold back a normal one.
 const (
 	UrgencyNormal = "normal"
 	UrgencyHigh   = "high"
 )
+
+// PushError is any other non-2xx answer of the push service. RetryAfter is what its Retry-After header asked for (0 when absent).
+type PushError struct {
+	Status     int
+	RetryAfter time.Duration
+}
+
+func (e *PushError) Error() string { return fmt.Sprintf("push service answered %d", e.Status) }
+
+// retryAfter reads Retry-After: a number of seconds or an HTTP date.
+func retryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if n < 0 {
+			return 0
+		}
+		return time.Duration(min(n, 7*24*3600)) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := t.Sub(now); d > 0 {
+			return min(d, 7*24*time.Hour)
+		}
+	}
+	return 0
+}
 
 // PushSender delivers encrypted messages. Allow vets an endpoint before anything is sent to it.
 type PushSender struct {
@@ -212,8 +227,9 @@ type PushSender struct {
 	Now     func() time.Time
 }
 
-// Send encrypts payload for sub and posts it. ErrSubscriptionGone tells the caller to forget the subscription.
-func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []byte, urgency string) error {
+// Send encrypts payload for sub and posts it; the push service keeps it for ttl at most (sent as TTL, in seconds).
+// ErrSubscriptionGone tells the caller to forget the subscription, a *PushError carries any other refusal.
+func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []byte, ttl time.Duration, urgency string) error {
 	ep, err := url.Parse(sub.Endpoint)
 	if err != nil {
 		return err
@@ -259,7 +275,7 @@ func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []b
 	}
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", "86400")
+	req.Header.Set("TTL", strconv.FormatInt(max(int64(ttl/time.Second), 0), 10))
 	req.Header.Set("Urgency", urgency)
 	req.Header.Set("Authorization", authz)
 	client := s.Client
@@ -276,8 +292,7 @@ func (s *PushSender) Send(ctx context.Context, sub PushSubscription, payload []b
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return ErrSubscriptionGone
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		secs, _ := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After")))
-		return &PushStatusError{Status: resp.StatusCode, RetryAfter: time.Duration(max(0, min(secs, 86400))) * time.Second}
+		return &PushError{Status: resp.StatusCode, RetryAfter: retryAfter(resp.Header.Get("Retry-After"), now)}
 	}
 	return nil
 }

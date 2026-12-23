@@ -14,6 +14,10 @@ fixes are under way in parallel, so re-check an item before starting it.
   «Транспорт» and in «Замовлення». The order-desk plan was to hide the transport form for roles with `orders.create`
   once the desk works; it is still shown.
 - **Contract numbers** are per division (built 2026-12-23 on an assumption): one company-wide sequence instead?
+- **«Неробочі дні»**: branch `feature/report-days-off` (2026-12-19) lets a reviewer mark days as not worked. Not merged on
+  2026-12-23, because the owner's recorded rule is that there are no days off. Merge or drop?
+- **Notifications, second half**: the guided set-up, «Мої пристрої» and the service worker part of
+  `.claude/plans/reliable-notifications.md` (Task 2) are not started; the server half is in `dev`.
 - **Slots booked ahead** hold the hall to the end of the day with no expiry and no limit; the names of the four private
   providers are to be entered by the administrator.
 - **Holds** can be extended without limit (each press is logged). Accepted as a default for the dev test only.
