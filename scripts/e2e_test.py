@@ -487,6 +487,26 @@ def run_tests():
             admin_page.wait_for_selector('button:has-text("Створити товар")', timeout=5000)
             print("Navigated to the products section of the administration hub")
 
+            # Order desk settings: a private provider and a division's contract numbers
+            admin_page.goto("http://127.0.0.1:8888/admin/manage/order-settings")
+            admin_page.get_by_role("textbox", name="Назва нової служби").fill("Служба «Спокій»")
+            admin_page.get_by_role("button", name="Додати", exact=True).click()
+            admin_page.get_by_role("textbox", name="Назва служби «Служба «Спокій»»").wait_for(timeout=5000)
+            row = admin_page.locator("#numbering li").first
+            row.get_by_label("Наступний номер").fill("118")
+            row.locator('label:has(input[role="switch"])').click()
+            admin_page.wait_for_selector("text=Наступний договір: № 118", timeout=5000)
+            # The day strip and the calendar behind it: a typed day turns the schedule to it
+            admin_page.goto("http://127.0.0.1:8888/admin/orders")
+            admin_page.get_by_role("button", name="Інший день: відкрити календар").click()
+            admin_page.get_by_role("grid").wait_for(timeout=5000)
+            admin_page.get_by_role("textbox", name="Вписати дату").fill("1.1")
+            admin_page.get_by_role("button", name="Обрати", exact=True).click()
+            admin_page.get_by_role("heading", name="1 січня").wait_for(timeout=5000)
+            admin_page.goto("http://127.0.0.1:8888/admin/manage/products")
+            admin_page.wait_for_selector('button:has-text("Створити товар")', timeout=5000)
+            print("Order settings, the day strip and the calendar work!")
+
             # Add a new product
             admin_page.click('button:has-text("Створити товар")')
             admin_page.wait_for_selector('input[placeholder*="Введіть назву"]', timeout=3000)

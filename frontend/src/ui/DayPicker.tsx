@@ -63,6 +63,7 @@ export function DayPicker({
         <Calendar
           value={value}
           today={today}
+          quick={!strip}
           onPick={(day) => {
             setOpen(false);
             onChange(day);

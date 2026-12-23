@@ -82,10 +82,20 @@ func (a *api) booked(ctx context.Context, tx *sql.Tx, o Order) (bool, error) {
 	return ok && st.Status != "hold", err
 }
 
-// correctionProblems is what refuses a change of a placed order. A short order may stay incomplete, but may not lose
-// what it had, nor break a booking that transport already holds.
+// incomplete reports whether a placed order lacks something, be it still asked for (short) or waved off (settle).
+func incomplete(o Order) bool {
+	for _, p := range problems(o) {
+		if p.Later {
+			return true
+		}
+	}
+	return o.Short
+}
+
+// correctionProblems is what refuses a change of a placed order. An incomplete order may stay so, but may not lose what
+// it had, nor break a booking that transport already holds.
 func correctionProblems(o, n Order, booked bool) []Problem {
-	if !o.Short {
+	if !incomplete(o) {
 		return problems(n)
 	}
 	out := shortProblems(n)
@@ -107,7 +117,9 @@ func setShort(ctx context.Context, tx *sql.Tx, id int64, on bool) error {
 	return err
 }
 
-// settle ends the reminders of a short order: the desk says that nothing more is needed.
+// settle ends the reminders of a short order: the desk says that nothing more is needed. A chosen hall stays kept to the
+// end of its day without transport of ours (a private provider comes with its own car); a chosen car must be booked or
+// removed.
 func (a *api) settle(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
 	pm := core.Query(r)
 	id := pm.PathInt("oid")
@@ -127,8 +139,8 @@ func (a *api) settle(w http.ResponseWriter, r *http.Request, c *core.Caller) err
 		if err != nil {
 			return err
 		}
-		if !o.Booking.Empty() && !booked {
-			return core.HTTPError{Status: 409, Detail: "Прощання чи транспорт обрано, але не заброньовано: доповніть вибір або приберіть його."}
+		if (o.Booking.Delivery != nil || o.Booking.Carriers != nil) && !booked {
+			return core.HTTPError{Status: 409, Detail: "Доставку чи винос обрано, але не заброньовано: доповніть вибір або приберіть його."}
 		}
 		if err := setShort(r.Context(), tx, id, false); err != nil {
 			return err

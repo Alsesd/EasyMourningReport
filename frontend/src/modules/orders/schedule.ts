@@ -8,10 +8,10 @@ import type { Ritual } from "./types";
 
 export const endMinutes = (r: Pick<Ritual, "end">) => (r.end === "24:00" ? 1440 : toMinutes(r.end));
 
-/** The hours the axis covers: 08:00–20:00, widened to fit the day's rituals. */
+/** The hours the axis covers: 08:00–18:00, widened to fit the day's rituals. */
 export function axisOf(items: Pick<Ritual, "start" | "end">[]): [number, number] {
   let lo = 8 * 60;
-  let hi = 20 * 60;
+  let hi = 18 * 60;
   for (const r of items) {
     lo = Math.min(lo, Math.floor(toMinutes(r.start) / 60) * 60);
     hi = Math.max(hi, Math.ceil(endMinutes(r) / 60) * 60);

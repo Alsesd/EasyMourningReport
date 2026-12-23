@@ -63,9 +63,6 @@ func TestShortOrderIsPlacedAndFilledInLater(t *testing.T) {
 	if d["short"] != true || problemFields(d) != "booking" || d["transport"] != nil || d["reservation"].(map[string]any)["start"] != "12:00" {
 		t.Fatalf("half-filled: %v %v", problemFields(d), d["reservation"])
 	}
-	if w := f.post(f.desk, "POST", path+"/settle", nil); w.Code != 409 {
-		t.Fatalf("a chosen hall without transport cannot be waved off: %d", w.Code)
-	}
 	if s := f.schedule("other", t); len(s) != 1 || s[0]["kind"] != "busy" || s[0]["start"] != "12:00" {
 		t.Fatalf("the hall is taken for others: %v", s)
 	}
@@ -104,6 +101,36 @@ func TestShortOrderThatNeedsNothingMoreIsSettled(t *testing.T) {
 	d = f.call(f.desk, "POST", path+"/settle", nil, 200)
 	if d["short"] != false || len(d["problems"].([]any)) != 0 {
 		t.Fatalf("settled: %v", d)
+	}
+}
+
+// A private provider with its own car: the order takes only the hall, goods and services, and stays correctable.
+func TestSettledOrderKeepsItsHallWithoutTransport(t *testing.T) {
+	f := newOrdersFixture(t)
+	hall := map[string]any{"ritual": map[string]any{"place_id": testHall, "start": "12:00"}}
+	body := func(rev any, booking map[string]any, n int) map[string]any {
+		return map[string]any{"revision": rev, "service_date": day, "details": map[string]any{"cemetery_id": testCemetery}, "booking": booking,
+			"items": []map[string]any{{"product_id": f.coffin, "quantity": n}}}
+	}
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", body(nil, map[string]any{"ritual": hall["ritual"], "delivery": map[string]any{"time": "10:00"}}, 1), 201)
+	path := orderPath(d)
+	d = f.call(f.desk, "POST", path+"/complete", map[string]any{"revision": d["revision"], "partial": true}, 200)
+	if w := f.post(f.desk, "POST", path+"/settle", nil); w.Code != 409 {
+		t.Fatalf("a chosen delivery that nobody booked: %d", w.Code)
+	}
+	d = f.call(f.desk, "POST", path+"/correction", body(d["revision"], hall, 1), 200)
+	d = f.call(f.desk, "POST", path+"/settle", nil, 200)
+	if d["short"] != false || d["reservation"] == nil {
+		t.Fatalf("settled: %v", d)
+	}
+	change := body(d["revision"], hall, 2)
+	change["reason"] = "ще один вінок"
+	d = f.call(f.desk, "POST", path+"/correction", change, 200)
+	if d["short"] != false || d["transport"] != nil || d["reservation"].(map[string]any)["start"] != "12:00" {
+		t.Fatalf("corrected: %v", d)
+	}
+	if s := f.schedule("other", t); len(s) != 1 || s[0]["kind"] != "busy" {
+		t.Fatalf("the hall is still taken: %v", s)
 	}
 }
 

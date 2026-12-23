@@ -23,6 +23,7 @@ export function ShortFields({
   availability,
   problems,
   holdSlot,
+  reserved,
 }: {
   form: OrderForm;
   update: (change: (f: OrderForm) => OrderForm, mode?: "text" | "now") => void;
@@ -30,6 +31,8 @@ export function ShortFields({
   availability: Availability | undefined;
   problems: Problem[];
   holdSlot?: ReactNode;
+  /** The slot is booked ahead: `holdSlot` says what it is. */
+  reserved?: boolean;
 }) {
   const d = form.details;
   const set = (patch: Partial<Details>) => update((f) => ({ ...f, details: { ...f.details, ...patch } }), "text");
@@ -44,7 +47,7 @@ export function ShortFields({
         </div>
         {ritual?.start && (
           <div className="space-y-3">
-            <p className="text-sm text-text-main">{t.shortBooked([ritual.start, hall].filter(Boolean).join(", "))}</p>
+            {!reserved && <p className="text-sm text-text-main">{t.shortBooked([ritual.start, hall].filter(Boolean).join(", "))}</p>}
             {holdSlot}
           </div>
         )}

@@ -22,26 +22,29 @@ created on start on any existing database (`goOwned`/`goOwnedColumns`; nothing i
 | `orders.view_all` | platform | the same for every division |
 | `orders.prepare` | organisation | tick goods as prepared (each tick is logged in the order's history) |
 | `orders.payment` | organisation | the cashier: record the payment of a placed order (how it was paid, cheque number and date) in any transport status; changes nothing else, logged in the history |
+| `orders.settings.manage` | platform | the private ritual providers and the divisions' contract numbers («Адміністрування → Служби й номери договорів») |
 
 `orders.create` also lets its holder reserve and book halls and cars through the order (transport checks every booking
 exactly as for its own desk form). Give it only to desk roles that may book transport.
 
 Installing the module grants nothing: an administrator gives the codes to roles in «Ролі». The platform administrator
-holds `orders.view_all` through the platform rule that it has every platform-scope code. The order routes need a
+holds `orders.view_all` and `orders.settings.manage` through the platform rule that it has every platform-scope code. The order routes need a
 division (`Member`): a platform account without a division cannot take orders.
 
 ## Screens (`frontend/src/modules/orders`)
 
 «Замовлення» in the menu, three tabs:
 
-- **«Обряди»** (default): the division's placed rituals for a week as transport holds them now. Wide screens: the chosen
-  day as a time axis with a row per hall; phones: a list by place. Other divisions' rituals in the same halls are
-  «Зайнято» blocks without names. A ritual opens its event card (route, cars, transport status, «N позицій · сума»,
+- **«Обряди»** (default): everything that takes a hall or a time, whatever it comes from (see «The schedule» below), for a
+  day of a two-week strip with counts. Wide screens: a time axis with a row per hall, where a press on free time opens
+  «Забронювати час»; phones: a list by place. Other divisions' use of the same halls is «Зайнято» without names. Slots
+  booked ahead and holds are dashed. An entry opens its card (route, cars, transport status, «N позицій · сума»,
   preparation, «Відкрити замовлення»).
 - **«Замовлення»**: «Потрібна дія» first (shown only when there is any: every coming order whose transport the dispatcher
-  rejected or whose car a military order took, re-read every minute), then the desk's drafts (shared by the division, a
-  live hold is shown), the placed orders of 7 days from a chosen day with their transport status (search by deceased or
-  customer, a division filter for `orders.view_all`, optionally with cancelled ones), and last «Старі чернетки» (not
+  rejected or whose car a military order took, or that was placed short and still lacks something, re-read every
+  minute), then «Попередні броні» (slots booked ahead), the desk's drafts (shared by the division, a
+  live hold is shown), the placed orders of 7 days from a chosen day with their transport status (search by deceased,
+  customer, contact or contract number, filters by provider and, for `orders.view_all`, by division, optionally with cancelled ones), and last «Старі чернетки» (not
   changed for 7 days).
 - **«Підготовка»**: placed orders of 7 days with goods, by date and first time; progress, overdue count; a row opens
   the goods with their ticks («Лише неготові» by default).
@@ -79,6 +82,36 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   «17 числа 10 місяця»). Empty
   addresses and times of пп. 4–5 come from the booking (the delivery's pickup, the ritual hall), the cemetery from the
   carrying-out. The «пеня» amount stays a blank.
+
+## Short orders, slots booked ahead, numbers and providers
+
+There is one kind of order that ripens: **booked → draft → placed (something still to fill in) → complete**. Nothing is
+ever converted into something else.
+
+- **«Забронювати час»** needs a day, a time and a name or a phone number. It makes a draft with `reserved`: a chosen hall is
+  held through `core.Bookings.Reserve` to the end of the service date (cars are never held that long: a held car refuses
+  even a military order); without a hall the slot only stands in the schedule. A draft with a time can also be kept from the
+  form («Забронювати до дня обряду»). A change moves the slot only when the new one is free (`reserve.go`).
+- **«Коротко» / «Повна форма»** are two views of the same form; the device remembers the choice. A short order needs the
+  date, the cemetery (or cremation) and one line. In the full form, when everything missing can wait, «Готово» offers
+  «Оформити, решту доповнити пізніше».
+- **Reminders of the rest** (`short.go`): the server lists what is missing on the order's card, in «Потрібна дія» and once a
+  day in a notification to those who take orders (short orders within 7 days, unplaced bookings within 2; counts and the
+  nearest date only, no names: it can show on a locked phone). «Доповнити» needs no reason and may be saved in parts, but
+  nothing already filled in may be emptied. Transport is booked as soon as its choice is complete; until then a chosen hall
+  is kept. «Більше нічого не потрібно» ends the reminders; a chosen hall stays (a private provider comes with its own
+  car), and the order can be corrected later without filling the gaps.
+- **Contract numbers** (`settings.go`): per division, a prefix and the next number, off until an administrator turns them
+  on. The number is given at «Готово»; a typed one wins, one the division already uses is refused, a used one is skipped.
+- **Private providers**: a managed list. The order keeps the chosen provider's id and its name as it was then; the name is a
+  tag above the order, in the lists and the schedule, and on top of the printed contract and the Excel file.
+
+### The schedule
+
+`GET /orders/rituals` is the sorted sum of its sources (`api.sources` in `http_rituals.go`), each a function that returns
+entries for a range. Today there are two: every use of a hall as transport knows it (`core.Bookings.Rituals`; the desk adds
+the order's details where the entry is one of its orders) and the slots booked ahead without a hall. A new origin is one more
+function; neither the screen (`schedule.ts` knows only times and places) nor the other sources change.
 
 ## Status
 

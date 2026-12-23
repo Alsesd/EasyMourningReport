@@ -13,6 +13,7 @@ import { Button, buttonClass } from "@/ui/Button";
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { PageHeader } from "@/ui/PageHeader";
 import { ViewTabs } from "@/ui/ViewTabs";
+import { cn } from "@/ui/utils";
 import { OrdersPanel } from "../components/OrdersPanel";
 import { PreparationPanel } from "../components/PreparationPanel";
 import { QuickBooking, type SlotDraft } from "../components/QuickBooking";
@@ -57,16 +58,16 @@ export default function OrdersPage() {
         title={t.title}
         actions={
           can(OP.create) && (
-            <>
-              <Button type="button" variant="secondary" onClick={() => setSlot({ day: current?.id === "rituals" ? day : today })}>
+            <div className="grid grid-cols-2 gap-2 max-sm:w-full sm:flex">
+              <Button type="button" variant="secondary" className="max-sm:px-2" onClick={() => setSlot({ day: current?.id === "rituals" ? day : today })}>
                 <CalendarPlus className="h-4 w-4" aria-hidden="true" />
                 {t.bookSlot}
               </Button>
-              <Link to="/admin/orders/new" className={buttonClass("primary")}>
+              <Link to="/admin/orders/new" className={cn(buttonClass("primary"), "max-sm:px-2")}>
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t.newOrder}
               </Link>
-            </>
+            </div>
           )
         }
       />

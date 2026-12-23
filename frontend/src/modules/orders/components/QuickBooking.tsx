@@ -127,7 +127,8 @@ function Body({ slot, onClose, onBooked }: { slot: SlotDraft; onClose: () => voi
           {error}
         </p>
       )}
-      <DialogFooter>
+      {/* In sight while the times scroll. */}
+      <DialogFooter className="sticky -bottom-5 bg-surface py-3 sm:-bottom-6">
         <Button type="button" variant="ghost" onClick={onClose}>
           {uk.common.cancel}
         </Button>

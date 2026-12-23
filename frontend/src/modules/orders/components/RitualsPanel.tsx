@@ -104,12 +104,12 @@ function EventCard({ ritual, onClose }: { ritual: Ritual | null; onClose: () => 
 /** What an entry says about itself besides the name: only a settled ritual is a solid block. */
 const TENTATIVE = { reservation: CalendarClock, hold: Timer } as const;
 
-function Name({ r }: { r: Ritual }) {
+function Name({ r, wrap }: { r: Ritual; wrap?: boolean }) {
   const Icon = r.kind === "reservation" || r.kind === "hold" ? TENTATIVE[r.kind] : null;
   return (
-    <span className="flex min-w-0 items-center gap-1">
+    <span className="flex min-w-0 items-start gap-1">
       {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />}
-      <span className="truncate">{r.deceased || t.noName}</span>
+      <span className={wrap ? "line-clamp-2 wrap-anywhere leading-tight" : "truncate"}>{r.deceased || t.noName}</span>
     </span>
   );
 }
@@ -126,17 +126,19 @@ function Block({ r, onOpen, style }: { r: Ritual; onOpen: (r: Ritual) => void; s
     <button
       type="button"
       style={style}
-      title={[r.status_label, r.provider].filter(Boolean).join(" · ")}
+      title={[`${r.start}–${r.end}`, r.deceased, r.provider, r.status_label].filter(Boolean).join(" · ")}
       onClick={() => onOpen(r)}
       className={cn(
-        "absolute inset-y-1 overflow-hidden rounded-control border px-2 text-left text-xs text-text-main transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+        "absolute inset-y-1 overflow-hidden rounded-control border px-1.5 py-0.5 text-left text-xs leading-tight text-text-main transition-colors hover:border-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
         r.kind === "reservation" || r.kind === "hold" ? "border-dashed border-primary bg-surface" : "border-primary/40 bg-primary-soft",
       )}
     >
       <span className="figure block font-medium">
-        {r.start}–{r.end}
+        {/* An hour is too narrow for both times; the block's width shows the end. */}
+        {r.start}
+        <span className="sr-only">–{r.end}</span>
       </span>
-      <Name r={r} />
+      <Name r={r} wrap />
       {r.provider && <span className="block truncate font-semibold text-primary">{r.provider}</span>}
     </button>
   );
@@ -204,7 +206,7 @@ export function RitualsPanel({ day, onDay, onBook }: { day: string; onDay: (day:
           </div>
         ) : wide ? (
           <div className="overflow-x-auto rounded-card border border-border bg-surface p-3">
-            <div className="min-w-[640px]">
+            <div className="min-w-[720px] pr-5">
               <div className="relative ml-40 h-6 text-xs text-text-muted" aria-hidden="true">
                 {hours.map((h) => (
                   <span key={h} className="figure absolute -translate-x-1/2" style={{ left: pct(h) }}>
@@ -230,7 +232,7 @@ export function RitualsPanel({ day, onDay, onBook }: { day: string; onDay: (day:
                       <span key={h} className="absolute inset-y-0 border-l border-border/60" style={{ left: pct(h) }} aria-hidden="true" />
                     ))}
                     {lanesOf(row.items).map((lane, i) => (
-                      <div key={i} className="relative h-[4.5rem]">
+                      <div key={i} className="relative h-20">
                         {lane.map((r, k) => (
                           <Block key={k} r={r} onOpen={setOpen} style={{ left: pct(toMinutes(r.start)), width: `calc(${pct(endMinutes(r))} - ${pct(toMinutes(r.start))})` }} />
                         ))}

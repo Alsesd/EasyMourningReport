@@ -55,6 +55,9 @@ func TestContractXLSX(t *testing.T) {
 	}
 	f, cell := readContract(t, data)
 	defer f.Close()
+	if tag := cell("E1"); tag != "" {
+		t.Errorf("an order without a provider is tagged %q", tag)
+	}
 	for ref, want := range map[string]string{
 		"A2": "ДОГОВІР-ЗАМОВЛЕННЯ №", "J2": "1335", "D6": "Коваль Марина Олександрівна", "A9": "Петренко Олена Іванівна",
 		"A11": "1-СР №000000", "C13": "9", "B16": "", "E16": "17", "I16": "10", "N16": "2026 року",
@@ -101,5 +104,19 @@ func TestContractXLSXLongTableAndDraft(t *testing.T) {
 	}
 	if contractFileName(o) != "dogovir-42.xlsx" {
 		t.Error(contractFileName(o))
+	}
+}
+
+func TestContractXLSXNamesTheProviderOnTop(t *testing.T) {
+	d := exampleOrder()
+	d.Details.Provider = "Служба «Спокій»"
+	data, err := (&api{core.Services{}}).contractXLSX(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, cell := readContract(t, data)
+	defer f.Close()
+	if cell("E1") != "Служба «Спокій»" || cell("J2") != "1335" {
+		t.Fatalf("top of the contract: %q, %q", cell("E1"), cell("J2"))
 	}
 }

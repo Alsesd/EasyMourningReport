@@ -172,8 +172,10 @@ func (a *api) describe(d *ritualDTO, o Order, c *core.Caller) {
 	switch {
 	case o.Status == Placed:
 		d.Kind = "order"
-		if o.Reserved {
+		if o.Reserved && o.Short {
 			d.StatusLabel = "Транспорт ще не заброньовано"
+		} else if o.Reserved {
+			d.StatusLabel = "Без нашого транспорту"
 		}
 	case o.Reserved:
 		d.Kind, d.StatusLabel = "reservation", "Попередня бронь"

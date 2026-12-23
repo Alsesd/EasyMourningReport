@@ -253,7 +253,7 @@ export function DraftEditor({
       </div>
       {steps && <StepIndicator step={step} flagged={flagged} onGo={goStep} />}
       {short ? (
-        <ShortFields form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
+        <ShortFields form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} reserved={kept !== null} />
       ) : (
         <OrderFields step={steps ? step : undefined} form={form} update={change} catalog={catalog} availability={availability.data} problems={problems} holdSlot={holdBar} />
       )}

@@ -122,7 +122,7 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
-		case o.Short && !booked:
+		case incomplete(o) && !booked:
 			// Its transport was never booked: book it now that the choice is complete, else keep the hall.
 			if a.Bookings == nil {
 				return errNoBook

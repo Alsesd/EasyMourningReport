@@ -104,7 +104,7 @@ export default function OrderSettingsSection({ notify }: AdminSectionProps) {
           </ul>
         )}
         <form
-          className="flex flex-wrap gap-2 border-t border-border pt-3"
+          className="flex flex-wrap gap-2 border-t border-border pb-4 pt-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (name.trim()) save(orderSettingsApi.addProvider(name), () => setName(""));

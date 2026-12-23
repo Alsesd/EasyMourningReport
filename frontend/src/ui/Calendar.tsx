@@ -13,7 +13,7 @@ import { cn } from "@/ui/utils";
 
 const t = uk.dayPicker;
 
-export function Calendar({ value, today, onPick }: { value: string; today: string; onPick: (day: string) => void }) {
+export function Calendar({ value, today, onPick, quick = true }: { value: string; today: string; onPick: (day: string) => void; quick?: boolean }) {
   const [cursor, setCursor] = useState(isDay(value) ? value : today);
   const [typed, setTyped] = useState("");
   const [bad, setBad] = useState(false);
@@ -47,13 +47,13 @@ export function Calendar({ value, today, onPick }: { value: string; today: strin
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-1.5">
+      {quick && <div className="grid grid-cols-3 gap-1.5">
         {[0, 1, 2].map((d) => (
           <Button key={d} type="button" variant="outline" className="px-1" aria-pressed={value === shiftDay(today, d)} onClick={() => onPick(shiftDay(today, d))}>
             {t.quick[d]}
           </Button>
         ))}
-      </div>
+      </div>}
       <div className="flex items-center justify-between">
         <Button type="button" variant="ghost" size="icon" onClick={() => toMonth(-1)} aria-label={t.previousMonth}>
           <ChevronLeft className="h-5 w-5" aria-hidden="true" />
@@ -90,7 +90,7 @@ export function Calendar({ value, today, onPick }: { value: string; today: strin
                       aria-current={day === today ? "date" : undefined}
                       onClick={() => onPick(day)}
                       className={cn(
-                        "figure grid min-h-touch w-full place-items-center rounded-control border text-base transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+                        "figure grid min-h-touch w-full pointer-fine:min-h-9 place-items-center rounded-control border text-base transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                         on ? "border-primary bg-primary font-semibold text-primary-fg" : day === today ? "border-primary text-text-main" : "border-transparent hover:bg-surface-raised",
                         !on && (day.slice(0, 7) !== month ? "text-text-muted/70" : day < today ? "text-text-muted" : "text-text-main"),
                       )}
