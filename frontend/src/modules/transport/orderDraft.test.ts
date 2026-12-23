@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyThatDay, draftFrom, draftProblem, toInput, type Draft } from "./orderDraft";
+import { busyThatDay, draftFrom, draftProblems, toInput, type Draft } from "./orderDraft";
 import { carBusyLines } from "./components/OrderCard";
 import { overlaps } from "@/modules/transport/timesheet";
 import { uk } from "@/modules/transport/i18n";
@@ -23,17 +23,17 @@ function deskDraft(ritualTime: string, carriers = true): Draft {
   };
 }
 
-describe("draftProblem: a carrying past midnight", () => {
+describe("draftProblems: a carrying past midnight", () => {
   it("refuses a 23:00 ritual with carriers (the carrying would start at 24:00)", () => {
-    expect(draftProblem(deskDraft("23:00"))).toBe(t.carryPastMidnight);
+    expect(draftProblems(deskDraft("23:00"))).toEqual([t.carryPastMidnight]);
   });
 
   it("lets a ritual without carriers end at exactly midnight", () => {
-    expect(draftProblem(deskDraft("23:00", false))).toBeNull();
+    expect(draftProblems(deskDraft("23:00", false))).toEqual([]);
   });
 
   it("accepts a ritual that ends before midnight", () => {
-    expect(draftProblem(deskDraft("22:59"))).toBeNull();
+    expect(draftProblems(deskDraft("22:59"))).toEqual([]);
     expect(toInput(deskDraft("22:59"), [], places).carriers?.time).toBe("23:59");
   });
 

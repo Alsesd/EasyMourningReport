@@ -50,7 +50,7 @@ export const accessApi = {
     api.put<MessageDTO>("/api/v1/me/password", { current_password: currentPassword, password }),
 
   logActions: () => api.get<string[]>("/api/v1/admin/log-actions"),
-  logs: (params: { limit: number; login?: string; action?: string }) =>
+  logs: (params: { limit: number; login?: string; action?: string; from?: string; to?: string; before?: number }) =>
     api.get<AuditLogDTO[]>("/api/v1/admin/logs", { params }),
 };
 

@@ -20,7 +20,7 @@
 
 - **Design:** [`design-system.md`](design-system.md)
 - **Token ownership:** Existing CSS custom properties remain canonical; Tailwind semantic colors and shared components consume them.
-- **Runtime token source:** `frontend/src/app/index.css`, `frontend/tailwind.config.js`.
+- **Runtime token source:** `frontend/src/app/index.css` (`:root`/`.dark` and `@theme`).
 - **Themes:** Light, dark and system preference persisted by `ThemeContext`.
 
 ## Canonical UI map
@@ -71,6 +71,9 @@
 
 - Use the shared Radix-backed `Dialog` component for consequential actions; no browser-native `alert`, `confirm` or `prompt`.
 - Loading, success, error, empty and no-results states should be clear and use the existing live-region/status patterns.
+- An error is announced at once (`role="alert"`, `ui/Notice` does it), other notices politely. A form says nothing is wrong before the person tries to finish it, then lists every problem, each leading to its field.
+- A refusal says what to do next and offers it there: free cars, halls and times next to a taken one, «Забронювати знову» on an order that lost its transport.
+- An unknown address says so (404 page) instead of opening another page.
 - Destructive actions remain separate from ordinary primary actions and use specific labels.
 
 ## Verification
@@ -93,8 +96,8 @@
 ### Admin workspace (`/admin/*`)
 - Desktop: a persistent rail with the modules' pages and the account menu; pages with a title and ruled sections.
 - Phone/tablet: a slim top bar and a bottom navigation with safe-area padding; wide tables either scroll (with the first column pinned) or become ruled rows that open on demand.
-- «Звіти» has two tabs: «За день» (default) and «За місяць» (read-only), each with the store register and the products matrix, the period picker, the «Лише надіслані» switch and the Excel export; «Не надіслано вчасно» above them when a store missed days.
-- Report detail locks and unlocks days (with confirmation); the month is read-only.
+- «Звіти» has two tabs: «За день» (default) and «За місяць» (read-only), each with the store register and the products matrix, the period picker, the «Лише надіслані» switch and the Excel export; previous/next day buttons and «Лише без звіту» for the register; «Не надіслано вчасно» above them when a store missed days.
+- Report detail locks and unlocks days (with confirmation; unlocking takes an optional reason, which the division reads in its notification); the month is read-only.
 - «Адміністрування» is a dashboard plus a grouped submenu; every section is a page of ruled lists. Audit entries are one ruled list on every screen size; filters stay in the URL.
 
 ### Management dashboard (`/admin/dashboard`, «Показники»)

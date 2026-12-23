@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -1266,11 +1267,33 @@ func ServedTime(stored string) string {
 	return stored
 }
 
+// logDay is the UTC moment a local day (YYYY-MM-DD) starts, `add` days later, as the audit log stores it; "" for "".
+func logDay(day string, add int, zone *time.Location) (string, error) {
+	if day == "" {
+		return "", nil
+	}
+	t, err := time.ParseInLocation("2006-01-02", day, zone)
+	if err != nil {
+		return "", HTTPError{Status: http.StatusUnprocessableEntity, Detail: "Вкажіть день у форматі РРРР-ММ-ДД."}
+	}
+	return t.AddDate(0, 0, add).UTC().Format(platform.SQLTimeFormat), nil
+}
+
 func (a *App) listLogs(w http.ResponseWriter, r *http.Request, p *platform.Principal) error {
 	pm := Query(r)
 	login, action := pm.String("login"), pm.String("action")
 	limit := pm.Int("limit", 200, 1, 500)
+	before := pm.Int("before", 0, 0, math.MaxInt32)
 	if err := pm.Err(); err != nil {
+		return err
+	}
+	// Whole days of the program's time zone, both included; the log keeps UTC.
+	from, err := logDay(pm.String("from"), 0, a.zone())
+	if err != nil {
+		return err
+	}
+	to, err := logDay(pm.String("to"), 1, a.zone())
+	if err != nil {
 		return err
 	}
 	q := "SELECT id, CAST(ts AS TEXT), login, role, action, detail, ip FROM audit_log"
@@ -1283,6 +1306,18 @@ func (a *App) listLogs(w http.ResponseWriter, r *http.Request, p *platform.Princ
 	if action != "" {
 		conds = append(conds, "action = ?")
 		args = append(args, action)
+	}
+	if from != "" {
+		conds = append(conds, "ts >= ?")
+		args = append(args, from)
+	}
+	if to != "" {
+		conds = append(conds, "ts < ?")
+		args = append(args, to)
+	}
+	if before > 0 {
+		conds = append(conds, "id < ?")
+		args = append(args, before)
 	}
 	if len(conds) > 0 {
 		q += " WHERE " + strings.Join(conds, " AND ")

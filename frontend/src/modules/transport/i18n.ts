@@ -140,6 +140,8 @@ export const uk = {
     stopLabel: (n: number) => `Зупинка ${n}`,
     atLeastOne: "Додайте доставку, винос або обидва пункти.",
     timeInvalid: "Вкажіть час у форматі ГГ:ХХ.",
+    fixAll: "Щоб надіслати, виправте:",
+    clientOrderHint: "Для замовлення клієнта з товарами й договором транспорт бронюється там само. Тут — лише окремий виїзд.",
     fieldsMissing: (what: string) => `Заповніть: ${what}.`,
     save: "Надіслати",
     saving: "Надсилання…",
@@ -230,7 +232,7 @@ export const uk = {
     carBusyCardCar: (car: string, spans: string) => `Авто ${car} зайняте ${spans}`,
 
     // Override
-    override: "Коригувати",
+    override: "Змінити вручну",
     overrideTitle: "Ручне коригування",
     overrideWarning: "Перевірки зайнятості й порядку часу не застосовуються. Зміна буде записана в історію й журнал дій.",
     overrideStatus: "Статус",

@@ -10,6 +10,7 @@ import { createAppQueryClient } from "@/platform/auth/queryClient";
 import { ModuleRegistryContext, type ModuleRoute } from "@/platform/modules";
 import { PageSpinner, ProtectedRoute, SessionUnavailable } from "@/app/routing/ProtectedRoute";
 import { useLandingPath } from "@/app/routing/landing";
+import { NotFoundPage } from "@/app/pages/NotFoundPage";
 import { LoginPage } from "@/app/pages/LoginPage";
 import { appModules } from "@/app/registry";
 
@@ -76,10 +77,10 @@ export function App() {
                   <Route path="/admin" element={shellLayout}>
                     <Route index element={<RootRedirect />} />
                     {shellRoutes.map(pageRoute)}
-                    <Route path="*" element={<RootRedirect />} />
+                    <Route path="*" element={<NotFoundPage />} />
                   </Route>
                   <Route path="/" element={<RootRedirect />} />
-                  <Route path="*" element={<RootRedirect />} />
+                  <Route path="*" element={<NotFoundPage />} />
                 </Routes>
               </Suspense>
             </BrowserRouter>

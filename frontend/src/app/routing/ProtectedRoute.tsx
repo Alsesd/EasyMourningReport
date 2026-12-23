@@ -40,7 +40,7 @@ export function SessionUnavailable() {
         <button
           type="button"
           onClick={() => void refetchSession()}
-          className="min-h-[44px] rounded-control border border-border bg-surface px-4 text-sm font-medium hover:border-text-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="min-h-touch rounded-control border border-border bg-surface px-4 text-sm font-medium hover:border-text-muted/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           {uk.common.retry}
         </button>

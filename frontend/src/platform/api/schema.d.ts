@@ -2910,6 +2910,11 @@ export interface operations {
             query?: {
                 login?: string | null;
                 action?: string | null;
+                /** Whole days of APP_TIMEZONE (YYYY-MM-DD), both included. */
+                from?: string;
+                to?: string;
+                /** The last id shown: the entries before it. */
+                before?: number;
                 limit?: number;
             };
             header?: never;

@@ -55,7 +55,7 @@ export function OrderFields({
           <div id="field-service_date">
             <span className="mb-1.5 block text-sm font-medium text-text-main">{t.funeralDate}</span>
             {disabled ? (
-              <p className="min-h-[44px] py-2.5 text-text-main">{formatDayReadable(form.service_date)}</p>
+              <p className="min-h-touch py-2.5 text-text-main">{formatDayReadable(form.service_date)}</p>
             ) : (
               <DayPicker value={form.service_date} onChange={(day) => update((f) => ({ ...f, service_date: day }))} labels={{ previous: t.funeralDatePrev, next: t.funeralDateNext, day: t.funeralDate }} />
             )}

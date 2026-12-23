@@ -65,7 +65,7 @@ function PrepRow({ line, canTick, busy, onTick }: { line: Line; canTick: boolean
       <label className={cn("flex min-h-[56px] items-center gap-4 rounded-control px-1", canTick && "cursor-pointer active:bg-surface-raised")}>
         <input
           type="checkbox"
-          className="h-7 w-7 shrink-0 accent-[var(--primary)]"
+          className="h-7 w-7 shrink-0 accent-(--primary)"
           checked={done}
           disabled={!canTick || busy}
           onChange={(e) => onTick(e.target.checked)}
@@ -78,7 +78,7 @@ function PrepRow({ line, canTick, busy, onTick }: { line: Line; canTick: boolean
       <p className="ml-12 text-xs text-text-muted">
         <Link
           to={`/admin/orders/${order.id}`}
-          className="inline-block py-1.5 rounded-control text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-block py-1.5 rounded-control text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           {order.deceased || t.noName}
         </Link>

@@ -56,11 +56,11 @@ export function StatusForm({
         <Input id="status-note" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} autoFocus />
       </div>
       {needCar && onNeedCar && (
-        <Button type="button" variant="outline" className="min-h-[44px]" onClick={onNeedCar}>
+        <Button type="button" variant="outline" className="min-h-touch" onClick={onNeedCar}>
           {t.assignCar}
         </Button>
       )}
-      <Button type="submit" className="min-h-[44px]" variant={reject ? "destructive" : "primary"} disabled={apply.isPending}>
+      <Button type="submit" className="min-h-touch" variant={reject ? "destructive" : "primary"} disabled={apply.isPending}>
         {apply.isPending ? uk.common.loading : t.apply}
       </Button>
     </form>

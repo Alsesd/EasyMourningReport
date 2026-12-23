@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ReportsMonthPage from "./ReportsMonthPage";
@@ -97,12 +97,14 @@ const mockDay: DayReportDTO = {
 };
 
 let daily = false;
+let dayStatus: "draft" | "submitted" = "draft";
 
 describe("AdminReportDetailPage", () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
     daily = false;
+    dayStatus = "draft";
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -113,7 +115,7 @@ describe("AdminReportDetailPage", () => {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...mockDay, status: "submitted" }) });
       }
       if (url.includes("/api/v1/admin/reports/101/days/2026-10-05")) {
-        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(mockDay) });
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ...mockDay, status: dayStatus }) });
       }
       if (url.includes("/api/v1/admin/reports/101/days")) {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(daily ? mockDays : { ...mockDays, days: [] }) });
@@ -204,6 +206,20 @@ describe("AdminReportDetailPage", () => {
     await waitFor(() => expect(screen.getByText("День заблоковано.")).toBeDefined());
     const patch = vi.mocked(globalThis.fetch).mock.calls.find(([url, init]) => String(url).includes("/days/2026-10-05") && init?.method === "PATCH");
     expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ status: "submitted" });
+  });
+
+  it("reopens a day with a word about what to correct", async () => {
+    daily = true;
+    dayStatus = "submitted";
+    renderPage("/admin/reports/101?day=2026-10-05");
+    fireEvent.click(await screen.findByRole("button", { name: "Розблокувати день" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Що виправити/), { target: { value: " Перевірте вінки " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Розблокувати день" }));
+    await waitFor(() => {
+      const patch = vi.mocked(globalThis.fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
+      expect(JSON.parse(patch?.[1]?.body as string)).toEqual({ status: "draft", reason: "Перевірте вінки" });
+    });
   });
 
   it("confirms a missed flag removal without sending a lock change", async () => {

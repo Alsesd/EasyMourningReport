@@ -122,46 +122,50 @@ export function blockDraft(d: Draft, extra?: { ritualMinutes?: number; tripMinut
 }
 
 /**
- * The first problem a person can fix, or null. The server checks everything again.
+ * Every problem a person can fix, in the form's order. The server checks everything again.
  * Desk: the rules of the normal path (car from the fleet, ritual place and time, order of times, final point).
  * Override: shape only (times, crew, at least one part, the places chosen).
  */
-export function draftProblem(d: Draft, mode: FormMode = "desk"): string | null {
-  const missing = (...what: string[]) => t.fieldsMissing(what.join(", "));
+export function draftProblems(d: Draft, mode: FormMode = "desk"): string[] {
+  const out: string[] = [];
   const desk = mode === "desk";
-  if (!d.deceased.trim()) return missing(t.deceasedLabel);
-  if (!d.delivery.on && !d.carriers.on) return t.atLeastOne;
-  if (d.carId === null && (desk || !d.legacyCar.trim())) return t.carNeeded;
-  if (d.delivery.on && d.carriers.on && !d.sameCar && d.carriersCarId === null && (desk || !d.carriersLegacyCar.trim())) return `${t.carriersCar}: ${t.carNeeded}`;
+  /** «Доставка. Заповніть: Звідки, Час. Вкажіть час у форматі ГГ:ХХ.», naming only what is empty or wrong. */
+  const part = (title: string, wrong: [string, boolean][], time: boolean) => {
+    const what = wrong.filter(([, bad]) => bad).map(([label]) => label);
+    if (what.length > 0) out.push([`${title}.`, t.fieldsMissing(what.join(", ")), ...(time ? [t.timeInvalid] : [])].join(" "));
+  };
+  if (!d.deceased.trim()) out.push(t.fieldsMissing(t.deceasedLabel));
+  if (!d.delivery.on && !d.carriers.on) out.push(t.atLeastOne);
+  else {
+    if (d.carId === null && (desk || !d.legacyCar.trim())) out.push(t.carNeeded);
+    if (d.delivery.on && d.carriers.on && !d.sameCar && d.carriersCarId === null && (desk || !d.carriersLegacyCar.trim())) out.push(`${t.carriersCar}: ${t.carNeeded}`);
+  }
   const ritualOn = d.ritual.on;
+  const deliveryTime = isValidTime(d.delivery.time);
   if (d.delivery.on) {
-    const needDestination = !ritualOn;
-    if (!d.delivery.departure.trim() || (needDestination && !d.delivery.destination.trim()) || !isValidTime(d.delivery.time)) {
-      return `${t.delivery}. ${missing(t.departure, t.deliveryTime, ...(needDestination ? [t.destination] : []))} ${t.timeInvalid}`;
-    }
+    part(t.delivery, [[t.departure, !d.delivery.departure.trim()], [t.deliveryTime, !deliveryTime], [t.destination, !ritualOn && !d.delivery.destination.trim()]], !deliveryTime);
   }
   if (ritualOn) {
-    if (d.ritual.placeId === null) return t.ritualNeedPlace;
-    if (!isValidTime(d.ritual.time)) return t.ritualNeedTime;
-    if (desk) {
+    if (d.ritual.placeId === null) out.push(t.ritualNeedPlace);
+    if (!isValidTime(d.ritual.time)) out.push(t.ritualNeedTime);
+    else if (desk) {
       const r = toMinutes(d.ritual.time)!;
-      if (r + RITUAL_MINUTES > DAY) return t.ritualPastMidnight;
+      if (r + RITUAL_MINUTES > DAY) out.push(t.ritualPastMidnight);
       // The carriers start when the ritual ends, and that must be before midnight (a ritual alone may end at 24:00).
-      if (d.carriers.on && r + RITUAL_MINUTES >= DAY) return t.carryPastMidnight;
-      if (d.delivery.on && r < toMinutes(d.delivery.time)!) return t.ritualBeforeDelivery(d.delivery.time);
+      else if (d.carriers.on && r + RITUAL_MINUTES >= DAY) out.push(t.carryPastMidnight);
+      if (d.delivery.on && deliveryTime && r < toMinutes(d.delivery.time)!) out.push(t.ritualBeforeDelivery(d.delivery.time));
     }
   }
   if (d.carriers.on) {
     const n = Number(d.carriers.count);
     const ownFrom = !ritualOn && !(d.delivery.on && d.sameCar);
     const needTime = desk ? !ritualOn : !ritualOn || d.carriers.time !== "";
-    if ((ownFrom && !d.carriers.departure.trim()) || (n !== 4 && n !== 6) || (needTime && !isValidTime(d.carriers.time))) {
-      return `${t.carriers}. ${missing(...(ownFrom ? [t.carriersFrom] : []), t.crewLabel, ...(needTime ? [t.carriersTime] : []))} ${t.timeInvalid}`;
-    }
-    if (desk && !ritualOn && oneCar(d) && toMinutes(d.carriers.time)! < toMinutes(d.delivery.time)!) return t.carryBeforeDelivery(d.delivery.time);
-    if (d.carriers.finalPlaceId === null) return t.finalNeed;
+    const badTime = needTime && !isValidTime(d.carriers.time);
+    part(t.carriers, [[t.carriersFrom, ownFrom && !d.carriers.departure.trim()], [t.crewLabel, n !== 4 && n !== 6], [t.carriersTime, badTime]], badTime);
+    if (desk && !ritualOn && !badTime && deliveryTime && oneCar(d) && toMinutes(d.carriers.time)! < toMinutes(d.delivery.time)!) out.push(t.carryBeforeDelivery(d.delivery.time));
+    if (d.carriers.finalPlaceId === null) out.push(t.finalNeed);
   }
-  return null;
+  return out;
 }
 
 export function toInput(d: Draft, cars: Car[] = [], places: Place[] = [], mode: FormMode = "desk"): TransportOrderInputDTO {

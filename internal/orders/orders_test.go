@@ -117,6 +117,10 @@ func TestValidationErrorsComeInTheFormsOrder(t *testing.T) {
 
 func TestDetailsClean(t *testing.T) {
 	var errs fieldErrs
+	if d := (Details{ContractNo: " 1335 ", GraveSize: " дитячий ", Signer: " Т.П.Люлько "}).clean(&errs); len(errs) != 0 ||
+		d.ContractNo != "1335" || d.GraveSize != "дитячий" || d.Signer != "Т.П.Люлько" {
+		t.Fatalf("new fields: %+v, %v", d, errs)
+	}
 	d := Details{Customer: "  Олена  ", BurialTime: " 09:30 ", Ribbons: []string{" Від дітей ", " ", ""}, ReceiptDate: " 2026-11-06 ", Payment: "cash"}.clean(&errs)
 	if len(errs) != 0 || d.Customer != "Олена" || d.BurialTime != "09:30" || d.ReceiptDate != "2026-11-06" || !reflect.DeepEqual(d.Ribbons, []string{"Від дітей"}) {
 		t.Fatalf("%+v, %v", d, errs)
@@ -133,7 +137,11 @@ func TestDetailsClean(t *testing.T) {
 		d    Details
 		want string
 	}{
+		{"long contract number", Details{ContractNo: strings.Repeat("1", 21)}, "details.contract_no"},
 		{"long customer", Details{Customer: strings.Repeat("я", 201)}, "details.customer"},
+		{"long grave size", Details{GraveSize: strings.Repeat("я", 101)}, "details.grave_size"},
+		{"long burial kind", Details{BurialKind: strings.Repeat("я", 201)}, "details.burial_kind"},
+		{"long signer", Details{Signer: strings.Repeat("я", 101)}, "details.signer"},
 		{"negative cemetery", Details{CemeteryID: -1}, "details.cemetery_id"},
 		{"receipt date", Details{ReceiptDate: "06.11.2026"}, "details.receipt_date"},
 		{"payment", Details{Payment: "later"}, "details.payment"},
@@ -201,6 +209,9 @@ func TestDiffLines(t *testing.T) {
 			[]string{"ПІБ: Петренко → Коваль", "Дата: 2026-11-06 → 2026-11-07", "Примітки: — → дзвонити", "Позначено як військове"}},
 		{"details, long ones without the text", func(o *Order) { o.Details = Details{Row: "3", Marker: strings.Repeat("я", 41)} },
 			[]string{"Ряд: — → 3", "Напис на тимчасовій споруді: змінено"}},
+		{"contract number, grave and signer", func(o *Order) {
+			o.Details = Details{ContractNo: "1335", GraveSize: "дитячий", Signer: "Т.П.Люлько"}
+		}, []string{"№ договору: — → 1335", "Розмір могили: — → дитячий", "Підписує від виконавця: — → Т.П.Люлько"}},
 		{"quantity with the lost tick", func(o *Order) { o.Items = []Item{line}; o.Items[0].Quantity, o.Items[0].PreparedAt = 2, 0 },
 			[]string{"Труна: ×1 → ×2", "Труна: позначку «підготовлено» знято (змінено позицію)"}},
 		{"price and time", func(o *Order) {

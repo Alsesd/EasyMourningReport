@@ -11,7 +11,7 @@ import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
 import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
-import { emptyTrip, fromMinutes, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
+import { emptyTrip, fromMinutes, nearest, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, BusySpan, Booking, CarSlots, Problem, TripPick } from "../types";
 
@@ -47,18 +47,38 @@ export function spanText(b: BusySpan): string {
 
 function Part({ title, onRemove, children }: { title: string; onRemove?: () => void; children: ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-card border border-border p-4">
-      <legend className="flex items-center gap-2 px-1 text-sm font-semibold text-text-main">{title}</legend>
-      {onRemove && (
-        <div className="-mt-2 flex justify-end">
-          <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`${t.removePart}: ${title}`}>
+    <fieldset aria-label={title} className="space-y-4 rounded-card border border-border p-4">
+      <div className="flex min-h-touch items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-text-main">{title}</p>
+        {onRemove && (
+          <Button type="button" variant="ghost" size="sm" className="-mr-3" onClick={onRemove} aria-label={`${t.removePart}: ${title}`}>
             <X className="h-4 w-4" aria-hidden="true" />
             {t.removePart}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {children}
     </fieldset>
+  );
+}
+
+/** What is free instead of a taken hall or car, one press each. */
+function Alternatives({ label, options }: { label: string; options: { key: string | number; text: string; pick: () => void }[] }) {
+  if (options.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="text-text-muted">{label}</span>
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          onClick={o.pick}
+          className="figure min-h-touch rounded-control border border-primary/40 bg-surface px-3 text-primary transition-colors hover:bg-primary-soft focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {o.text}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -101,7 +121,12 @@ function CarSelect({
           );
         })}
       </Select>
-      {chosen && clash(chosen) && <p className="mt-1 text-sm text-destructive">{t.carClash}</p>}
+      {chosen && clash(chosen) && (
+        <>
+          <p className="mt-1 text-sm text-destructive">{t.carClash}</p>
+          {!disabled && <Alternatives label={t.freeCars} options={sorted.filter((c) => !clash(c)).slice(0, 4).map((c) => ({ key: c.id, text: c.plate, pick: () => onChange(c.id) }))} />}
+        </>
+      )}
     </div>
   );
 }
@@ -130,13 +155,16 @@ export function BookingSection({
   const chosenPlace = places.find((p) => p.id === b.ritual?.place_id);
   const startTaken = Boolean(b.ritual?.start && chosenPlace && !chosenPlace.free_starts.includes(b.ritual.start));
 
+  const pickRitual = (patch: Partial<NonNullable<Booking["ritual"]>>) =>
+    setBooking(update, (x) => ({ ...x, ritual: { place_id: x.ritual?.place_id ?? 0, start: x.ritual?.start ?? "", ...patch } }));
+
   const setTrip = (part: "delivery" | "carriers", patch: Partial<TripPick>, mode: "text" | "now" = "now") =>
     setBooking(update, (x) => ({ ...x, [part]: { ...(x[part] ?? emptyTrip()), ...patch } }), mode);
 
   return (
     <div className="space-y-4">
       {/* Ritual */}
-      {b.ritual ? (
+      {b.ritual && (
         <Part title={t.ritual} onRemove={disabled ? undefined : () => setBooking(update, (x) => ({ ...x, ritual: null }))}>
           <div>
             <Label htmlFor="ritual-place">{t.ritualPlace}</Label>
@@ -165,7 +193,7 @@ export function BookingSection({
               {chosenPlace.free_starts.length === 0 ? (
                 <p className="text-sm text-text-muted">{t.noFreeStarts}</p>
               ) : (
-                <div role="radiogroup" aria-labelledby="ritual-starts" className="flex flex-wrap gap-1.5">
+                <div role="radiogroup" aria-labelledby="ritual-starts" className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5">
                   {chosenPlace.free_starts.map((s) => {
                     const on = b.ritual?.start === s;
                     return (
@@ -177,7 +205,7 @@ export function BookingSection({
                         disabled={disabled}
                         onClick={() => setBooking(update, (x) => ({ ...x, ritual: { place_id: x.ritual?.place_id ?? 0, start: s } }))}
                         className={cn(
-                          "figure min-h-[44px] min-w-[4.5rem] rounded-control border px-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          "figure min-h-touch rounded-control border px-2 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                           on ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main hover:border-text-muted/50",
                         )}
                       >
@@ -188,6 +216,21 @@ export function BookingSection({
                 </div>
               )}
               {startTaken && <p className="mt-1 text-sm text-destructive">{t.busy(b.ritual.start, fromMinutes(toMinutes(b.ritual.start) + ritualMinutes))}</p>}
+              {startTaken && !disabled && (
+                <>
+                  <Alternatives
+                    label={t.nearestStarts}
+                    options={nearest(chosenPlace.free_starts, b.ritual.start).map((s) => ({ key: s, text: s, pick: () => pickRitual({ start: s }) }))}
+                  />
+                  <Alternatives
+                    label={t.freePlaces(b.ritual.start)}
+                    options={ritualPlaces
+                      .filter((p) => p.id !== chosenPlace.id && p.free_starts.includes(b.ritual?.start ?? ""))
+                      .slice(0, 4)
+                      .map((p) => ({ key: p.id, text: p.name, pick: () => pickRitual({ place_id: p.id }) }))}
+                  />
+                </>
+              )}
               <FieldError text={problemFor(problems, "booking.ritual.start")} />
               {chosenPlace.busy.length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-sm text-text-muted">
@@ -201,17 +244,10 @@ export function BookingSection({
             </div>
           )}
         </Part>
-      ) : (
-        !disabled && (
-          <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, ritual: { place_id: 0, start: "" } }))}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t.ritual}
-          </Button>
-        )
       )}
 
       {/* Delivery */}
-      {b.delivery ? (
+      {b.delivery && (
         <Part title={t.delivery} onRemove={disabled ? undefined : () => setBooking(update, (x) => ({ ...x, delivery: null, same_car: false }))}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -285,17 +321,10 @@ export function BookingSection({
             </div>
           </div>
         </Part>
-      ) : (
-        !disabled && (
-          <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, delivery: emptyTrip() }))}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t.delivery}
-          </Button>
-        )
       )}
 
       {/* Carriers */}
-      {b.carriers ? (
+      {b.carriers && (
         <Part title={t.carriers} onRemove={disabled ? undefined : () => setBooking(update, (x) => ({ ...x, carriers: null, same_car: false }))}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -312,7 +341,7 @@ export function BookingSection({
                     disabled={disabled}
                     onClick={() => setTrip("carriers", { count: n })}
                     className={cn(
-                      "min-h-[44px] min-w-[3.5rem] rounded-control border px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      "min-h-touch min-w-14 rounded-control border px-3 text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                       b.carriers?.count === n ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-text-main",
                     )}
                   >
@@ -371,10 +400,10 @@ export function BookingSection({
               </div>
             )}
             {b.delivery && (
-              <label className="flex min-h-[44px] items-center gap-2 text-sm text-text-main sm:col-span-2">
+              <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
                 <input
                   type="checkbox"
-                  className="h-5 w-5 accent-[var(--primary)]"
+                  className="h-5 w-5 accent-(--primary)"
                   checked={b.same_car}
                   disabled={disabled}
                   onChange={(e) => setBooking(update, (x) => ({ ...x, same_car: e.target.checked, carriers: x.carriers && e.target.checked ? { ...x.carriers, car_id: 0 } : x.carriers }))}
@@ -398,13 +427,29 @@ export function BookingSection({
             )}
           </div>
         </Part>
-      ) : (
-        !disabled && (
-          <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, carriers: emptyTrip({ count: 4 }) }))}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t.carriers}
-          </Button>
-        )
+      )}
+      {/* What can still be added, in one row */}
+      {!disabled && !(b.ritual && b.delivery && b.carriers) && (
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
+          {!b.ritual && (
+            <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, ritual: { place_id: 0, start: "" } }))}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.ritual}
+            </Button>
+          )}
+          {!b.delivery && (
+            <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, delivery: emptyTrip() }))}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.delivery}
+            </Button>
+          )}
+          {!b.carriers && (
+            <Button type="button" variant="outline" onClick={() => setBooking(update, (x) => ({ ...x, carriers: emptyTrip({ count: 4 }) }))}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t.carriers}
+            </Button>
+          )}
+        </div>
       )}
       <FieldError text={problems.find((p) => p.field === "booking")?.message} />
       {children}

@@ -190,7 +190,7 @@ func (a *api) assignTransportOrder(w http.ResponseWriter, r *http.Request, p *co
 	if err != nil {
 		return err
 	}
-	return a.sendOrder(w, r, p, id, seesHistory(p))
+	return a.sendOrder(w, r, p, id, true)
 }
 
 // readLines reads {lines: [{item_id, quantity}]}; the field is required (an empty list clears the cargo).
@@ -260,10 +260,10 @@ func (a *api) putOrderCargo(w http.ResponseWriter, r *http.Request, p *core.Call
 			return nil
 		}
 		return a.NotifyHolders(r.Context(), tx, p.ID, o.OrganisationID, []string{Create}, "transport.cargo", "Продукцію додано до замовлення транспорту",
-			core.JoinNames(o.Deceased, o.ServiceDate, summary), orderLink(id))
+			core.JoinNames(o.Deceased, o.ServiceDate, summary), deskLink(o))
 	})
 	if err != nil {
 		return err
 	}
-	return a.sendOrder(w, r, p, id, seesHistory(p))
+	return a.sendOrder(w, r, p, id, true)
 }

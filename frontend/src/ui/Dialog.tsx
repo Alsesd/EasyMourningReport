@@ -29,11 +29,11 @@ export const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
-      className={cn("dialog-panel focus-visible:outline-none", className)}
+      className={cn("dialog-panel focus-visible:outline-hidden", className)}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-2 top-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+      <DialogPrimitive.Close className="absolute right-2 top-2 flex min-h-touch min-w-touch items-center justify-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary">
         <X className="h-5 w-5" />
         <span className="sr-only">{uk.common.close}</span>
       </DialogPrimitive.Close>

@@ -53,7 +53,7 @@ export default function OrderPage() {
   };
 
   const back = (
-    <Link to="/admin/orders?tab=orders" className="inline-flex min-h-[44px] items-center gap-1 hover:text-text-main">
+    <Link to="/admin/orders?tab=orders" className="inline-flex min-h-touch items-center gap-1 hover:text-text-main">
       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       {t.back}
     </Link>

@@ -64,7 +64,7 @@ export function DayPicker({
       )}
       </div>
       {!compact && labels.today && value !== today && (
-        <Button variant="outline" className="min-h-[44px]" onClick={() => onChange(today)}>
+        <Button variant="outline" className="min-h-touch" onClick={() => onChange(today)}>
           {labels.today}
         </Button>
       )}

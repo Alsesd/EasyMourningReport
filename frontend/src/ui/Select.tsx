@@ -9,7 +9,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
   return (
     <select
       className={cn(
-        "h-11 min-h-[44px] w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-60 aria-[invalid=true]:border-destructive",
+        "h-11 min-h-touch w-full rounded-control border border-border bg-surface px-3 text-[0.9375rem] text-text-main hover:border-text-muted/50 focus-visible:border-primary focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-primary disabled:opacity-60 aria-invalid:border-destructive",
         className,
       )}
       {...props}

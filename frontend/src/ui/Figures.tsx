@@ -10,7 +10,7 @@ export function Stat({ label, value, hint, to }: { label: string; value: ReactNo
     <>
       <span className="figure block text-[1.875rem] font-bold leading-tight text-primary">{value}</span>
       <span className="mt-1 block text-sm font-medium text-text-main">{label}</span>
-      {hint && <span className="block break-words text-xs text-text-muted">{hint}</span>}
+      {hint && <span className="block wrap-break-word text-xs text-text-muted">{hint}</span>}
     </>
   );
   const className = "block min-w-0 px-1 py-4 sm:px-5 sm:first:pl-1";
@@ -37,7 +37,7 @@ export function StateRow({ label, tone, state, detail, to }: { label: string; to
         <StateDot tone={tone} />
         {state}
       </span>
-      {detail && <span className="min-w-0 break-words text-sm text-text-muted sm:ml-auto sm:text-right">{detail}</span>}
+      {detail && <span className="min-w-0 wrap-break-word text-sm text-text-muted sm:ml-auto sm:text-right">{detail}</span>}
     </>
   );
   const className = "flex flex-wrap items-center gap-x-4 gap-y-0.5 px-1 py-3";

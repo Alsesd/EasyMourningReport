@@ -100,7 +100,7 @@ export function NotificationBell({ className }: { className?: string }) {
           aria-label={t.bell(unread)}
           title={t.title}
           className={cn(
-            "relative grid h-11 w-11 shrink-0 place-items-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "relative grid h-11 w-11 shrink-0 place-items-center rounded-control text-text-muted transition-colors hover:bg-surface-raised hover:text-text-main focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
             className,
           )}
         >
@@ -130,7 +130,7 @@ export function NotificationBell({ className }: { className?: string }) {
             <li key={n.id}>
               <button
                 type="button"
-                className="block min-h-[44px] w-full px-4 py-3 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                className="block min-h-touch w-full px-4 py-3 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
                 onClick={() => {
                   if (!n.read) read.mutate(n.id);
                   setOpen(false);
@@ -142,7 +142,7 @@ export function NotificationBell({ className }: { className?: string }) {
                   {n.title}
                   {!n.read && <span className="sr-only"> ({t.unread})</span>}
                 </span>
-                {n.body && <span className="mt-0.5 block break-words text-sm text-text-muted">{n.body}</span>}
+                {n.body && <span className="mt-0.5 block wrap-break-word text-sm text-text-muted">{n.body}</span>}
                 <span className="figure mt-1 block text-xs text-text-muted">{formatDateTime(n.created_at)}</span>
               </button>
             </li>

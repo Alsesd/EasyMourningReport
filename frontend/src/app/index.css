@@ -1,8 +1,73 @@
 @import "@fontsource-variable/manrope";
+@import "tailwindcss" source("../");
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@source "../../index.html";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* «Книга обліку»: Tailwind's names for the design tokens below (light and dark). `inline` makes a utility use the token
+   itself, so a theme class on any element recolours what is inside it; opacity (`bg-primary/10`) works on every one. */
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-text-main: var(--text);
+  --color-text-muted: var(--muted-text);
+  --color-border: var(--border);
+  --color-ink: var(--ink-rule);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-fg: var(--destructive-fg);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-accent: var(--attention);
+  --color-accent-soft: var(--attention-soft);
+  --color-accent-cool: var(--primary);
+  --color-accent-cool-soft: var(--primary-soft);
+  --color-pill-sent-bg: var(--primary-soft);
+  --color-pill-sent-text: var(--primary);
+  --color-pill-draft-bg: var(--surface-raised);
+  --color-pill-draft-text: var(--muted-text);
+  --color-pill-none-bg: var(--attention-soft);
+  --color-pill-none-text: var(--attention);
+}
+
+@theme static {
+  --radius-card: 20px;
+  --radius-control: 12px;
+}
+
+@theme {
+  --shadow-card: 0 2px 5px rgba(12, 36, 63, 0.04);
+  --shadow-card-hover: 0 3px 8px rgba(12, 36, 63, 0.08);
+  --shadow-overlay: 0 18px 48px rgba(8, 27, 46, 0.18);
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --font-mono: "Manrope Variable", system-ui, sans-serif;
+  --spacing-touch: 44px;
+  --animate-fade-in: fadeIn 0.18s ease-out;
+  --animate-fade-out: fadeOut 0.15s ease-in forwards;
+  --animate-slide-down: slideDown 0.18s ease-out;
+  --animate-slide-up: fadeIn 0.18s ease-out;
+  --animate-scale-in: fadeIn 0.18s ease-out;
+  --animate-scale-out: fadeOut 0.15s ease-in forwards;
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fadeOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
 
 @layer base {
   :root {
@@ -26,10 +91,8 @@
     --destructive: #b32f43;
     --destructive-fg: #ffffff;
     --destructive-hover: #951f34;
-    --radius-card: 20px;
     --radius-overlay: 24px;
     --ease-settle: cubic-bezier(.2, .8, .2, 1);
-    --radius-control: 12px;
     --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b6867' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   }
 
@@ -69,8 +132,15 @@
     background: #10263a;
   }
 
-  * {
+  *,
+  ::before,
+  ::after {
     border-color: var(--border);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 
   /* The development warning occupies its own row above sticky controls. */
@@ -203,7 +273,7 @@
     @apply min-h-touch grow rounded-control px-2 text-sm font-semibold text-text-muted transition-colors hover:text-text-main sm:px-4;
   }
   .view-tabs > [aria-selected="true"] {
-    @apply bg-surface text-primary shadow-sm;
+    @apply bg-surface text-primary shadow-xs;
   }
   .ledger {
     border-top: 1px solid var(--border);
@@ -357,5 +427,13 @@
 @media (max-width: 1023.98px) {
   input:not([type="checkbox"], [type="radio"]), select, textarea {
     font-size: max(16px, 1rem);
+  }
+}
+
+/* index.html's note for a browser too old even for the flattened stylesheet. Outside the layers and behind a feature of
+   the oldest supported browsers (Chrome 88, iOS 14.5), so that everything newer hides it before any script runs. */
+@supports selector(:where(a)) {
+  .old-browser {
+    display: none;
   }
 }

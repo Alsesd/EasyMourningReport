@@ -115,7 +115,7 @@ export function AdminOverview({ sections }: { sections: AdminSection[] }) {
           title={uk.hub.recentTitle}
           actions={
             can("audit") && (
-              <Link to={sectionPath("audit")} className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-primary hover:underline">
+              <Link to={sectionPath("audit")} className="inline-flex min-h-touch items-center gap-1 text-sm font-medium text-primary hover:underline">
                 {uk.hub.allActivity}
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </Link>

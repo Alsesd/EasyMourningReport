@@ -117,8 +117,8 @@ function ResourceName({ r, compact }: { r: ScheduleResource; compact?: boolean }
     <span className="flex min-w-0 items-start gap-2">
       <Icon className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
       <span className="min-w-0">
-        <span className={cn("block break-words font-semibold text-text-main", r.kind === "car" ? "figure" : "text-sm", compact && "leading-snug")}>{r.label}</span>
-        <span className="block break-words text-xs font-normal text-text-muted">
+        <span className={cn("block wrap-break-word font-semibold text-text-main", r.kind === "car" ? "figure" : "text-sm", compact && "leading-snug")}>{r.label}</span>
+        <span className="block wrap-break-word text-xs font-normal text-text-muted">
           {r.kind === "car" ? r.note : s.kinds[r.kind]}
           {r.kind !== "car" && r.note ? ` · ${r.note}` : ""}
           {isFreePlate(r) ? (
@@ -339,7 +339,7 @@ export function TimesheetPanel() {
           <Button type="button" variant="outline" size="icon" aria-label={s.previousWeek} onClick={() => moveWeek(-1)}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </Button>
-          <p className="figure min-w-[12rem] px-2 text-center text-base font-semibold text-text-main sm:text-lg" aria-live="polite">
+          <p className="figure min-w-48 px-2 text-center text-base font-semibold text-text-main sm:text-lg" aria-live="polite">
             {weekLabel(from)}
           </p>
           <Button type="button" variant="outline" size="icon" aria-label={s.nextWeek} onClick={() => moveWeek(1)}>
@@ -366,7 +366,7 @@ export function TimesheetPanel() {
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
               className={cn(
-                "min-h-[44px] px-4 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
+                "min-h-touch px-4 text-sm font-medium focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
                 filter === f ? "bg-primary text-primary-fg" : "bg-surface text-text-main hover:bg-surface-raised",
               )}
             >
@@ -402,10 +402,10 @@ export function TimesheetPanel() {
           <>
             {/* Wide screens: the week grid. */}
             <div className="hidden overflow-x-auto pb-1 md:block">
-              <table ref={tableRef} className="w-full min-w-[52rem] table-fixed border-collapse">
+              <table ref={tableRef} className="w-full min-w-208 table-fixed border-collapse">
                 <caption className="sr-only">{`${s.title}: ${weekLabel(from)}. ${s.gridKeys}`}</caption>
                 <colgroup>
-                  <col className="w-[11.5rem]" />
+                  <col className="w-46" />
                   {days.map((d) => (
                     <col key={d} />
                   ))}
@@ -462,7 +462,7 @@ export function TimesheetPanel() {
                                   onFocus={() => setFocusCell({ resource: r.key, day: d })}
                                   onKeyDown={(e) => onGridKey(e, ri, di)}
                                   className={cn(
-                                    "flex min-h-[44px] w-full items-center rounded-control px-1 transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none",
+                                    "flex min-h-touch w-full items-center rounded-control px-1 transition-colors hover:bg-surface-raised focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none",
                                     isSel && "bg-surface-raised ring-2 ring-primary",
                                   )}
                                 >
@@ -500,7 +500,7 @@ export function TimesheetPanel() {
                         setSelected((cur) => (cur && cur.day !== d ? { resource: cur.resource, day: d } : cur));
                       }}
                       className={cn(
-                        "flex min-h-[44px] flex-col items-center rounded-control border px-0.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        "flex min-h-touch flex-col items-center rounded-control border px-0.5 py-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
                         on ? "border-primary bg-primary text-primary-fg" : isToday ? "border-primary bg-surface text-text-main" : "border-border bg-surface text-text-main",
                       )}
                     >
@@ -528,7 +528,7 @@ export function TimesheetPanel() {
                           aria-label={cellLabel(r, dayShown, list)}
                           aria-pressed={isSel}
                           onClick={(e) => choose(r.key, dayShown, e.currentTarget)}
-                          className={cn("block w-full space-y-1.5 px-1 py-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", isSel && "bg-surface-raised")}
+                          className={cn("block w-full space-y-1.5 px-1 py-2.5 text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary", isSel && "bg-surface-raised")}
                         >
                           <ResourceName r={r} />
                           <Track segments={list} view={view} ticks={ticks} staff={staff} past={dayShown < today} />
@@ -645,7 +645,7 @@ function DayDetail({
                 </span>
                 <span className="min-w-0">
                   <span className="block text-sm font-semibold text-text-main">{partLabel(b.part)}</span>
-                  <span className="block break-words text-sm text-text-muted">{who || s.busy}</span>
+                  <span className="block wrap-break-word text-sm text-text-muted">{who || s.busy}</span>
                 </span>
                 <span className="flex flex-wrap items-center gap-2 sm:justify-end">
                   {b.military && (

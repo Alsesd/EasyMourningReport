@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"database/sql"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,6 +19,17 @@ const HoldLength = 20 * time.Minute
 
 // BookingRef names the client order a booking belongs to, e.g. "orders:42". The provider stores it and never parses it.
 type BookingRef string
+
+// Link is the page of the client order a ref names. A ref is "<module>:<id>" and the module's page is
+// "/admin/<module>/<id>", so the provider can send a desk to its own order without knowing the module. "" when the ref
+// has another form.
+func (r BookingRef) Link() string {
+	module, id, ok := strings.Cut(string(r), ":")
+	if _, err := strconv.ParseInt(id, 10, 64); !ok || module == "" || err != nil {
+		return ""
+	}
+	return "/admin/" + module + "/" + id
+}
 
 // RitualSlot is the farewell: a mourning house or a morgue from Start ("HH:MM").
 type RitualSlot struct {
@@ -53,6 +66,9 @@ type BookingRequest struct {
 	// Prev, on Amend, is what the asking order held before this change. What is the same in both was not touched by
 	// the caller, so the provider keeps its own current value (a dispatcher may have changed it since).
 	Prev *BookingRequest
+	// Again, on Amend, sends a booking that lost its resources (BookingState.Attention) once more even when nothing in it
+	// was changed.
+	Again bool
 }
 
 // BusySpan is a stretch a resource is taken. Hold marks a draft's 20-minute reservation; Mine one of the asking
@@ -111,6 +127,10 @@ type BookingState struct {
 	HoldUntil   *time.Time // a draft's live hold; nil when none or expired
 	// Changes are the provider's history lines made by others after the booking (dispatcher, override), newest last.
 	Changes []string
+	// Attention: the booking was refused or lost its car, and nothing happens until the asker books again (Amend). A
+	// refused booking holds nothing, so it comes without places and trips. Note is the provider's reason or last reply.
+	Attention bool
+	Note      string
 }
 
 // StatePlace is a place in a booking state.
@@ -142,7 +162,7 @@ type Bookings interface {
 	// Confirm books the request with every normal check (a taken resource: *BookingConflict) and drops the hold.
 	Confirm(ctx context.Context, tx *sql.Tx, req BookingRequest, now time.Time) error
 	// Amend changes a confirmed booking with the normal checks; reason goes to the provider's history. It returns
-	// the lines describing what changed.
+	// the lines describing what changed. A refused booking (Attention) is booked anew.
 	Amend(ctx context.Context, tx *sql.Tx, req BookingRequest, reason string, now time.Time) ([]string, error)
 	// Cancel cancels a confirmed booking.
 	Cancel(ctx context.Context, tx *sql.Tx, ref BookingRef, reason string, by *Caller, ip string, now time.Time) error

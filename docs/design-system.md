@@ -38,7 +38,7 @@ Keep all UI copy in Ukrainian. Use the shared formatters in `frontend/src/platfo
 
 ## Colour and depth
 
-`frontend/src/app/index.css` owns the tokens for both themes. `frontend/tailwind.config.js` maps the tokens to utilities and applies opacity modifiers. Keep these references in sync.
+`frontend/src/app/index.css` owns the tokens for both themes. Its `@theme` blocks give the tokens their Tailwind 4 utility names (there is no `tailwind.config.js`); opacity modifiers work on all of them. A new non-colour name also goes into `frontend/src/ui/utils.ts`.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |

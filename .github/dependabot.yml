@@ -17,6 +17,13 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+      # Major releases that only install together.
+      react-major:
+        patterns: [react, react-dom, "@types/react", "@types/react-dom"]
+        update-types: [major]
+      vite-major:
+        patterns: [vite, "@vitejs/*", vitest, "@vitest/*"]
+        update-types: [major]
 
   - package-ecosystem: github-actions
     directory: /

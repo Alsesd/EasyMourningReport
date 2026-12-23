@@ -38,7 +38,7 @@ describe("AssignmentForm", () => {
     expect(screen.queryByText(/24:00/)).toBeNull();
     expect(screen.getByText(/має бути до півночі/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Зберегти" }));
-    expect((await screen.findByRole("status")).textContent).toMatch(/має бути до півночі/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/має бути до півночі/);
     expect(assign).not.toHaveBeenCalled();
   });
 

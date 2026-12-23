@@ -258,6 +258,60 @@ describe("order desk", () => {
     expect(body).toMatchObject({ reason: "Родина додала вінок", revision: 4 });
   });
 
+  it("does not mark an unfinished form as wrong before «Готово»", async () => {
+    renderAt("/admin/orders/5", { "GET /api/v1/orders/5": order({ problems: [{ field: "deceased", message: "Вкажіть ПІБ померлого" }] }) });
+    await screen.findByRole("button", { name: "Готово" });
+    expect(screen.queryByText("Вкажіть ПІБ померлого")).toBeNull();
+  });
+
+  it("offers what is free when someone else took the car, and marks the car field", async () => {
+    const booking = { ritual: null, delivery: { car_id: 1, time: "10:00", departure: "Морг", destination: "Дім" }, carriers: null, same_car: false } as unknown as Order["booking"];
+    const taken = { ...availability, cars: [{ id: 1, plate: "АА 1111 АА", label: "Катафалк", busy: [{ start: "09:00", end: "12:00" }] }, { id: 2, plate: "АА 2222 АА", label: "Бус", busy: [] }] };
+    const draft = order({ deceased: "Іваненко", booking });
+    const calls = renderAt("/admin/orders/5", {
+      "GET /api/v1/orders/5": draft,
+      "GET /api/v1/orders/availability": taken,
+      "PUT /api/v1/orders/5/draft": { ...draft, revision: 2 },
+      "POST /api/v1/orders/5/hold": [409, { detail: "Авто вже зайняте", code: "busy_delivery" }],
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Забронювати на 20 хв" }));
+    expect(await screen.findByRole("button", { name: "Авто вже зайняте" })).toBeDefined();
+    fireEvent.click(await screen.findByRole("button", { name: "АА 2222 АА" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT" && (c.body as Order).booking.delivery?.car_id === 2)).toBe(true));
+    expect(screen.queryByRole("button", { name: "Авто вже зайняте" })).toBeNull();
+  });
+
+  const refusedTransport: Order["transport"] = { status: "rejected", status_label: "Відхилено", ritual: null, delivery: null, carriers: null, changes: [], needs_action: true, note: "Немає водія" };
+
+  it("says why the transport was refused and books it again in one step", async () => {
+    const placed = order({ status: "placed", deceased: "Іваненко", revision: 4, placed_at: 1, transport: refusedTransport });
+    const calls = renderAt("/admin/orders/5", { "GET /api/v1/orders/5": placed, "POST /api/v1/orders/5/correction": { ...placed, revision: 5 } });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Диспетчер відхилив транспорт");
+    expect(alert.textContent).toContain("Немає водія");
+    fireEvent.click(within(alert).getByRole("button", { name: "Забронювати знову" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Зберегти коригування" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/correction"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/correction"))!.body).toMatchObject({ rebook: true, revision: 4 });
+  });
+
+  it("puts orders that lost their transport first, whatever week is shown, and finds an order by name", async () => {
+    const lost = order({ id: 8, status: "placed", deceased: "Втрачений", transport: refusedTransport });
+    const rows = [order({ id: 6, status: "placed", deceased: "Петренко" }), order({ id: 7, status: "placed", deceased: "Коваль" })];
+    renderAt("/admin/orders?tab=orders", {
+      "GET /api/v1/orders/drafts": { items: [order({ id: 9, deceased: "Забутий", stale: true })] },
+      "GET /api/v1/orders": (c: Call) => ({ from: "", to: "", items: c.url.includes("status=action") ? [lost] : rows }),
+    });
+    const action = await screen.findByRole("region", { name: "Потрібна дія" });
+    expect(within(action).getByText("Втрачений")).toBeDefined();
+    const placed = screen.getByRole("region", { name: "Оформлені" });
+    expect(await within(placed).findByText("Коваль")).toBeDefined();
+    fireEvent.change(within(placed).getByRole("searchbox"), { target: { value: "петр" } });
+    expect(within(placed).queryByText("Коваль")).toBeNull();
+    expect(within(placed).getByText("Петренко")).toBeDefined();
+    expect(screen.getAllByRole("region").at(-1)?.textContent).toContain("Забутий");
+  });
+
   it("ticks a goods line as prepared on the order card", async () => {
     const placed = order({
       status: "placed",
@@ -313,7 +367,7 @@ describe("the contract", () => {
         { id: 11, kind: "goods", product_id: 1, name: "Вінок малий", unit_price_cents: 1245000, quantity: 1, ready_by: "", prepared_at: 0, prepared_by: "", sum_cents: 1245000, catalog_price_cents: 1245000, due: "", overdue: false },
       ],
       sum_cents: 1245000,
-      transport: { status: "accepted", status_label: "Прийнято", ritual: { place_id: 4, name: "Зал «Світлиця»", start: "10:00", end: "12:00" }, delivery: null, carriers: { from: "Зал «Світлиця»", to: "Байкове кладовище", start: "12:00", end: "13:00", car_id: 1, plate: "АА 1111 АА", car_label: "" }, changes: [] },
+      transport: { status: "accepted", status_label: "Прийнято", ritual: { place_id: 4, name: "Зал «Світлиця»", start: "10:00", end: "12:00" }, delivery: null, carriers: { from: "Зал «Світлиця»", to: "Байкове кладовище", start: "12:00", end: "13:00", car_id: 1, plate: "АА 1111 АА", car_label: "" }, changes: [], needs_action: false, note: "" },
     });
     renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
     const doc = await screen.findByRole("article");
@@ -330,6 +384,25 @@ describe("the contract", () => {
     expect(within(doc).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Від дружини", "Від дітей"]);
     expect(text).not.toContain("ЧЕРНЕТКА");
     expect(screen.getByRole("button", { name: "Друкувати" })).toBeDefined();
+    expect(text).toContain("Розмір могили: стандартний.");
+    expect(text).toContain("Всього:");
+  });
+
+  it("prints the contract number, the grave, the signer and offers the Excel file", async () => {
+    const placed = order({
+      status: "placed",
+      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько" },
+    });
+    renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
+    const doc = await screen.findByRole("article");
+    const text = doc.textContent ?? "";
+    expect(within(doc).getByRole("heading").textContent).toContain("№ 1335");
+    expect(text).toContain("Розмір могили: дитячий.");
+    expect(text).toContain("Вид поховання: закопування урни з прахом.");
+    expect(text).toContain("Т.П.Люлько");
+    // Empty numbered lines of the services table to fill by hand.
+    expect(within(doc).getAllByRole("row").map((r) => r.firstElementChild?.textContent)).toEqual(["№ з/п", "1", "2", "3", "4", "5", "Всього:"]);
+    expect(screen.getByRole("link", { name: "Завантажити Excel" }).getAttribute("href")).toBe("/api/v1/orders/5/contract.xlsx");
   });
 
   it("offers printing on the order card", async () => {

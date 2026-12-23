@@ -109,7 +109,7 @@ export function PasskeysForm() {
             <Button
               type="button"
               variant="ghost"
-              className="min-h-[44px] min-w-[44px]"
+              className="min-h-touch min-w-touch"
               aria-label={`${uk.account.passkeyRemove}: ${k.name}`}
               onClick={() => remove.mutate(k.id)}
               disabled={remove.isPending}
@@ -169,7 +169,7 @@ export function PasskeysForm() {
             />
             <Button
               type="submit"
-              className="min-h-[44px] shrink-0"
+              className="min-h-touch shrink-0"
               disabled={add.isPending || (askPassword && !current)}
             >
               <Fingerprint className="mr-2 h-4 w-4" aria-hidden="true" />

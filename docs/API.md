@@ -40,7 +40,7 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | DELETE | `/users/{id}` | same | Delete an account (audit-log rows keep the login) |
 | GET | `/roles?organisation_id=` | `platform.roles.manage`, `platform.users.manage` or `org.users.manage` | All roles for platform managers; assignable roles otherwise |
 | POST / PUT / DELETE | `/roles`, `/roles/{id}` | `platform.roles.manage` | Custom roles. Built-in roles cannot be deleted; «Адміністратор» always holds every platform-scope permission. Any role takes an optional `home_page` (an app path such as `/admin/reports`; `""` = automatic; omitted on PUT = unchanged) |
-| GET | `/admin/log-actions`, `/admin/logs?login=&action=&limit=200` | `platform.audit.view` | Audit-log filter values and entries |
+| GET | `/admin/log-actions`, `/admin/logs?login=&action=&from=&to=&before=&limit=200` | `platform.audit.view` | Audit-log filter values and entries, newest first. `from`/`to` are whole days (`YYYY-MM-DD` in `APP_TIMEZONE`, both included; malformed → `422`); `before` is the last id shown, for the next page; `limit` 1–500 |
 | GET | `/admin/overview` | signed in | «Адміністрування» overview: account counts, tunnel, database health, recent activity, module figures. Each part is present only when the caller may see it |
 | GET | `/dashboard` | `management.dashboard.view` | Management dashboard for `period` (`YYYY-MM`, default current month): `{period, blocks: [{key, title, description, tiles, series, lists}]}`. The `management` module serves it; the blocks are supplied by the other modules (reports: revenue, drafts, submission rate, 12-month series, divisions, top products; transport: month figures and the present). The permission is view-only and is the only gate: holding `reports.review` or `transport.orders.manage` does not open it. Figures carry a unit (`count`, `money_cents`, `percent`, `minutes`). Revenue counts submitted reports only and equals the summary's grand total; drafts are a separate tile. A transport order belongs to the month of its service date |
 | GET | `/admin/tunnel` | `platform.system.manage` | Tunnel status: `state` is disabled, stopped, starting, running or error; `public_url`; `has_token` (the token itself is never returned) |
@@ -79,7 +79,7 @@ Every endpoint names the permission codes it needs; holding any one of them is e
 | PUT | `/store/reports/{period}/days/{day}` | `reports.submit` (organisation member) | Save the day as a draft or submit it (`{action, quantities, revision?}`). With `revision` (the day's `revision` as loaded) a save over a colleague's newer change answers `409` naming who saved; the response's `saved` names the last employee who saved. `409` also when the day is submitted or locked, when it is a past day without a report (closed at midnight) or when products or prices changed meanwhile; `422` for a submit without a single quantity or for a future day; `403` for a month the store cannot open. The month's `report_items` become the sum of its days |
 | GET | `/admin/reports/{id}/days` | `reports.review` | The report's days (same shape as the store's) |
 | GET | `/admin/reports/{id}/days/{day}` | `reports.review` | One day of the report |
-| PATCH | `/admin/reports/{id}/days/{day}` | `reports.review` | Lock/unlock one day (`{status}`); The month itself has no write endpoint: it is review-only |
+| PATCH | `/admin/reports/{id}/days/{day}` | `reports.review` | Lock/unlock one day (`{status, reason?}`, `reason` up to 300 characters, kept in the audit log). Unlocking notifies the division's `reports.submit` holders with the reason and a link to the day; The month itself has no write endpoint: it is review-only |
 | GET | `/admin/daily-reports?day=YYYY-MM-DD` | `reports.review` | Every organisation's state and total for one day |
 | POST | `/admin/reports/{id}/days/{day}/clear-missed` | `reports.review` | No body. Returns the day. Clears only its missed flag, once, in the same transaction as the audit entry. Missing day returns 404. Repeat calls return the unchanged day. |
 | GET | `/admin/missed-days?period=YYYY-MM` | `reports.review` | Per store, the outstanding missed days of the month (`days`) and which of them were submitted later (`late`). Day responses carry `missed`, `auto_locked_at` (when closed at midnight) and, for a store's past day without a report, `closed` |
@@ -147,7 +147,7 @@ orders too. A busy car: `409` «Авто АА 1234 ВВ уже зайняте: 0
 | GET | `/transport/status` | any transport permission | `{ready, message}` |
 | GET | `/transport/orders` | any transport permission | The day's orders (`date`, default today) or a range (`from`, `to`), chronological; `status`; staff may add `organisation_id`. A desk sees only its organisation. Order JSON: `kind: "deceased"`, `delivery.car_id`/`carriers.car_id` (fleet car or `null`), `cargo: Manifest` (one entry, the order's organisation) |
 | GET | `/transport/days` | same | Counts per day for the date strip (`date`, or `from` and `to`, same scoping as the list): `{date, total, open, attention, military_open, by_status, requests_open, runs}`. `open` = submitted, accepted, in_progress, bumped; `attention` = submitted for a dispatcher, bumped for a desk; `military_open` = open military orders; `requests_open` = product requests needed that day that are not fully planned; `runs` = goods runs of the day that are not cancelled (a desk counts runs with its stop). Days with only requests or runs are listed too |
-| GET | `/transport/orders/{id}` | same | One order; `events` (history) only for staff |
+| GET | `/transport/orders/{id}` | same | One order; `events` (history) for staff and for the desk's own orders; in a `bumped` event a desk gets no `user_name` |
 | POST | `/transport/orders` | `transport.orders.create` (organisation member) | `{service_date, deceased, notes?, military?: bool, delivery?: {car_id?, car_number?, departure, time, destination?, stops?}, ritual?: {place_id, time}|null, carriers?: {car_id?, car_number?, departure?, count: 4 or 6, time?, stops?, final: {kind: "cemetery"|"cremation", place_id}, same_car?}}`; at least one of delivery / carriers (a ritual alone: `422`); signed with the submitting employee. Each part needs a car: `car_id` from the fleet (wins), or a legacy `car_number` that names a fleet car or is a standard plate; missing or invalid → `422` at `delivery.car_number`/`carriers.car_number`. `carriers.same_car: true` copies the delivery's car. **Ritual**: an active mourning house or morgue (`422` at `ritual.place_id`; an edit may keep its own deactivated place), ends by 24:00 (`422` at `ritual.time` «Прощання має закінчитися до півночі»), not before the delivery (`422` at `ritual.time` «Прощання не може початися раніше, ніж авто забере померлого (ГГ:ХХ)»). `delivery.destination` defaults to the ritual place. **Carriers**: `final` is required (`422` at `carriers.final`: cemetery → a cemetery place, cremation → a morgue place, active unless the order already has it); `stops` optional; `cemetery_number` is no longer read. With a ritual the carrying time is its end and the departure its place (inputs ignored; a ritual ending at 24:00 leaves no time to carry: `422` at `ritual.time`). Without a ritual `time` is required, and with the same car not before the delivery (`422` at `carriers.time` «Винос тим самим авто не може бути раніше доставки (ГГ:ХХ)»); `departure` defaults to the delivery's destination. `409` when a car or place is busy (see Bookings above); `military: true` takes the car from an ordinary order, which becomes `bumped` and keeps its place (never from a goods run, a military or an in-progress order: `409`) |
 | PUT | `/transport/orders/{id}` | `transport.orders.create` | Same body and rules; replace the content while the status is `submitted` or `bumped` (`409` after the reply, or when a car or place is busy; a bumped order goes back to `submitted` and its reply note is cleared) |
 | POST | `/transport/orders/{id}/cancel` | `transport.orders.create` | Cancel while `submitted` or `bumped` |
@@ -181,7 +181,7 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 
 ## Orders module endpoints
 
-Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare` (organisation) and
+Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare`, `orders.payment` (organisation) and
 `orders.view_all` (platform); behaviour in [modules/orders.md](modules/orders.md). "Desk" below means `orders.create` and
 membership of a division; a desk reaches only its own division's orders, anything else answers `404`.
 
@@ -192,15 +192,18 @@ Body       {revision, service_date, deceased, notes, military, booking: Booking,
             // name, kind and price come from the catalogue (kept as they were unless refresh_price: true)
 Booking    {ritual: {place_id, start}|null, delivery: Trip|null, carriers: Trip|null, same_car}
 Trip       {place_id, departure, destination, final_kind: "cemetery"|"cremation"|"", time, car_id, count: 4|6|0}
-Details    {customer, certificate, cemetery_id, street, row, sector, plot, burial_time, goods_address, goods_time,
-            body_address, body_time, service_address, service_time, marker, ribbons: string[] (up to 10), other,
-            payment: "cash"|"cashless"|"", receipt_no, receipt_date}
+Details    {contract_no, customer, certificate, cemetery_id, street, row, sector, plot, burial_time, grave_size,
+            burial_kind, goods_address, goods_time, body_address, body_time, service_address, service_time, marker,
+            ribbons: string[] (up to 10), other, payment: "cash"|"cashless"|"", receipt_no, receipt_date, signer}
+            // contract_no ≤ 20, grave_size ≤ 100, burial_kind ≤ 200, signer ≤ 100 characters; an empty grave_size or
+            // burial_kind prints the form's own wording («стандартний», «закопування в могилі труни з тілом померлого»)
             // answers add cemetery and cemetery_address: the server's snapshot of the chosen place
 Order      {id, status: "draft"|"placed"|"cancelled", organisation_id, organisation_name, service_date, deceased, notes,
             military, booking, details, items: Item[], goods_sum_cents, services_sum_cents, sum_cents, goods_count,
             prepared_count, first_time, revision, created_by, updated_by, updated_at, placed_at, hold_until|null,
             stale (a draft untouched for 7 days), problems: [{field, message}] (what keeps a draft from «Готово»),
-            transport: {status, status_label, ritual, delivery, carriers, changes: string[]}|null (the live booking),
+            transport: {status, status_label, ritual, delivery, carriers, changes: string[],
+             needs_action, note}|null (the live booking; `needs_action`: rejected or lost its car, `note` says why),
             history?: [{at, user_name, kind, note, lines}], hold_dropped?, mine}
 Item       {id, kind: "goods"|"service", product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by,
             sum_cents, catalog_price_cents|null, due, overdue}
@@ -216,8 +219,9 @@ Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `da
 
 | Method | Path | Access | Purpose |
 |---|---|---|---|
-| GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time |
+| GET | `/orders` | any `orders.*` code | Placed orders of the range (`status=all` adds cancelled ones), by date and first booked time. `status=action`: every order from today on (a year ahead, `from`/`days` ignored) whose transport was refused or lost its car |
 | GET | `/orders/{id}` | any `orders.*` code | One order with its history. Someone else's division (without `orders.view_all`) and a draft for anyone but its own desk → `404` |
+| GET | `/orders/{id}/contract.xlsx` | any `orders.*` code | The contract as an Excel file in the grid of the owner's paper form (same values as the printed contract, a draft marked «ЧЕРНЕТКА»), `dogovir-<contract_no or id>.xlsx`; who may download it is who may read the order (`404` otherwise) |
 | GET | `/orders/catalog` | any `orders.*` code | `{goods: [...], services: [...], bookings}`: the active catalogue split by product `kind` (`id`, `name`, `price_cents` or null); `bookings` says whether a module that books cars and places is installed |
 | GET | `/orders/preparation` | any `orders.*` code | Placed orders of the range that have goods, by date and first booked time; `unready=1` leaves out the fully prepared ones |
 | GET | `/orders/rituals` | any `orders.*` code | The range's rituals as transport holds them now: `{order_id, date, start, end, place_id, place, deceased, organisation, status, status_label, route, cars, sum_cents, items_count, prepared: "2/5", mine, hidden}`. Another division's ritual comes with `hidden: true` and only its time and place |
@@ -229,7 +233,8 @@ Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `da
 | DELETE | `/orders/{id}/hold` | desk | Releases the hold; harmless when there is none |
 | POST | `/orders/{id}/complete` | desk | «Готово»: `{revision}`. The order becomes `placed` and its cars and hall are booked in one transaction; anything missing → `422` with the field paths, nothing is booked |
 | DELETE | `/orders/{id}` | desk | Deletes a draft and its hold → `{message}`; a placed order → `409` |
-| POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500): a placed order changed in one step. Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
+| POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500) and `rebook?`: a placed order changed in one step. `rebook: true` sends a rejected or bumped transport again even when nothing in it changed (a rejected one becomes a new transport order). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
+| POST | `/orders/{id}/payment` | `orders.payment` or desk (own division) | Records the payment of a placed order: `payment` (`""`, `cash`, `cashless`), `receipt_no`, `receipt_date`. Touches no other field, works in any transport status, adds a `payment` history event; no change → `422` |
 | POST | `/orders/{id}/cancel` | desk | `{reason}` (3–500): cancels a placed order together with its transport booking; `409` once the car is on the road or the transport is done |
 | PUT | `/orders/{id}/items/{item_id}/prepared` | `orders.prepare` (organisation member) | `{prepared: bool}` ticks or unticks a goods line of a placed order (logged in its history; repeating it changes nothing). A service or an unknown line → `404` |
 

@@ -344,15 +344,15 @@ func TestDispatcherRepliesAndDeskFollowsTheStatus(t *testing.T) {
 		t.Fatalf("a finished order stays finished: %d", w.Code)
 	}
 
-	// History: staff see every event with who did it; the desk gets none.
+	// History: staff see every event with who did it; the desk reads its own order's.
 	var staff, desk orderJSON
 	json.Unmarshal(d.e.do("GET", "/api/v1/transport/orders/"+id, "", nil, d.boss).Body.Bytes(), &staff)
 	json.Unmarshal(d.e.do("GET", "/api/v1/transport/orders/"+id, "", nil, d.a).Body.Bytes(), &desk)
 	if len(staff.Events) != 4 || staff.Events[0].Kind != "created" || staff.Events[0].UserName != "Оксана Мельник" || staff.Events[1].Note != "Авто виїде о 8:40" {
 		t.Fatalf("history: %+v", staff.Events)
 	}
-	if len(desk.Events) != 0 {
-		t.Fatal("the desk does not get the history")
+	if len(desk.Events) != 4 || desk.Events[1].Note != "Авто виїде о 8:40" {
+		t.Fatalf("the desk reads its own order's history: %+v", desk.Events)
 	}
 	var viewer orderJSON
 	json.Unmarshal(d.e.do("GET", "/api/v1/transport/orders/"+id, "", nil, d.view).Body.Bytes(), &viewer)

@@ -19,7 +19,7 @@ prepared flag + ready-by time, with a «Підготовка» view of upcoming 
 **How to apply:** orders talks to transport only through `core.Bookings` (provider hook like `Catalog`), inside the
 caller's write tx; never HTTP between slices. Transport must behave the same without the module. After «Готово» the
 transport booking is the truth for times/cars. Ticking «Підготовлено» is not a correction. «Коригування» (orders) ≠
-transport «Коригувати» override. See [[project-slice-boundaries]], [[feedback-slice-isolation]].
+transport «Змінити вручну» override (named «Коригувати» until 2026-12-23). See [[project-slice-boundaries]], [[feedback-slice-isolation]].
 
 Dev build (branch dev next to main, started on the VPS by hand, no env toggle): `config.Dev` and the frontend's `DEV`
 are true there, which forces HOST=127.0.0.1, locks the tunnel off and allows the test mode (`internal/devtest`). Both are
@@ -28,3 +28,8 @@ false on `main`; CI refuses DEV markers in anything that goes to `main`. Local d
 
 Testing needs an account **inside a division** with the orders codes: the admin `alsesd` has no division, so division
 roles can't be assigned to it and the desk's routes (`Member`) refuse it.
+
+**Lost transport (2026-12-23):** a rejected or bumped client order carries `needs_action` + `note` (`core.BookingState.Attention`),
+is listed by `GET /orders?status=action` and in «Потрібна дія», and is sent again by a correction with `rebook` (a rejected one
+becomes a NEW transport order, so an order can have several `source_ref` rows: always read the newest).
+**Why:** before this a rejected booking could never be made again (404) and nobody was told.

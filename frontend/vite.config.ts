@@ -2,7 +2,9 @@
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
+import { legacyCss } from "./legacyCss.ts";
 
 // The Go binary serves the production bundle from /static/app/; the dev server serves the app at /
 // and forwards only backend-owned paths. BACKEND_URL points the proxy at another backend port.
@@ -13,30 +15,34 @@ const toBackend = { target: backend, changeOrigin: false };
 /** The installed version of a package (not the range in package.json), shown on the administrator's health page. */
 const installed = (name: string): string => {
   try {
-    return JSON.parse(readFileSync(path.resolve(__dirname, "node_modules", name, "package.json"), "utf8")).version as string;
+    return JSON.parse(readFileSync(path.resolve(import.meta.dirname, "node_modules", name, "package.json"), "utf8")).version as string;
   } catch {
     return "";
   }
 };
 
 export default defineConfig(({ command }) => ({
-  plugins: [react()],
+  plugins: [react(), tailwindcss(), legacyCss()],
   base: command === "build" ? "/static/app/" : "/",
   define: {
     __APP_STACK__: JSON.stringify({ react: installed("react"), vite: installed("vite"), tailwind: installed("tailwindcss") }),
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
   build: {
     outDir: "../internal/assets/static/app",
     emptyOutDir: true,
-    rollupOptions: {
+    // The JavaScript runs from Chrome 88 and iOS 14.5; anything older gets the note in index.html. The stylesheet is for
+    // what Tailwind 4 needs, and browsers between the two load the flattened copy that legacyCss() writes.
+    target: ["chrome88", "edge88", "firefox128", "safari14.1"],
+    cssTarget: ["chrome111", "edge111", "firefox128", "safari16.4"],
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          vendor: ["react", "react-dom", "react-router-dom", "@tanstack/react-query"],
+        codeSplitting: {
+          groups: [{ name: "vendor", test: /node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@tanstack)[\\/]/ }],
         },
       },
     },
