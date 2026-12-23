@@ -60,7 +60,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 	}
 	in := Input{ServiceDate: strings.TrimSpace(req.ServiceDate), Deceased: strings.TrimSpace(req.Deceased),
 		Notes: strings.TrimSpace(req.Notes), Military: req.Military, SameCar: req.SameCar, TripMinutes: TripMinutes}
-	if !ValidDate(in.ServiceDate) {
+	if !core.ValidDate(in.ServiceDate) {
 		fail([]any{"service_date"}, "Дата має мати вигляд 2026-10-31")
 	}
 	if strict && in.Deceased == "" {
@@ -71,7 +71,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 		switch {
 		case r.PlaceID == 0:
 			fail([]any{"ritual", "place_id"}, "Оберіть місце прощання")
-		case !ValidTime(r.Start):
+		case !core.ValidTime(r.Start):
 			fail([]any{"ritual", "time"}, "Оберіть час прощання")
 		case !endsByMidnight(r.Start, RitualMinutes):
 			fail([]any{"ritual", "time"}, "Прощання має закінчитися до півночі")
@@ -93,7 +93,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 			if dep == "" {
 				fail([]any{"delivery", "departure"}, "Вкажіть, звідки забрати померлого")
 			}
-			if !ValidTime(d.Time) {
+			if !core.ValidTime(d.Time) {
 				fail([]any{"delivery", "time"}, "Вкажіть час доставки")
 			}
 			if in.Ritual == nil && in.Delivery.Destination == "" {
@@ -126,7 +126,7 @@ func (p *provider) input(ctx context.Context, q core.Querier, req core.BookingRe
 			if in.Carriers.Final == nil {
 				fail([]any{"carriers", "final"}, "Оберіть кінцевий пункт: кладовище або морг (кремація)")
 			}
-			if in.Ritual == nil && !ValidTime(c.Time) {
+			if in.Ritual == nil && !core.ValidTime(c.Time) {
 				fail([]any{"carriers", "time"}, "Вкажіть час виносу")
 			}
 			if in.Ritual == nil && in.Carriers.Departure == "" {
@@ -204,7 +204,7 @@ func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest
 	}
 	sort.SliceStable(conflicts, func(i, j int) bool { return conflicts[i].Place && !conflicts[j].Place })
 	if len(conflicts) > 0 {
-		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0])}
+		return time.Time{}, &core.BookingConflict{Field: partOf(conflicts[0], blocks), Message: busyText(conflicts[0], p.a.zone())}
 	}
 	until := now.Add(core.HoldLength)
 	return until, writeHolds(ctx, tx, string(req.Ref), req.By.Org.ID, req.By.DisplayName(), in.ServiceDate, blocks, until)
@@ -306,7 +306,13 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	if err := p.a.Audit(tx, req.IP, by, "змінено замовлення транспорту", core.JoinNames(in.Deceased, in.ServiceDate, "коригування: "+reason)); err != nil {
 		return nil, err
 	}
-	if full.Status == Accepted { // the dispatcher already planned it: tell them
+	switch full.Status {
+	case Bumped: // sent again after the car was taken: the dispatchers should look again (like updateTransportOrder)
+		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.new", "Замовлення надіслано знову",
+			orderLine(full.OrganisationName, in), "/admin/transport"); err != nil {
+			return nil, err
+		}
+	case Accepted: // the dispatcher already planned it: tell them
 		if err := p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.changed", "Замовлення скориговано",
 			core.JoinNames(full.OrganisationName, in.Deceased, reason), "/admin/transport"); err != nil {
 			return nil, err
@@ -351,9 +357,29 @@ func hhmm(day, t time.Time) string {
 	return t.Format("15:04")
 }
 
-// placeholders is "?, ?, …" for n arguments.
-func placeholders(n int) string {
-	return strings.TrimSuffix(strings.Repeat("?, ", n), ", ")
+// eventLabels are the kinds of an order's history lines as the desks read them. Every kind this package writes with
+// addEvent must be here (TestEveryEventKindHasALabel).
+var eventLabels = map[string]string{
+	"created":    "створено",
+	"edited":     "змінено замовлення",
+	"status":     "змінено статус",
+	"bumped":     "авто знято",
+	"override":   "змінено вручну",
+	"assignment": "змінено призначення",
+	"bearers":    "змінено носіїв",
+	"cargo":      "змінено вантаж",
+	"correction": "скориговано",
+}
+
+// eventLabel names an event: a status change by its new status, anything else by its kind.
+func eventLabel(e Event) string {
+	if e.Kind == "status" && statusNames[e.Status] != "" {
+		return statusNames[e.Status]
+	}
+	if l := eventLabels[e.Kind]; l != "" {
+		return l
+	}
+	return "змінено замовлення"
 }
 
 // State reads all refs at once (three queries whatever their number): the rituals scheme and the preparation list
@@ -368,7 +394,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 		args[i] = string(r)
 	}
 	// newest live order per ref
-	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
 		append(append([]any{}, args...), Cancelled, Rejected)...)
 	if err != nil {
 		return nil, err
@@ -392,7 +418,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			ids = append(ids, o.ID)
 		}
 		rows, err := q.QueryContext(ctx, `SELECT order_id, id, ts, COALESCE(user_id, 0), user_name, kind, status, note FROM transport_order_events
-			WHERE order_id IN (`+placeholders(len(ids))+`) ORDER BY id`, ids...)
+			WHERE order_id IN (`+core.Placeholders(len(ids))+`) ORDER BY id`, ids...)
 		if err != nil {
 			return nil, err
 		}
@@ -411,7 +437,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 		}
 	}
 	holdUntil := map[string]int64{}
-	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
+	hrows, err := q.QueryContext(ctx, `SELECT ref, MAX(until) FROM transport_holds WHERE ref IN (`+core.Placeholders(len(refs))+`) AND until > ? GROUP BY ref`,
 		append(append([]any{}, args...), now.Unix())...)
 	if err != nil {
 		return nil, err
@@ -463,19 +489,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
 				continue // the desk's own steps are in the client order's history already
 			}
-			line := e.UserName + ": "
-			switch e.Kind {
-			case "status":
-				line += statusNames[e.Status]
-			case "bumped":
-				line += "авто знято"
-			case "override":
-				line += "змінено вручну"
-			case "assigned":
-				line += "змінено призначення"
-			default:
-				line += e.Kind
-			}
+			line := e.UserName + ": " + eventLabel(e)
 			if n := strings.TrimSpace(e.Note); n != "" {
 				line += " — " + strings.ReplaceAll(n, "\n", "; ")
 			}
@@ -489,7 +503,7 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 func (p *provider) Availability(ctx context.Context, q core.Querier, date string, exclude core.BookingRef, orgID int64, now time.Time) (core.Availability, error) {
 	out := core.Availability{Date: date, StepMinutes: StepMinutes, RitualMinutes: RitualMinutes, TripMinutes: TripMinutes,
 		Places: []core.PlaceSlots{}, Cars: []core.CarSlots{}}
-	if !ValidDate(date) {
+	if !core.ValidDate(date) {
 		return out, errBadDate
 	}
 	day, _ := time.Parse("2006-01-02", date)

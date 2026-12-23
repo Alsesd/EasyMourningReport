@@ -145,7 +145,7 @@ func parseRequest(r *http.Request) (RequestInput, error) {
 		Deceased: strings.TrimSpace(body.OptString("deceased", "", 200)),
 		Notes:    strings.TrimSpace(body.OptString("notes", "", 1000)),
 	}
-	if in.NeedDate != "" && !ValidDate(in.NeedDate) {
+	if in.NeedDate != "" && !core.ValidDate(in.NeedDate) {
 		body.Fail("need_date", "Дата має мати вигляд 2026-10-31", "value_error")
 	}
 	carID := body.OptInt("car_id")

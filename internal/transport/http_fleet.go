@@ -194,7 +194,7 @@ func (a *api) createCar(w http.ResponseWriter, r *http.Request, p *core.Caller) 
 			return err
 		}
 		res, err := tx.ExecContext(r.Context(), "INSERT INTO transport_cars (plate, nonstandard, label, active, created_at) VALUES (?, ?, ?, 1, ?)",
-			plate, b2i(nonstandard), label, a.Now().Unix())
+			plate, core.BoolInt(nonstandard), label, a.Now().Unix())
 		if err != nil {
 			return err
 		}
@@ -249,7 +249,7 @@ func (a *api) updateCar(w http.ResponseWriter, r *http.Request, p *core.Caller) 
 		if active != nil {
 			car.Active = *active
 		}
-		if _, err := tx.ExecContext(r.Context(), "UPDATE transport_cars SET label = ?, active = ? WHERE id = ?", car.Label, b2i(car.Active), id); err != nil {
+		if _, err := tx.ExecContext(r.Context(), "UPDATE transport_cars SET label = ?, active = ? WHERE id = ?", car.Label, core.BoolInt(car.Active), id); err != nil {
 			return err
 		}
 		return a.Audit(tx, ip, p, "змінено авто автопарку", car.Display())

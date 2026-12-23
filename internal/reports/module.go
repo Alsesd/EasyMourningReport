@@ -43,8 +43,8 @@ var Module = core.Module{
 	DayClose:          CloseDays,
 }
 
-// catalog offers the products that appear in new report forms (active, not archived) to other modules, which only
-// see id and name (prices stay with the reports).
+// catalog offers the products that appear in new report forms (active, not archived) to other modules, with
+// their kind and latest price.
 func catalog(ctx context.Context, q core.Querier) ([]core.CatalogProduct, error) {
 	list, err := LoadProducts(ctx, q, "WHERE active = 1 AND archived = 0")
 	if err != nil {

@@ -183,6 +183,7 @@ export const uk = {
       assignment: "Авто, час чи зупинки змінено",
       cargo: "Продукція",
       override: "Змінено вручну",
+      correction: "Скориговано",
     } as Record<string, string>,
 
     // Ritual, final point, one car booking

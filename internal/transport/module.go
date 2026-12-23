@@ -179,7 +179,7 @@ func seedFleet(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	}
 	for _, c := range cars {
 		if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO transport_cars (plate, nonstandard, label, active, created_at) VALUES (?, ?, ?, 1, ?)",
-			c.plate, b2i(c.nonstandard), c.label, now.Unix()); err != nil {
+			c.plate, core.BoolInt(c.nonstandard), c.label, now.Unix()); err != nil {
 			return err
 		}
 	}

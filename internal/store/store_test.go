@@ -598,3 +598,50 @@ func TestOrderDeskTablesAndColumnsAppearOnAnOlderDatabase(t *testing.T) {
 		t.Fatalf("old order row: %q %d %q %q", deceased, rev, details, key)
 	}
 }
+
+// An older database gets the order desk's indexes, and SQLite uses them for the queries they were made for.
+func TestOrderIndexesReachAnOlderDatabaseAndAreUsed(t *testing.T) {
+	s := openTemp(t)
+	baseOnly(t, s)
+	for i := 0; i < 2; i++ {
+		if err := s.EnsureSchema(); err != nil {
+			t.Fatalf("start %d: %v", i, err)
+		}
+	}
+	for _, c := range []struct {
+		index, query string
+		args         []any
+	}{
+		// transport: orderOf and State
+		{"ix_transport_orders_source", `SELECT o.id FROM transport_orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.source_ref = ? AND o.status NOT IN (?, ?) ORDER BY o.id DESC LIMIT 1`, []any{"orders:1", "cancelled", "rejected"}},
+		{"ix_transport_orders_source", `SELECT o.id FROM transport_orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.source_ref IN (?, ?) AND o.status NOT IN (?, ?) ORDER BY o.id`, []any{"orders:1", "orders:2", "cancelled", "rejected"}},
+		// orders: scoped (every division) and rituals
+		{"ix_orders_date", `SELECT o.id, o.deceased FROM orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?) ORDER BY o.service_date, o.id`, []any{"2026-11-01", "2026-11-07", "placed"}},
+		// one division keeps its own index
+		{"ix_orders_org", `SELECT o.id, o.deceased FROM orders o JOIN organisations org ON org.id = o.organisation_id
+			WHERE o.service_date >= ? AND o.service_date <= ? AND o.status IN (?) AND o.organisation_id = ? ORDER BY o.service_date, o.id`,
+			[]any{"2026-11-01", "2026-11-07", "placed", 1}},
+	} {
+		rows, err := s.R.Query("EXPLAIN QUERY PLAN "+c.query, c.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := ""
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan += detail + "\n"
+		}
+		rows.Close()
+		t.Log(plan)
+		if !strings.Contains(plan, "USING INDEX "+c.index+" (") {
+			t.Errorf("%s is not used:\n%s", c.index, plan)
+		}
+	}
+}

@@ -291,6 +291,8 @@ var goOwned = []string{
 		placed_at INTEGER NOT NULL DEFAULT 0
 	)`,
 	`CREATE INDEX IF NOT EXISTS ix_orders_org ON orders (organisation_id, status, service_date)`,
+	// The same days over every division (orders.view_all, the rituals scheme).
+	`CREATE INDEX IF NOT EXISTS ix_orders_date ON orders (service_date, status)`,
 	// A goods or services line: name and unit price are snapshots taken from the catalogue when the line was chosen.
 	// Goods lines carry the preparation tick (prepared_at 0 = not prepared) and an optional ready-by time.
 	`CREATE TABLE IF NOT EXISTS order_items (
@@ -361,6 +363,12 @@ var goOwnedColumns = []struct{ table, column, def string }{
 	{"transport_orders", "final_kind", "TEXT NOT NULL DEFAULT ''"},
 	{"transport_orders", "final_place_id", "INTEGER"},
 	{"transport_orders", "final_place", "TEXT NOT NULL DEFAULT ''"},
+}
+
+// goOwnedColumnIndexes are indexes on goOwnedColumns: they are created after the columns exist.
+var goOwnedColumnIndexes = []string{
+	// The booking provider finds the transport orders of client orders by their ref.
+	`CREATE INDEX IF NOT EXISTS ix_transport_orders_source ON transport_orders (source_ref)`,
 }
 
 func addColumn(tx *sql.Tx, c struct{ table, column, def string }) error {
@@ -462,6 +470,11 @@ func (s *Store) EnsureSchema() error {
 	for _, c := range goOwnedColumns {
 		if err := addColumn(tx, c); err != nil {
 			return err
+		}
+	}
+	for _, ddl := range goOwnedColumnIndexes {
+		if _, err := tx.Exec(ddl); err != nil {
+			return fmt.Errorf("go-owned column index: %w", err)
 		}
 	}
 	return tx.Commit()

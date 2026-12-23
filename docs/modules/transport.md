@@ -7,7 +7,7 @@ Order desks (organisation employees) order transport for the deceased and reques
 | File | Owns |
 |---|---|
 | `module.go` | `core.Module`: permissions, audit actions, usage, demo seed, `Startup` (fleet backfill) |
-| `orders.go`, `booking.go`, `http.go` | Orders for the deceased (delivery, ritual, carriers), bookings of cars and places (`orderBookings`, conflicts), military bumping, statuses, bearers |
+| `orders.go`, `booking.go`, `claim.go`, `http.go`, `http_orders.go`, `order_input.go`, `dto.go` | Orders for the deceased (delivery, ritual, carriers), bookings of cars and places (`orderBookings`, conflicts), military bumping, statuses, bearers |
 | `places.go`, `http_places.go` | The places registry (mourning houses, morgues, cemeteries) and how an order's places are resolved |
 | `schedule.go` | The weekly time sheet (`GET /schedule`) |
 | `http_override.go` | The manual override (`PUT /orders/{id}/override`) and its change list |
