@@ -102,6 +102,29 @@ describe("UsersSection", () => {
     });
   });
 
+  it("generates a password in sight, to pass on to the employee", async () => {
+    renderPage(orgAdmin);
+    await screen.findByText("clerk");
+    fireEvent.click(screen.getByRole("button", { name: /Додати користувача/ }));
+    const field = screen.getByLabelText("Пароль") as HTMLInputElement;
+    expect(field.type).toBe("password");
+    fireEvent.click(screen.getByRole("button", { name: "Згенерувати пароль" }));
+    expect(field.type).toBe("text");
+    expect(field.value).toHaveLength(12);
+    fireEvent.click(screen.getByRole("button", { name: "Приховати пароль" }));
+    expect(field.type).toBe("password");
+  });
+
+  it("finds a user by login or name and hides the disabled ones", async () => {
+    renderPage(orgAdmin);
+    await screen.findByText("clerk");
+    expect(screen.getByText("Вимкнено")).toBeDefined();
+    fireEvent.click(screen.getByRole("switch", { name: "Лише активні" }));
+    expect(screen.queryByText("Вимкнено")).toBeNull();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "немає такого" } });
+    expect(screen.getByText("Користувачів не знайдено.")).toBeDefined();
+  });
+
   it("lets a platform admin pick the organisation", async () => {
     renderPage(platformAdmin);
     expect(await screen.findByLabelText("Підрозділ")).toBeDefined();

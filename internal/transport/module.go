@@ -80,6 +80,15 @@ var Module = core.Module{
 // orderLink opens one order on the transport page (OrdersPanel reads ?order=).
 func orderLink(id int64) string { return fmt.Sprintf("/admin/transport?tab=orders&order=%d", id) }
 
+// deskLink opens an order for the desk that asked for it: the client order it was booked from, which is where the desk
+// changes it, else the transport order.
+func deskLink(o Order) string {
+	if l := core.BookingRef(o.SourceRef).Link(); l != "" {
+		return l
+	}
+	return orderLink(o.ID)
+}
+
 func usage(ctx context.Context, q core.Querier) (map[int64]int, error) {
 	rows, err := q.QueryContext(ctx, `SELECT organisation_id, COUNT(*) FROM (
 		SELECT organisation_id FROM transport_orders

@@ -217,9 +217,15 @@ func TestDailyReportsSumIntoTheMonth(t *testing.T) {
 	if locked.Status != "submitted" || locked.Locked == nil || locked.Locked.By != "boss" || locked.MonthStatus != "draft" {
 		t.Fatalf("lock day: %+v", locked)
 	}
-	if d := e.dayJSON(boss, "PATCH", adminPath+"2026-11-03", `{"status":"draft"}`, 200); d.Status != "draft" || d.MonthStatus != "draft" {
+	if d := e.dayJSON(boss, "PATCH", adminPath+"2026-11-03", `{"status":"draft","reason":"Немає вінків"}`, 200); d.Status != "draft" || d.MonthStatus != "draft" {
 		t.Fatalf("unlock day: %+v", d)
+	} // The store is told that the day is open again, why, and where to go.
+	var body, link string
+	if err := e.st.R.QueryRow("SELECT n.body, n.link FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.login <> 'boss' AND n.kind = 'report.day_unlocked'").Scan(&body, &link); err != nil ||
+		!strings.Contains(body, "Немає вінків") || link != "/report?period=2026-11&day=2026-11-03" {
+		t.Fatalf("unlock notification: %v %q %q", err, body, link)
 	}
+
 	if d := e.dayJSON(clerk, "PUT", base+"2026-11-03", qtyBody("draft", [3]int64{p1, 25000, 4}), 200); d.qty(p1) != 4 {
 		t.Fatalf("edit after unlock: %+v", d)
 	}

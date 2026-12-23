@@ -183,6 +183,12 @@ func orderOf(ctx context.Context, q core.Querier, ref string) (*Order, error) {
 	return &list[0], nil
 }
 
+// refused reports whether the newest transport order of ref was rejected by the dispatcher (nothing is booked then).
+func refused(ctx context.Context, q core.Querier, ref string) (bool, error) {
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref = ? AND o.status <> ? ORDER BY o.id DESC LIMIT 1`, ref, Cancelled)
+	return err == nil && len(list) > 0 && list[0].Status == Rejected, err
+}
+
 func (p *provider) Hold(ctx context.Context, tx *sql.Tx, req core.BookingRequest, now time.Time) (time.Time, error) {
 	if req.By == nil || req.By.Org == nil {
 		return time.Time{}, core.HTTPError{Status: 403, Detail: "Бронювати може лише працівник підрозділу."}
@@ -268,7 +274,18 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 		return nil, err
 	}
 	if o == nil {
-		return nil, core.HTTPError{Status: 404, Detail: "Транспорт для цього замовлення не заброньовано."}
+		was, err := refused(ctx, tx, string(req.Ref))
+		if err != nil {
+			return nil, err
+		}
+		if !was {
+			return nil, core.HTTPError{Status: 404, Detail: "Транспорт для цього замовлення не заброньовано."}
+		}
+		// The dispatcher rejected it, which is final for that transport order: the desk's answer is a new one.
+		if err := p.Confirm(ctx, tx, req, now); err != nil {
+			return nil, err
+		}
+		return []string{"Транспорт заброньовано знову"}, nil
 	}
 	if o.Status == InProgress || o.Status == Done {
 		return nil, errOnTheRoad
@@ -301,7 +318,10 @@ func (p *provider) Amend(ctx context.Context, tx *sql.Tx, req core.BookingReques
 	}
 	lines := orderDiff(full, next)
 	if len(lines) == 0 {
-		return nil, nil
+		if !req.Again || full.Status != Bumped {
+			return nil, nil
+		}
+		lines = []string{"Транспорт надіслано знову без змін"}
 	}
 	name := by.DisplayName()
 	// With the cars and times as they were there is nothing new to claim (a manual override may have allowed an overlap);
@@ -353,11 +373,8 @@ func (p *provider) Cancel(ctx context.Context, tx *sql.Tx, ref core.BookingRef, 
 	if err := p.a.Audit(tx, ip, by, "скасовано замовлення транспорту", core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate, reason)); err != nil {
 		return err
 	}
-	if o.Status == Accepted {
-		return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
-			core.JoinNames(o.OrganisationName, o.Deceased, reason), orderLink(o.ID))
-	}
-	return nil
+	return p.a.NotifyHolders(ctx, tx, by.ID, 0, []string{Manage}, "transport.cancelled", "Замовлення скасовано",
+		core.JoinNames(o.OrganisationName, o.Deceased, o.ServiceDate, reason), orderLink(o.ID))
 }
 
 func hhmm(day, t time.Time) string {
@@ -407,9 +424,9 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 	for i, r := range refs {
 		args[i] = string(r)
 	}
-	// newest live order per ref
-	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status NOT IN (?, ?) ORDER BY o.id`,
-		append(append([]any{}, args...), Cancelled, Rejected)...)
+	// the newest order per ref; a rejected one counts until the desk books again
+	list, err := loadOrdersBare(ctx, q, `WHERE o.source_ref IN (`+core.Placeholders(len(refs))+`) AND o.status <> ? ORDER BY o.id`,
+		append(append([]any{}, args...), Cancelled)...)
 	if err != nil {
 		return nil, err
 	}
@@ -485,7 +502,11 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			}
 			continue
 		}
-		st := core.BookingState{Ref: ref, Status: o.Status, StatusLabel: statusNames[o.Status], ServiceDate: o.ServiceDate}
+		st := core.BookingState{Ref: ref, Status: o.Status, StatusLabel: statusNames[o.Status], ServiceDate: o.ServiceDate,
+			Attention: o.Status == Rejected || o.Status == Bumped, Note: o.ReplyNote}
+		if o.Status == Rejected { // nothing is held any more
+			o.Ritual, o.Delivery, o.Carriers = nil, nil, nil
+		}
 		if r := o.Ritual; r != nil {
 			st.Ritual = &core.StatePlace{PlaceID: r.PlaceID, Name: r.Place, Start: r.Time, End: r.End()}
 		}
@@ -503,7 +524,10 @@ func (p *provider) State(ctx context.Context, q core.Querier, refs []core.Bookin
 			if e.UserID == o.SubmittedByID && e.Kind != "bumped" {
 				continue // the desk's own steps are in the client order's history already
 			}
-			line := e.UserName + ": " + eventLabel(e)
+			line := eventLabel(e)
+			if e.Kind != "bumped" { // whose order took the car is another division's business
+				line = e.UserName + ": " + line
+			}
 			if n := strings.TrimSpace(e.Note); n != "" {
 				line += " — " + strings.ReplaceAll(n, "\n", "; ")
 			}

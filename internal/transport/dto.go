@@ -142,6 +142,9 @@ func (a *api) orderDTO(o Order, p *core.Caller, events []Event) transportOrderDT
 		d.NextStatuses = append(d.NextStatuses, ManagerNext[o.Status]...)
 	}
 	for _, e := range events {
+		if e.Kind == "bumped" && !seesAll(p) { // the military order's author works for another division
+			e.UserName = ""
+		}
 		d.Events = append(d.Events, orderEventDTO{core.ServedTime(time.Unix(e.TS, 0)), e.UserName, e.Kind, e.Status, e.Note})
 	}
 	return d

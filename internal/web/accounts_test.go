@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -179,6 +180,36 @@ func TestAuditLogEndpointFiltersAndBounds(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &rows)
 	if w.Code != 200 || len(rows) != 1 || rows[0]["login"] != "nobody" || !strings.HasSuffix(rows[0]["ts"].(string), "Z") {
 		t.Fatalf("%d %v", w.Code, rows)
+	}
+	// By local day and page by page: the newest first, "before" goes on from the last id shown.
+	count := func(q string) (n int, first float64) {
+		t.Helper()
+		var got []map[string]any
+		w := boss.do("GET", "/api/v1/admin/logs?"+q, "")
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 {
+			t.Fatalf("%s: %d %s", q, w.Code, w.Body.String())
+		}
+		if len(got) > 0 {
+			first = got[0]["id"].(float64)
+		}
+		return len(got), first
+	}
+	day := func(n int) string { return e.now.In((&App{Deps: e.deps}).zone()).AddDate(0, 0, n).Format("2006-01-02") }
+	all, newest := count("limit=500")
+	if n, _ := count("limit=500&from=" + day(-1) + "&to=" + day(1)); n != all {
+		t.Errorf("three days: %d of %d", n, all)
+	}
+	if n, _ := count("from=" + day(2)); n != 0 {
+		t.Errorf("future: %d", n)
+	}
+	if n, _ := count("to=" + day(-2)); n != 0 {
+		t.Errorf("before the log: %d", n)
+	}
+	if n, first := count(fmt.Sprintf("limit=500&before=%d", int(newest))); n != all-1 || first >= newest {
+		t.Errorf("next page: %d of %d, first %v", n, all, first)
+	}
+	if w := boss.do("GET", "/api/v1/admin/logs?from=yesterday", ""); w.Code != 422 {
+		t.Error(w.Code)
 	}
 	for _, q := range []string{"limit=0", "limit=501", "limit=abc"} {
 		if w := boss.do("GET", "/api/v1/admin/logs?"+q, ""); w.Code != 422 || !strings.Contains(w.Body.String(), `"loc":["query","limit"]`) {

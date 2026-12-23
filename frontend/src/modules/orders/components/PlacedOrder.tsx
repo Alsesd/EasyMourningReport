@@ -7,7 +7,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, ChevronDown, PencilLine, Printer } from "lucide-react";
+import { AlertTriangle, Ban, CarFront, ChevronDown, PencilLine, Printer } from "lucide-react";
 import { Link } from "react-router-dom";
 import { buttonClass } from "@/ui/Button";
 import { useAuth } from "@/platform/auth/AuthContext";
@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Notice, type NoticeMessage } from "@/ui/Notice";
 import { cn } from "@/ui/utils";
 import { errorCode, ordersApi } from "../api";
+import { problemsOf } from "../problems";
 import { formFromOrder, toInput, type OrderForm } from "../draft";
 import { formatCurrency, formatDayReadable, uk } from "../i18n";
 import { OP } from "../permissions";
@@ -186,6 +187,8 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
   const [asking, setAsking] = useState<"correction" | "cancel" | null>(null);
   const [reason, setReason] = useState("");
   const [form, setForm] = useState<OrderForm | null>(null);
+  // Booking again: the transport is sent even when nothing in it is changed.
+  const [rebook, setRebook] = useState(false);
   const [problems, setProblems] = useState<Problem[]>([]);
   const [busy, setBusy] = useState(false);
   const [ticking, setTicking] = useState(0);
@@ -216,21 +219,16 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
       const o = await ordersApi.correct(order.id, {
         ...toInput(form, order.revision),
         reason,
+        ...(rebook ? { rebook: true } : {}),
       });
       setForm(null);
       changed(o, t.corrected);
     } catch (err) {
-      const data = (
-        err as {
-          data?: { errors?: { loc?: (string | number)[]; msg?: string }[] };
-        }
-      ).data;
-      const ps = (data?.errors ?? []).map((e) => ({
-        field: (e.loc ?? []).slice(1).join("."),
-        message: e.msg ?? "",
-      }));
+      const ps = problemsOf(err, form.booking.same_car);
       setProblems(ps);
-      setNotice({ kind: "err", text: (err as Error).message });
+      // Problems are listed by the form itself; the notice is for the rest.
+      setNotice(ps.length > 0 ? null : { kind: "err", text: (err as Error).message });
+      if (errorCode(err).startsWith("busy")) void availability.refetch();
       if (errorCode(err) === "revision_conflict") {
         const fresh = await ordersApi.order(order.id);
         onChange(fresh);
@@ -271,7 +269,11 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
     return (
       <CorrectionEditor
         form={form}
-        update={(change) => setForm((f) => (f ? change(f) : f))}
+        update={(change) => {
+          setProblems([]);
+          setForm((f) => (f ? change(f) : f));
+        }}
+        firstStep={rebook ? 1 : 0}
         catalog={catalog}
         availability={availability.data}
         problems={problems}
@@ -314,6 +316,34 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
         <p role="status" className="rounded-card border border-destructive/40 bg-destructive/5 p-4 text-sm font-medium text-destructive">
           {t.cancelledBanner}
         </p>
+      )}
+
+      {tr?.needs_action && (
+        <div role="alert" className="space-y-3 rounded-card border border-attention/50 bg-attention-soft p-4 text-sm">
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-base font-semibold text-attention">
+              <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {tr.status === "rejected" ? t.transportRejected : t.transportLostCar}
+            </p>
+            {tr.note && <p className="whitespace-pre-line text-text-main">{tr.note}</p>}
+            <p className="text-text-muted">{t.needsActionHint}</p>
+          </div>
+          {editable && (
+            <Button
+              type="button"
+              onClick={() => {
+                setReason(tr.status === "rejected" ? t.rebookRejected : t.rebookLostCar);
+                setRebook(true);
+                setProblems([]);
+                setNotice(null);
+                setForm(formFromOrder(order));
+              }}
+            >
+              <CarFront className="h-4 w-4" aria-hidden="true" />
+              {t.rebook}
+            </Button>
+          )}
+        </div>
       )}
 
       <section aria-labelledby="summary-title" className="rounded-card border border-border bg-surface p-4">
@@ -470,6 +500,8 @@ export function PlacedOrder({ order, catalog, onChange }: { order: Order; catalo
             return;
           }
           setReason(why);
+          setRebook(false);
+          setProblems([]);
           setForm(formFromOrder(order));
           setAsking(null);
         }}

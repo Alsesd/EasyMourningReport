@@ -176,7 +176,7 @@ func (a *api) overrideTransportOrder(w http.ResponseWriter, r *http.Request, p *
 			return nil
 		}
 		return a.Notify(tx, []int64{o.SubmittedByID}, "transport.override", "Замовлення змінено вручну",
-			core.JoinNames(in.Deceased, in.ServiceDate, reason), orderLink(id))
+			core.JoinNames(in.Deceased, in.ServiceDate, reason), deskLink(o))
 	})
 	if err != nil {
 		return err

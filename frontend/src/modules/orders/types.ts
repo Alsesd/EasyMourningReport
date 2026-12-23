@@ -114,6 +114,9 @@ export interface TransportState {
   delivery: TransportTrip | null;
   carriers: TransportTrip | null;
   changes: string[];
+  /** The dispatcher refused it or a military order took its car: the desk must book again (`note` says why). */
+  needs_action: boolean;
+  note: string;
 }
 
 export interface Order {
@@ -167,6 +170,8 @@ export interface OrderInput {
   details: Details;
   items: ItemInput[];
   reason?: string;
+  /** On a correction: send the transport again even when nothing in it changed. */
+  rebook?: boolean;
   /** Names a new draft on the creating device: a retried create returns that draft (POST /orders/drafts only). */
   client_key?: string;
 }

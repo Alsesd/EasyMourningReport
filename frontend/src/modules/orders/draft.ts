@@ -250,6 +250,12 @@ export function tripWindow(b: Booking, part: "delivery" | "carriers", ritualMinu
   return Number.isNaN(start) ? null : [start, start + tripMinutes];
 }
 
+/** The up to three free starts closest to a taken one, in the order of the day. */
+export function nearest(starts: string[], taken: string): string[] {
+  const away = (s: string) => Math.abs(toMinutes(s) - toMinutes(taken));
+  return [...starts].sort((a, b) => away(a) - away(b)).slice(0, 3).sort();
+}
+
 /** The server's problem for a form field ("booking.ritual.start", "items.2"), if any. */
 export function problemFor(problems: { field: string; message: string }[], field: string): string | undefined {
   return problems.find((p) => p.field === field || p.field.startsWith(`${field}.`))?.message;

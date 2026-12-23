@@ -20,6 +20,7 @@ import { uk, formatDateTime, formatDayReadable, shiftDay } from "@/modules/trans
 import { carsQuery } from "@/modules/transport/queries";
 import { SEES_ALL, TP } from "@/modules/transport/permissions";
 import { useAuth } from "@/platform/auth/AuthContext";
+import { useModuleRegistry } from "@/platform/modules";
 import type { TransportOrderDTO } from "@/platform/api/types";
 import { Button, buttonClass } from "@/ui/Button";
 import { useConfirm } from "@/ui/ConfirmDialog";
@@ -80,6 +81,9 @@ export function OrdersPanel() {
   const desk = can(TP.create);
   const staff = can(...SEES_ALL);
   const manage = can(TP.manage);
+  // A desk that also takes client orders books their transport there: say so before it enters the same funeral twice.
+  const registry = useModuleRegistry();
+  const clientOrders = registry.map((m) => m.clientOrders).find((c) => c && can(...c.permissions));
   const canOverride = can(TP.override);
   // `?date=` opens that day and `&new=1` a new order on it (the time sheet's «Нове замовлення на цей день»).
   const [params, setParams] = useSearchParams();
@@ -335,7 +339,7 @@ export function OrdersPanel() {
                     onEdit={desk ? setEditing : undefined}
                     onCancel={desk ? cancel : undefined}
                     onAction={manage ? (order, s) => setReplying({ order, status: s }) : undefined}
-                    onHistory={staff ? setHistory : undefined}
+                    onHistory={setHistory}
                     onBearers={manage ? setAssigning : undefined}
                     onAssign={manage ? setAssignCar : undefined}
                     onOverride={canOverride ? setOverriding : undefined}
@@ -378,6 +382,15 @@ export function OrdersPanel() {
 
       <ItemDialog item={editing} onClose={() => setEditing(null)} title={editing === "new" ? t.newOrder : t.editOrder} className={wideDialog}>
         {(editing) => (
+          <>
+          {editing === "new" && clientOrders && (
+            <p role="note" className="mb-4 rounded-control border border-border bg-surface-raised px-3 py-2 text-sm text-text-main">
+              {t.clientOrderHint}{" "}
+              <Link to={clientOrders.to} className="inline-flex min-h-[44px] items-center font-medium text-primary underline underline-offset-2">
+                {clientOrders.label}
+              </Link>
+            </p>
+          )}
           <OrderForm
             day={day}
             order={editing === "new" ? undefined : editing}
@@ -392,6 +405,7 @@ export function OrdersPanel() {
               void refresh();
             }}
           />
+          </>
         )}
       </ItemDialog>
 

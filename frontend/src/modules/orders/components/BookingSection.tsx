@@ -11,7 +11,7 @@ import { Input } from "@/ui/Input";
 import { TimeField } from "@/ui/TimeField";
 import { Select } from "@/ui/Select";
 import { cn } from "@/ui/utils";
-import { emptyTrip, fromMinutes, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
+import { emptyTrip, fromMinutes, nearest, overlaps, problemFor, toMinutes, tripWindow, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, BusySpan, Booking, CarSlots, Problem, TripPick } from "../types";
 
@@ -62,6 +62,26 @@ function Part({ title, onRemove, children }: { title: string; onRemove?: () => v
   );
 }
 
+/** What is free instead of a taken hall or car, one press each. */
+function Alternatives({ label, options }: { label: string; options: { key: string | number; text: string; pick: () => void }[] }) {
+  if (options.length === 0) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
+      <span className="text-text-muted">{label}</span>
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          onClick={o.pick}
+          className="figure min-h-[44px] rounded-control border border-primary/40 bg-surface px-3 text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          {o.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** A car list: free cars first; a car busy in the part's window is disabled unless it is the chosen one (then flagged). */
 function CarSelect({
   id,
@@ -101,7 +121,12 @@ function CarSelect({
           );
         })}
       </Select>
-      {chosen && clash(chosen) && <p className="mt-1 text-sm text-destructive">{t.carClash}</p>}
+      {chosen && clash(chosen) && (
+        <>
+          <p className="mt-1 text-sm text-destructive">{t.carClash}</p>
+          {!disabled && <Alternatives label={t.freeCars} options={sorted.filter((c) => !clash(c)).slice(0, 4).map((c) => ({ key: c.id, text: c.plate, pick: () => onChange(c.id) }))} />}
+        </>
+      )}
     </div>
   );
 }
@@ -129,6 +154,9 @@ export function BookingSection({
   const tripMinutes = availability?.trip_minutes ?? 120;
   const chosenPlace = places.find((p) => p.id === b.ritual?.place_id);
   const startTaken = Boolean(b.ritual?.start && chosenPlace && !chosenPlace.free_starts.includes(b.ritual.start));
+
+  const pickRitual = (patch: Partial<NonNullable<Booking["ritual"]>>) =>
+    setBooking(update, (x) => ({ ...x, ritual: { place_id: x.ritual?.place_id ?? 0, start: x.ritual?.start ?? "", ...patch } }));
 
   const setTrip = (part: "delivery" | "carriers", patch: Partial<TripPick>, mode: "text" | "now" = "now") =>
     setBooking(update, (x) => ({ ...x, [part]: { ...(x[part] ?? emptyTrip()), ...patch } }), mode);
@@ -188,6 +216,21 @@ export function BookingSection({
                 </div>
               )}
               {startTaken && <p className="mt-1 text-sm text-destructive">{t.busy(b.ritual.start, fromMinutes(toMinutes(b.ritual.start) + ritualMinutes))}</p>}
+              {startTaken && !disabled && (
+                <>
+                  <Alternatives
+                    label={t.nearestStarts}
+                    options={nearest(chosenPlace.free_starts, b.ritual.start).map((s) => ({ key: s, text: s, pick: () => pickRitual({ start: s }) }))}
+                  />
+                  <Alternatives
+                    label={t.freePlaces(b.ritual.start)}
+                    options={ritualPlaces
+                      .filter((p) => p.id !== chosenPlace.id && p.free_starts.includes(b.ritual?.start ?? ""))
+                      .slice(0, 4)
+                      .map((p) => ({ key: p.id, text: p.name, pick: () => pickRitual({ place_id: p.id }) }))}
+                  />
+                </>
+              )}
               <FieldError text={problemFor(problems, "booking.ritual.start")} />
               {chosenPlace.busy.length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-sm text-text-muted">

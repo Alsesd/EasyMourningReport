@@ -17,7 +17,7 @@ export const ordersApi = {
   order: (id: number) => api.get<Order>(`${base}/${id}`),
   /** The contract as an Excel file in the layout of the paper form (a plain link: the browser downloads it). */
   contractXlsxUrl: (id: number) => `${base}/${id}/contract.xlsx`,
-  placed: (params: { from?: string; days?: number; status?: "all" }) => api.get<Ranged<Order>>(base, { params: { ...params } }),
+  placed: (params: { from?: string; days?: number; status?: "all" | "action" }) => api.get<Ranged<Order>>(base, { params: { ...params } }),
   correct: (id: number, input: OrderInput) => api.post<Order>(`${base}/${id}/correction`, input),
   cancel: (id: number, reason: string) => api.post<Order>(`${base}/${id}/cancel`, { reason }),
   pay: (id: number, p: { payment: string; receipt_no: string; receipt_date: string }) => api.post<Order>(`${base}/${id}/payment`, p),

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,6 +35,11 @@ func (a *api) listPlaced(w http.ResponseWriter, r *http.Request, c *core.Caller)
 	if err != nil {
 		return err
 	}
+	action := pm.String("status") == "action"
+	if action { // whatever the week shown: a refused booking next month needs the desk today
+		today := a.Now().In(a.zone())
+		from, to = today.Format("2006-01-02"), today.AddDate(1, 0, 0).Format("2006-01-02")
+	}
 	statuses := []string{Placed}
 	if pm.String("status") == "all" {
 		statuses = append(statuses, Cancelled)
@@ -45,6 +51,9 @@ func (a *api) listPlaced(w http.ResponseWriter, r *http.Request, c *core.Caller)
 	out, err := a.dtos(r.Context(), list, c)
 	if err != nil {
 		return err
+	}
+	if action {
+		out = slices.DeleteFunc(out, func(d orderDTO) bool { return d.Transport == nil || !d.Transport.NeedsAction })
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].ServiceDate != out[j].ServiceDate {
@@ -102,7 +111,7 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 		lines := diffLines(o, n)
 		switch {
 		case o.Booking.Empty() && n.Booking.Empty():
-		case !transportChanged(o, n):
+		case !in.Rebook && !transportChanged(o, n):
 			// Goods, services or contract fields only: transport is not asked, so a dispatcher's later changes
 			// (another car, a moved time) stay as they are, and an order already on the road can still be corrected.
 		case a.Bookings == nil:
@@ -119,7 +128,7 @@ func (a *api) correct(w http.ResponseWriter, r *http.Request, c *core.Caller) er
 			lines = append(lines, "Транспорт скасовано")
 		default:
 			req, prev := request(n, c, ip), request(o, c, ip)
-			req.Prev = &prev
+			req.Prev, req.Again = &prev, in.Rebook
 			tl, err := a.Bookings.Amend(r.Context(), tx, req, reason, now)
 			if err != nil {
 				return bookingErr(err)

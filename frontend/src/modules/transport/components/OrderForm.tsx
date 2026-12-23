@@ -31,7 +31,7 @@ import {
   blockDraft,
   busyThatDay,
   draftFrom,
-  draftProblem,
+  draftProblems,
   lastEnd,
   oneCar,
   overrideProblem,
@@ -191,7 +191,7 @@ function OrderFormBody({
   const tripMinutes = override ? Number(extra.tripMinutes) || TRIP_MINUTES : TRIP_MINUTES;
   const blocksInput = blockDraft(draft, { ritualMinutes, tripMinutes, explicitCarry: override });
   // The desk's carrying follows the ritual and must start before midnight: a carry at 24:00 or later is never shown
-  // as a time or as a car block (draftProblem refuses it with the server's message).
+  // as a time or as a car block (draftProblems refuses it with the server's message).
   const carryRaw = carryStart(blocksInput);
   const carryLate = !override && carryRaw !== null && carryRaw >= DAY;
   const carry = carryLate ? null : carryRaw;
@@ -236,8 +236,14 @@ function OrderFormBody({
       onSubmit={(e) => {
         e.preventDefault();
         setTried(true);
-        const problem = draftProblem(draft, override ? "override" : "desk") ?? (override ? overrideProblem(draft, extra) : null);
-        if (problem) return setMessage({ text: problem, kind: "err" });
+        const problems = draftProblems(draft, override ? "override" : "desk");
+        const more = override ? overrideProblem(draft, extra) : null;
+        if (more) problems.push(more);
+        if (problems.length > 0) {
+          setMessage({ text: problems.length === 1 ? problems[0] : [t.fixAll, ...problems.map((p) => `• ${p}`)].join("\n"), kind: "err" });
+          e.currentTarget.scrollIntoView?.({ block: "start" });
+          return;
+        }
         setMessage(null);
         save.mutate();
       }}

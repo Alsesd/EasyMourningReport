@@ -1,5 +1,6 @@
 import { SkeletonRows } from "@/ui/Skeleton";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "@/platform/api/client";
 import { reportsApi } from "@/modules/reports/api";
@@ -283,6 +284,18 @@ export default function StoreReportPage() {
   // A pending save and its feedback belong to the day that initiated it. Hold that day
   // through confirmation and the server response, including across midnight.
   const holdDay = saveMutation.isPending || isSubmitConfirmOpen;
+  // A notification («День відкрито для змін») names the day: open it, then drop the address so that the page is free again.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedDay = searchParams.get("day");
+  useEffect(() => {
+    if (!linkedDay || holdDay) return;
+    if (/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(linkedDay)) {
+      setSelectedPeriod(linkedDay.slice(0, 7));
+      setView(linkedDay);
+    }
+    setSearchParams({}, { replace: true });
+  }, [linkedDay, holdDay, setSearchParams]);
+
   const lastToday = useRef<string | undefined>(undefined);
   useEffect(() => {
     const now = days?.today;
@@ -545,6 +558,7 @@ export default function StoreReportPage() {
                   {uk.store.unsavedChanges}
                 </span>
               )}
+              {!isDirty && report?.saved && <span className="ml-2 font-normal">{uk.daily.savedAt(formatDateTime(report.saved.signed_at))}</span>}
             </span>
             <span className="figure block text-[1.375rem] font-bold leading-tight text-primary">
               {formatCurrency(overallTotalCents)}

@@ -18,19 +18,15 @@ import { useIsWide } from "@/ui/useMediaQuery";
 import { errorCode, ordersApi } from "../api";
 import { holdable, sums } from "../draft";
 import { formatCurrency, uk } from "../i18n";
+import { problemsOf } from "../problems";
 import type { Catalog, Order, Problem } from "../types";
 import { useOrderDraft } from "../useOrderDraft";
 import { HoldBar } from "./HoldBar";
 import { OrderFields } from "./OrderFields";
-import { STEP_COUNT, StepIndicator, stepOfField, stepsWithProblems } from "./OrderSteps";
+import { ProblemList } from "./ProblemList";
+import { STEP_COUNT, StepIndicator, stepsWithProblems } from "./OrderSteps";
 
 const t = uk.orders;
-
-/** Field errors of a refused «Готово» (422 with the Pydantic-shaped list), as problems. */
-function problemsOf(err: unknown): Problem[] {
-  const data = (err as { data?: { errors?: { loc?: (string | number)[]; msg?: string }[] } }).data;
-  return (data?.errors ?? []).map((e) => ({ field: (e.loc ?? []).slice(1).join("."), message: e.msg ?? "" }));
-}
 
 /** The phone wizard step per draft, so coming back from the contract preview or reopening a draft keeps the page. */
 const lastStep = new Map<number, number>();
@@ -89,7 +85,8 @@ export function DraftEditor({
     refetchInterval: 30_000,
   });
 
-  const problems = refused ?? server?.problems ?? [];
+  // Nothing is marked before the desk asks for something: an empty new form is not a list of mistakes.
+  const problems = refused ?? [];
   const total = sums(form.lines);
   const flagged = stepsWithProblems(refused ?? []);
   useEffect(() => {
@@ -98,6 +95,7 @@ export function DraftEditor({
 
   const hold = async () => {
     setHoldError(null);
+    setRefused(null);
     setHoldBusy(true);
     try {
       const saved = await d.flush();
@@ -105,6 +103,8 @@ export function DraftEditor({
       d.applyServer(await ordersApi.hold(saved.id));
       d.setNotice({ text: t.held, kind: "ok" });
     } catch (err) {
+      const ps = problemsOf(err, form.booking.same_car);
+      if (ps.length > 0) setRefused(ps);
       setHoldError((err as Error).message);
     } finally {
       setHoldBusy(false);
@@ -140,7 +140,7 @@ export function DraftEditor({
       d.stop();
       onPlaced(placed);
     } catch (err) {
-      const ps = problemsOf(err);
+      const ps = problemsOf(err, form.booking.same_car);
       if (ps.length > 0) setRefused(ps);
       else d.setNotice({ text: (err as Error).message, kind: "err" });
       if (errorCode(err).startsWith("busy")) void availability.refetch();
@@ -195,6 +195,7 @@ export function DraftEditor({
         form={form}
         update={(change, mode) => {
           setRefused(null);
+          setHoldError(null);
           d.update(change, mode);
         }}
         catalog={catalog}
@@ -205,24 +206,7 @@ export function DraftEditor({
         }
       />
 
-      {refused && refused.length > 0 && (
-        <div ref={alertRef} role="alert" className="rounded-card border border-destructive/40 bg-destructive/5 p-4 text-sm">
-          <p className="font-medium text-destructive">{t.problemsTitle}</p>
-          <ul className="mt-1 list-disc pl-5 text-text-main">
-            {refused.map((p, i) => (
-              <li key={i}>
-                {phone ? (
-                  <button type="button" onClick={() => goStep(stepOfField(p.field))} className="min-h-[44px] text-left underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    {t.stepNames[stepOfField(p.field)]}: {p.message}
-                  </button>
-                ) : (
-                  p.message
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ProblemList ref={alertRef} problems={refused ?? []} title={t.problemsTitle} phone={phone} onStep={goStep} />
 
       {phone ? (
         <>

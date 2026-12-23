@@ -223,8 +223,8 @@ export function OrderCard({
             </Button>
           )}
           {onAction &&
-            order.next_statuses.map((s) => (
-              <Button key={s} type="button" variant={s === "rejected" ? "ghost" : "secondary"} size="sm" onClick={() => onAction(order, s)}>
+            order.next_statuses.map((s, i) => (
+              <Button key={s} type="button" variant={s === "rejected" ? "ghost" : i === 0 ? "primary" : "outline"} size="sm" onClick={() => onAction(order, s)}>
                 {t.actions[s] ?? s}
               </Button>
             ))}
@@ -235,7 +235,7 @@ export function OrderCard({
             </Button>
           )}
           {onBearers && c && order.status !== "rejected" && order.status !== "cancelled" && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => onBearers(order)}>
+            <Button type="button" variant="outline" size="sm" onClick={() => onBearers(order)}>
               <Users className="h-4 w-4" aria-hidden="true" />
               {t.assignBearers}
             </Button>

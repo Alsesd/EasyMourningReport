@@ -41,6 +41,10 @@ type transportDTO struct {
 	Delivery    *tripDTO  `json:"delivery"`
 	Carriers    *tripDTO  `json:"carriers"`
 	Changes     []string  `json:"changes"`
+	// NeedsAction: the dispatcher refused the booking or a military order took its car; the desk must book again. Note
+	// is the reason.
+	NeedsAction bool   `json:"needs_action"`
+	Note        string `json:"note"`
 }
 
 type orderDTO struct {
@@ -140,7 +144,8 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 		d.Items = append(d.Items, x)
 	}
 	if st != nil && st.Status != "hold" {
-		t := &transportDTO{Status: st.Status, StatusLabel: st.StatusLabel, Changes: st.Changes}
+		t := &transportDTO{Status: st.Status, StatusLabel: st.StatusLabel, Changes: st.Changes,
+			NeedsAction: st.Attention && o.Status == Placed, Note: st.Note}
 		if t.Changes == nil {
 			t.Changes = []string{}
 		}

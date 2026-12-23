@@ -76,9 +76,6 @@ func viewScope(p *core.Caller, asked *int64) (int64, error) {
 	return 0, nil
 }
 
-// seesHistory: the order history is for staff.
-func seesHistory(p *core.Caller) bool { return seesAll(p) }
-
 // loadOrder resolves an order the caller may see; other divisions' orders answer 404 unless the caller may
 // see every division's orders.
 func (a *api) loadOrder(r *http.Request, q core.Querier, p *core.Caller, id int64) (Order, error) {

@@ -19,6 +19,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/ui/Dialog";
+import { Input } from "@/ui/Input";
 import { ChevronLeft, Lock, Unlock } from "lucide-react";
 
 export default function AdminReportDetailPage() {
@@ -26,6 +27,8 @@ export default function AdminReportDetailPage() {
   const queryClient = useQueryClient();
 
   const [dialog, setDialog] = useState<"draft" | "submitted" | "clear" | null>(null);
+  // Why the day goes back to the division: it reads this in the notification.
+  const [reason, setReason] = useState("");
   const clearing = dialog === "clear";
   const [feedbackMessage, setFeedbackMessage] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
 
@@ -61,7 +64,7 @@ export default function AdminReportDetailPage() {
   const reviewMutation = useMutation({
     // Only days are locked and unlocked; the month is a read-only view.
     mutationFn: async (targetStatus: "draft" | "submitted" | "clear") =>
-      targetStatus === "clear" ? reportsApi.clearMissed(reportId ?? "", view) : reportsApi.setReportDayStatus(reportId ?? "", view, targetStatus),
+      targetStatus === "clear" ? reportsApi.clearMissed(reportId ?? "", view) : reportsApi.setReportDayStatus(reportId ?? "", view, targetStatus, targetStatus === "draft" ? reason.trim() : undefined),
     onSuccess: (_, targetStatus) => {
       queryClient.invalidateQueries({ queryKey: ["adminReportDetail", reportId] });
       queryClient.invalidateQueries({ queryKey: ["adminReportDays", reportId] });
@@ -74,6 +77,7 @@ export default function AdminReportDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["storeDay"] });
       setFeedbackMessage({ text: targetStatus === "clear" ? uk.daily.cleared : targetStatus === "submitted" ? uk.daily.dayLocked : uk.daily.dayUnlocked, kind: "ok" });
       setDialog(null);
+      setReason("");
     },
     onError: (err: Error) => {
       setFeedbackMessage({
@@ -210,6 +214,13 @@ export default function AdminReportDetailPage() {
             <DialogTitle>{clearing ? uk.daily.clearTitle : dialog === "draft" ? uk.daily.unlockDayTitle : uk.daily.lockDayTitle}</DialogTitle>
             <DialogDescription>{clearing ? `${report.store_name} · ${dayTitle}. ${uk.daily.clearMessage}` : dialog === "draft" ? uk.daily.unlockDayMessage : uk.daily.lockDayMessage}</DialogDescription>
           </DialogHeader>
+          {dialog === "draft" && (
+            <div className="space-y-1.5">
+              <label htmlFor="unlock-reason" className="text-sm font-medium text-text-main">{uk.daily.unlockReason}</label>
+              <Input id="unlock-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-describedby="unlock-reason-hint" />
+              <p id="unlock-reason-hint" className="text-xs text-text-muted">{uk.daily.unlockReasonHint}</p>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDialog(null)}>
               {uk.store.cancelButton}

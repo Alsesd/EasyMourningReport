@@ -38,8 +38,11 @@ division (`Member`): a platform account without a division cannot take orders.
   day as a time axis with a row per hall; phones: a list by place. Other divisions' rituals in the same halls are
   «Зайнято» blocks without names. A ritual opens its event card (route, cars, transport status, «N позицій · сума»,
   preparation, «Відкрити замовлення»).
-- **«Замовлення»**: «Нове замовлення», the desk's drafts (shared by the division; «Стара чернетка» after 7 days, a live
-  hold is shown) and the placed orders of 7 days from a chosen day (optionally with cancelled ones).
+- **«Замовлення»**: «Потрібна дія» first (shown only when there is any: every coming order whose transport the dispatcher
+  rejected or whose car a military order took, re-read every minute), then the desk's drafts (shared by the division, a
+  live hold is shown), the placed orders of 7 days from a chosen day with their transport status (search by deceased or
+  customer, a division filter for `orders.view_all`, optionally with cancelled ones), and last «Старі чернетки» (not
+  changed for 7 days).
 - **«Підготовка»**: placed orders of 7 days with goods, by date and first time; progress, overdue count; a row opens
   the goods with their ticks («Лише неготові» by default).
 
@@ -55,16 +58,19 @@ The order page (`/admin/orders/:id`, `new` for an empty form):
   In more detail, «Обряд і транспорт» (hall with its free
   starts; delivery with pickup place or free text, time and car; carrying-out with 4/6 men, cemetery or cremation,
   same car; car lists mark cars busy at that time), the hold button right under them, «Товари» and «Послуги» (search
-  with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Готово до» per goods line).
+  with the 3 closest, catalogue price only, «Оновити ціну» when the catalogue changed, «Підготувати до» per goods line).
   Autosave: text after 600 ms, pickers and lines at once, flushed when the tab is hidden; one save at a time, leaving
   the page included; the first change creates the draft under a key the device chooses (`client_key`), so a retried
   create returns the same draft; a revision conflict shows the colleague's version; a failed save of a draft keeps a
   copy on the device (account, division, order, base revision) and retries; the copy is offered again only to the same
   account and division while the server still holds its base revision.
-  The sticky bar shows the sums, the save state, «Видалити чернетку» (asks first) and «Готово» (lists what is missing).
+  The sticky bar shows the sums, the save state, «Видалити чернетку» (asks first) and «Готово» (lists what is missing; each item leads to its field).
+  Nothing is marked as wrong before «Готово». A refused hall or car (`busy_*`) is an error on its field, and the form offers
+  what is free: the nearest starts, other halls at that time, other cars. A hold warns two minutes before it ends.
 - **Placed**: read-only card (summary, transport as the dispatcher holds it, «Диспетчер змінив», «Підготовка N/M»
   with ticks, services, history). «Коригування» asks for a reason, opens the form without autosave and saves every
-  change in one step; «Скасувати замовлення» asks for a reason too.
+  change in one step. When the transport was refused or lost its car, a notice says why and «Забронювати знову» opens the
+  same form with the reason filled in and sends the transport again even unchanged (`rebook`). «Скасувати замовлення» asks for a reason.
 - **Print** (`/print/order/:id`, no menu; «Друкувати договір» on the card, «Переглянути договір» on a draft, which
   prints with a «ЧЕРНЕТКА» mark): the owner's form «Договір-замовлення на організацію та проведення поховання» filled
   from the order: its number, every line in the services table (ПДВ «—») then numbered empty lines up to five, «Всього:»,

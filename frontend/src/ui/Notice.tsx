@@ -21,8 +21,7 @@ export function Notice({
     <AnimatedCollapse open={Boolean(message)}>
       {message && (
         <div
-          role="status"
-          aria-live="polite"
+          role={message.kind === "err" ? "alert" : "status"}
           className={`py-1 pl-4 pr-1 rounded-control border border-l-[3px] flex items-center justify-between gap-3 text-sm ${
             message.kind === "ok"
               ? "bg-primary-soft border-primary/30 text-primary"
