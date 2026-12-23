@@ -240,7 +240,7 @@ func (a *api) cancel(w http.ResponseWriter, r *http.Request, c *core.Caller) err
 }
 
 // payment records the payment of a placed order (the «Оплата» fields only: how it was paid, the cheque number and
-// date). It is for the cashier (orders.payment) and for the desk, in any status of the transport booking: it touches
+// date). It is for the desk (there is no cashier role), in any status of the transport booking: it touches
 // neither the booking, nor the goods, nor the other contract fields, and it is written to the history and the audit log.
 func (a *api) payment(w http.ResponseWriter, r *http.Request, c *core.Caller) error {
 	pm := core.Query(r)

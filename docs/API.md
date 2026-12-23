@@ -186,7 +186,7 @@ does not count as loaded. Money is integer cents; a request's `total_cents` sums
 
 ## Orders module endpoints
 
-Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare`, `orders.payment` (organisation),
+Installed in every build. Codes: `orders.create`, `orders.view`, `orders.prepare` (organisation),
 `orders.view_all` and `orders.settings.manage` (platform); behaviour in [modules/orders.md](modules/orders.md). "Desk" below means `orders.create` and
 membership of a division; a desk reaches only its own division's orders, anything else answers `404`.
 
@@ -247,7 +247,7 @@ Lists take `from` (default today in `APP_TIMEZONE`; malformed → `400`) and `da
 | POST | `/orders/{id}/complete` | desk | «Готово»: `{revision}`. Needs what makes the contract valid to sign: `contract_no` (unless given automatically), `customer`, `deceased`, `certificate`, `cemetery_id` and `burial_time` (not for a cremation), `service_address` (or a chosen hall), `signer`, at least one priced line. Transport is booked if its choice is complete; else a chosen hall is kept and the order is `short`. An empty `contract_no` is numbered when the division's numbers are automatic; a number the division already uses → `422`. The order becomes `placed` and its cars and hall are booked in one transaction; anything missing → `422` with the field paths, nothing is booked |
 | DELETE | `/orders/{id}` | desk | Deletes a draft and its hold → `{message}`; a placed order → `409` |
 | POST | `/orders/{id}/correction` | desk | `Body` with `reason` (3–500; not needed while the order is `short` and the change only adds the hall, cars, notes or empty contract fields; the history kind is then `filled`) and `rebook?`: a placed order changed in one step. `rebook: true` sends a rejected or bumped transport again even when nothing in it changed (a rejected one becomes a new transport order). Transport is amended only when the booking, date, deceased, notes or military mark change; otherwise it is not asked (a goods-only correction works while the car is on the road). A transport change while it is `in_progress`/`done` → `409`; nothing changed or something missing → `422` |
-| POST | `/orders/{id}/payment` | `orders.payment` or desk (own division) | Records the payment of a placed order: `payment` (`""`, `cash`, `cashless`), `receipt_no`, `receipt_date`. Touches no other field, works in any transport status, adds a `payment` history event; no change → `422` |
+| POST | `/orders/{id}/payment` | desk | Records the payment of a placed order; a non-empty `payment` means it is paid: `payment` (`""`, `cash`, `cashless`), `receipt_no`, `receipt_date`. Touches no other field, works in any transport status, adds a `payment` history event; no change → `422` |
 | POST | `/orders/{id}/cancel` | desk | `{reason}` (3–500): cancels a placed order together with its transport booking; `409` once the car is on the road or the transport is done |
 | PUT | `/orders/{id}/items/{item_id}/prepared` | `orders.prepare` (organisation member) | `{prepared: bool}` ticks or unticks a goods line of a placed order (logged in its history; repeating it changes nothing). A service or an unknown line → `404` |
 | GET | `/order-settings` | `orders.settings.manage` | `{providers: [{id, name, archived}], numbering: [{organisation_id, organisation_name, auto, prefix, next}]}`; every change below answers the same |
