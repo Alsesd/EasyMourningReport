@@ -53,7 +53,7 @@ type Details struct {
 	Payment         string   `json:"payment"`         // "", "cash", "cashless"
 	ReceiptNo       string   `json:"receipt_no"`
 	ReceiptDate     string   `json:"receipt_date"` // YYYY-MM-DD
-	Signer          string   `json:"signer"`       // who signs for the executor (e.g. «Т.П.Люлько»)
+	Signer          string   `json:"signer"`       // who signs for the executor: set by the server at «Готово» (the placing employee's name), never by the desk
 }
 
 // The grave size and the kind of burial printed when the order leaves them empty (the wording of the owner's form).
@@ -98,7 +98,6 @@ func (d Details) clean(errs *fieldErrs) Details {
 	text("marker", &d.Marker, 1000)
 	text("other", &d.Other, 1000)
 	text("receipt_no", &d.ReceiptNo, 50)
-	text("signer", &d.Signer, 100)
 	// In the form's order, never over a map: the first error is the one the desk is shown.
 	clock := func(name string, t *string) {
 		*t = strings.TrimSpace(*t)
@@ -258,4 +257,29 @@ func payLabel(p string) string {
 		return "безготівково"
 	}
 	return ""
+}
+
+// signerInitials writes an employee's account name the way the contract signs: «Т.П.Люлько». Three words are read in
+// the official order (surname, name, patronymic: «Люлько Тетяна Петрівна»), two as name and surname («Ірина Коваль»
+// → «І.Коваль»); a single word, a name with a dot already in it, or more than three words stay as they are.
+func signerInitials(name string) string {
+	w := strings.Fields(name)
+	initial := func(s string) string {
+		r, _ := utf8.DecodeRuneInString(s)
+		return strings.ToUpper(string(r)) + "."
+	}
+	if strings.Contains(name, ".") {
+		return strings.Join(w, " ")
+	}
+	surname := func(s string) string {
+		r, n := utf8.DecodeRuneInString(s)
+		return strings.ToUpper(string(r)) + s[n:]
+	}
+	switch len(w) {
+	case 2:
+		return initial(w[0]) + surname(w[1])
+	case 3:
+		return initial(w[1]) + initial(w[2]) + surname(w[0])
+	}
+	return strings.Join(w, " ")
 }

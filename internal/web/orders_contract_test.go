@@ -19,7 +19,7 @@ func TestOrderContractXLSX(t *testing.T) {
 	det["contract_no"], det["grave_size"], det["signer"] = " 1335 ", "дитячий", "Т.П.Люлько"
 	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", body, 200)
 	got := d["details"].(map[string]any)
-	if got["contract_no"] != "1335" || got["grave_size"] != "дитячий" || got["burial_kind"] != "" || got["signer"] != "Т.П.Люлько" {
+	if got["contract_no"] != "1335" || got["grave_size"] != "дитячий" || got["burial_kind"] != "" || got["signer"] != "" {
 		t.Fatalf("details: %v", got)
 	}
 	path := "/api/v1/orders/" + id + "/contract.xlsx"
@@ -33,7 +33,7 @@ func TestOrderContractXLSX(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer x.Close()
-	for cell, want := range map[string]string{"J2": "1335", "D6": "Петренко Олена", "A9": "Петренко Петро", "A1": "ЧЕРНЕТКА — не оформлено"} {
+	for cell, want := range map[string]string{"J2": "1335", "D6": "Петренко Олена", "A9": "Петренко Петро", "A1": "ЧЕРНЕТКА — не оформлено", "E82": ""} {
 		if v, _ := x.GetCellValue("Договір", cell); v != want {
 			t.Errorf("%s: %q, want %q", cell, v, want)
 		}
@@ -47,5 +47,33 @@ func TestOrderContractXLSX(t *testing.T) {
 	f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
 	if w := f.e.do("GET", path, "", nil, f.cook); w.Code != 200 {
 		t.Fatalf("store, placed order: %d", w.Code)
+	}
+}
+
+// Who signs for the executor is the employee who placed the order, by their account's name, and it stays theirs: a
+// typed name is ignored and a colleague's correction does not change it.
+func TestOrderSignerIsWhoPlacedIt(t *testing.T) {
+	f := newOrdersFixture(t)
+	f.e.addUser("od_a2", "Тарас Люлько", "Order-desk-a2", &f.orgA, "organisation", "orders.create", "orders.view")
+	colleague := sessionCookie(f.e.login("od_a2", "Order-desk-a2"))
+	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
+	id := strconv.Itoa(int(num(d["id"])))
+	body := f.draftBody(d["revision"], "10:00")
+	body["details"].(map[string]any)["signer"] = "Хтось інший"
+	d = f.call(f.desk, "PUT", "/api/v1/orders/"+id+"/draft", body, 200)
+	if s := d["details"].(map[string]any)["signer"]; s != "" {
+		t.Fatalf("typed signer kept: %v", s)
+	}
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" {
+		t.Fatalf("signer after «Готово»: %v", s)
+	}
+	body = f.draftBody(d["revision"], "10:00")
+	body["details"].(map[string]any)["signer"] = "Тарас Люлько"
+	body["details"].(map[string]any)["row"] = "5"
+	body["reason"] = "інший ряд"
+	d = f.call(colleague, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" || d["details"].(map[string]any)["row"] != "5" {
+		t.Fatalf("after a colleague's correction: %v", d["details"])
 	}
 }
