@@ -567,7 +567,7 @@ describe("the contract", () => {
   it("prints the contract number, the grave, the signer and offers the Excel file", async () => {
     const placed = order({
       status: "placed",
-      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько" },
+      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько", provider_id: 3, provider: "Служба «Спокій»" },
     });
     renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
     const doc = await screen.findByRole("article");
@@ -576,6 +576,8 @@ describe("the contract", () => {
     expect(text).toContain("Розмір могили: дитячий.");
     expect(text).toContain("Вид поховання: закопування урни з прахом.");
     expect(text).toContain("Т.П.Люлько");
+    // A private service's order is tagged with its name above everything else.
+    expect(doc.firstElementChild?.textContent).toBe("Служба «Спокій»");
     // Empty numbered lines of the services table to fill by hand.
     expect(within(doc).getAllByRole("row").map((r) => r.firstElementChild?.textContent)).toEqual(["№ з/п", "1", "2", "3", "4", "5", "Всього:"]);
     expect(screen.getByRole("link", { name: "Завантажити Excel" }).getAttribute("href")).toBe("/api/v1/orders/5/contract.xlsx");

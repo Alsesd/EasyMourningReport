@@ -65,7 +65,7 @@ func TestOrderSignerIsWhoPlacedIt(t *testing.T) {
 		t.Fatalf("typed signer kept: %v", s)
 	}
 	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
-	if s := d["details"].(map[string]any)["signer"]; s != "Ірина Коваль" {
+	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" {
 		t.Fatalf("signer after «Готово»: %v", s)
 	}
 	body = f.draftBody(d["revision"], "10:00")
@@ -73,7 +73,7 @@ func TestOrderSignerIsWhoPlacedIt(t *testing.T) {
 	body["details"].(map[string]any)["row"] = "5"
 	body["reason"] = "інший ряд"
 	d = f.call(colleague, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
-	if s := d["details"].(map[string]any)["signer"]; s != "Ірина Коваль" || d["details"].(map[string]any)["row"] != "5" {
+	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" || d["details"].(map[string]any)["row"] != "5" {
 		t.Fatalf("after a colleague's correction: %v", d["details"])
 	}
 }

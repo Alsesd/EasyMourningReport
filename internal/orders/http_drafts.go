@@ -294,8 +294,8 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request, c *core.Caller) e
 		if err := giveNumber(r.Context(), tx, &o); err != nil {
 			return err
 		}
-		// The employee who signs it: their name from their account, fixed from now on (apply never changes it).
-		o.Details.Signer = c.DisplayName()
+		// The employee who signs it: their account name as initials («Т.П.Люлько»), fixed from now on (apply never changes it).
+		o.Details.Signer = signerInitials(c.DisplayName())
 		o.Short = len(missing(o)) > 0
 		if !o.Booking.Empty() {
 			if a.Bookings == nil {

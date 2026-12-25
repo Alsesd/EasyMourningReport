@@ -281,3 +281,21 @@ func TestOnlyFills(t *testing.T) {
 		}
 	}
 }
+
+func TestSignerInitials(t *testing.T) {
+	for in, want := range map[string]string{
+		"Люлько Тетяна Петрівна":   "Т.П.Люлько",
+		"Ірина Коваль":             "І.Коваль",
+		"  ірина   коваль ":        "І.Коваль",
+		"Т.П.Люлько":               "Т.П.Люлько",
+		"Люлько Т.П.":              "Люлько Т.П.",
+		"desk":                     "desk",
+		"Олена-Марія Коваль-Бойко": "О.Коваль-Бойко",
+		"":        "",
+		"А Б В Г": "А Б В Г",
+	} {
+		if got := signerInitials(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

@@ -15,6 +15,7 @@ import { cn } from "@/ui/utils";
 import { problemFor, withCemetery, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, Details, Problem } from "../types";
+import { signerInitials } from "../signer";
 import { Section } from "./Section";
 import { useAuth } from "@/platform/auth/AuthContext";
 
@@ -108,7 +109,7 @@ export function ContractFields({
   const d = form.details;
   const { session } = useAuth();
   // Who signs for the executor is set by the server at «Готово»: the placing employee's name, fixed from then on.
-  const signer = d.signer || (placed ? "—" : t.signerWillBe(session?.full_name || session?.login || ""));
+  const signer = d.signer || (placed ? "—" : t.signerWillBe(signerInitials(session?.full_name || session?.login || "")));
   const set = (patch: Partial<Details>, mode: "text" | "now" = "text") => update((f) => ({ ...f, details: { ...f.details, ...patch } }), mode);
   const text = (key: keyof Details, max: number, extra: Record<string, unknown> = {}) => ({
     value: d[key] as string,

@@ -258,3 +258,28 @@ func payLabel(p string) string {
 	}
 	return ""
 }
+
+// signerInitials writes an employee's account name the way the contract signs: «Т.П.Люлько». Three words are read in
+// the official order (surname, name, patronymic: «Люлько Тетяна Петрівна»), two as name and surname («Ірина Коваль»
+// → «І.Коваль»); a single word, a name with a dot already in it, or more than three words stay as they are.
+func signerInitials(name string) string {
+	w := strings.Fields(name)
+	initial := func(s string) string {
+		r, _ := utf8.DecodeRuneInString(s)
+		return strings.ToUpper(string(r)) + "."
+	}
+	if strings.Contains(name, ".") {
+		return strings.Join(w, " ")
+	}
+	surname := func(s string) string {
+		r, n := utf8.DecodeRuneInString(s)
+		return strings.ToUpper(string(r)) + s[n:]
+	}
+	switch len(w) {
+	case 2:
+		return initial(w[0]) + surname(w[1])
+	case 3:
+		return initial(w[1]) + initial(w[2]) + surname(w[0])
+	}
+	return strings.Join(w, " ")
+}
