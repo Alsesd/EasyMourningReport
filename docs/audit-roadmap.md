@@ -28,3 +28,17 @@ This branch targets dev. It grants no production approval. Keep the previous rel
 ## Gate 3 • Review and promotion
 
 Run CI on the actual dev merge SHA, then prepare a separate main promotion from the approved tree. Include automatic signer behavior, docs, tests and contract checks. Diff both trees and explicitly allow only dev/test configuration, branding and synthetic fixtures. Require owner review of every other difference and green package/browser smoke before tagging. Do not merge or deploy as part of this audit.
+
+## Candidate acceptance record template
+
+Record commit, CI URL, browser/OS version, Kyiv timestamp, tester and outcome for each row. Keep evidence synthetic. No customer names, subscription endpoints or secrets belong in the record.
+
+| Owner | Input and safe procedure | Acceptance |
+|---|---|---|
+| Release engineer | Check out the reviewed SHA in a disposable directory. Run `go vet ./cmd/... ./internal/...`, `go test -count=1 ./cmd/... ./internal/...`, `node scripts/test_worker.mjs`, then `(cd frontend && npm ci && npm run lint && npm test && npm run build)`. | All commands exit zero. Review the browser job on the exact PR head. |
+| Product owner | Approve the four main-only files in `.github/scripts/production-markers.sh`. Verify the promotion diff with `git diff --name-only REVIEWED_SHA PROMOTION_SHA` and run `bash .github/scripts/production-markers.sh` on the promotion tree. | Only those four paths differ. Signer, permissions, order and data contract code match. A new merge SHA needs a new CI pass. |
+| Data steward | Provide a dated offline copy under separate authorization and run the three inventory queries above through `sqlite3 -readonly COPY.db`. Supply original signed lines or price-change evidence for each ambiguous ID, including author and effective date. | Independent reconciliation report ties day, month, XLSX and payment totals to source cents. Unproven units stay unresolved. No bulk inference or live corrections. |
+| Device testers | Supply consenting iOS Home Screen and Android PWA devices, isolated test accounts A/B and test gateway access. Enrol A, send a test, deny permission, re-enable, revoke a second session, expire A while queued, then sign in as B. Test an offline edit and update with a draft open. | No A content reaches B or a revoked session. Lock screen is generic. No automatic reload during an edit. An old tab recovers online without looping. |
+| Desk lead | Record policy for free-price precision, refunds, cancellations, duplicate slots and missing cars. Use two synthetic staff names, two divisions, a locked day and a private provider. Complete as B, correct as A, compare print and E82, then change payment. | Signer stays B, no cross-division access, no payment-induced transport or stock change, no silent double booking. |
+
+Use the paired NixOS EMR-OPERATIONS.md procedure for digest approval and recovery. Stop promotion on any unresolved data-loss, privacy, access or restore failure.

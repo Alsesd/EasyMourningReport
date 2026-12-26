@@ -1035,3 +1035,25 @@ func TestOnlyLostTransportIsUrgent(t *testing.T) {
 		}
 	}
 }
+
+func TestExpiryBetweenGatewayFailureAndRetry(t *testing.T) {
+	svc := newPushService(t)
+	d := newDesksWith(t, pushDeps)
+	a := d.app()
+	d.device(d.a, newBrowser(t), svc.srv.URL+"/retry-expired", nil)
+	svc.answer("/retry-expired", 503, "60")
+	d.notification("desk_a", "x", "synthetic retry", d.e.now)
+	d.pass(a)
+	if d.deliveries() != 1 {
+		t.Fatal("retry missing")
+	}
+	if _, err := d.e.st.W.Exec("UPDATE user_sessions SET expires_at=? WHERE user_id=?", d.e.now.Unix(), d.e.userID("desk_a")); err != nil {
+		t.Fatal(err)
+	}
+	d.e.now = d.e.now.Add(time.Hour)
+	svc.answer("/retry-expired", 0, "")
+	d.pass(a)
+	if len(svc.bodies("/retry-expired")) != 1 || d.deliveries() != 0 || d.ownedSubscriptions() != 0 {
+		t.Fatal("expired retry was sent or retained")
+	}
+}

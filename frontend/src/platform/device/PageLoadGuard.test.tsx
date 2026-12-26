@@ -14,6 +14,23 @@ describe("a page whose code did not load", () => {
     vi.unstubAllGlobals();
   });
 
+  it("coalesces simultaneous chunk failures and respects edits made during the probe", async () => {
+    online(true);
+    const reload = vi.fn();
+    const pending = restartOnce(reload);
+    const duplicate = restartOnce(reload);
+    const guard = (e: Event) => e.preventDefault();
+    window.addEventListener("beforeunload", guard);
+    try {
+      expect(await Promise.all([pending, duplicate])).toEqual([false, false]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(reload).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener("beforeunload", guard);
+    }
+    expect(await restartOnce(reload)).toBe(true);
+  });
+
   it("restarts once, not in a loop", async () => {
     online(true);
     const reload = vi.fn();

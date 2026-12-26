@@ -4,6 +4,7 @@
  * only lead to the "offline" page, so the app stays and says what happened.
  */
 
+import { personIsBusy } from "./interruption";
 import React from "react";
 import { ukPlatform as uk } from "@/platform/i18n";
 import { Button } from "@/ui/Button";
@@ -11,18 +12,22 @@ import { Button } from "@/ui/Button";
 const KEY = "legkyi.pageReload";
 const AGAIN_MS = 60 * 1000;
 
+let checking = false;
 const failures = new WeakSet<object>();
 
 /** Reloads once if the server answers; a second failure within a minute is not a matter of an old version. */
 export async function restartOnce(reload: () => void = () => window.location.reload()): Promise<boolean> {
-  if (!navigator.onLine) return false;
+  if (checking || !navigator.onLine || personIsBusy()) return false;
+  checking = true;
   try {
     if (Date.now() - Number(window.sessionStorage.getItem(KEY)) < AGAIN_MS) return false;
     const answer = await fetch("/healthz", { cache: "no-store" });
-    if (!answer.ok) return false;
+    if (!answer.ok || personIsBusy() || !navigator.onLine) return false;
     window.sessionStorage.setItem(KEY, String(Date.now()));
   } catch {
     return false; // no answer, or no storage to remember the restart in: the button is left to the person
+  } finally {
+    checking = false;
   }
   reload();
   return true;

@@ -64,16 +64,26 @@ func TestOrderSignerIsWhoPlacedIt(t *testing.T) {
 	if s := d["details"].(map[string]any)["signer"]; s != "" {
 		t.Fatalf("typed signer kept: %v", s)
 	}
-	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
-	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" {
+	d = f.call(colleague, "POST", "/api/v1/orders/"+id+"/complete", map[string]any{"revision": d["revision"]}, 200)
+	if s := d["details"].(map[string]any)["signer"]; s != "Т.Люлько" {
 		t.Fatalf("signer after «Готово»: %v", s)
 	}
 	body = f.draftBody(d["revision"], "10:00")
-	body["details"].(map[string]any)["signer"] = "Тарас Люлько"
+	body["details"].(map[string]any)["signer"] = "Ірина Коваль"
 	body["details"].(map[string]any)["row"] = "5"
 	body["reason"] = "інший ряд"
-	d = f.call(colleague, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
-	if s := d["details"].(map[string]any)["signer"]; s != "І.Коваль" || d["details"].(map[string]any)["row"] != "5" {
+	d = f.call(f.desk, "POST", "/api/v1/orders/"+id+"/correction", body, 200)
+	if s := d["details"].(map[string]any)["signer"]; s != "Т.Люлько" || d["details"].(map[string]any)["row"] != "5" {
 		t.Fatalf("after a colleague's correction: %v", d["details"])
+	}
+
+	w := f.e.do("GET", "/api/v1/orders/"+id+"/contract.xlsx", "", nil, f.desk)
+	book, err := excelize.OpenReader(bytes.NewReader(w.Body.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer book.Close()
+	if value, err := book.GetCellValue("Договір", "E82"); err != nil || value != "Т.Люлько" {
+		t.Fatalf("wrong executor on corrected contract %q %v", value, err)
 	}
 }

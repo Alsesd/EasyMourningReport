@@ -105,3 +105,37 @@ func TestLegacyModeAndCompatibility(t *testing.T) {
 		t.Fatal("future writer accepted")
 	}
 }
+
+func TestMixedUnitsAtSamePriceStaySeparate(t *testing.T) {
+	db := reportStore(t)
+	// One submitted store, one draft, and a legacy month, all at one hryvnia.
+	_, err := db.W.Exec("UPDATE report_items SET price_mode=1 WHERE report_id=1 AND unit_price_cents=100; UPDATE report_items SET price_mode=-1 WHERE report_id=3; UPDATE products SET free_price=1 WHERE id=1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, current := range []int{0, 1, 0} {
+		if _, err := db.W.Exec("UPDATE products SET free_price=? WHERE id=1", current); err != nil {
+			t.Fatal(err)
+		}
+		s, err := BuildSummaryFor(t.Context(), db.R, "2026-11", "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[bool]int64{}
+		for _, r := range s.Rows {
+			if r.Price == 100 {
+				got[r.Free] += r.Qty
+			}
+		}
+		if got[true] != 2 || got[false] != 4 {
+			t.Fatalf("mode=%d totals=%v", current, got)
+		}
+		prev, err := BuildSummaryFor(t.Context(), db.R, "2026-10", "", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(prev.Rows) == 0 || !prev.Rows[0].Unknown || prev.Rows[0].Sum != 500 {
+			t.Fatalf("legacy amount lost or guessed: %+v", prev.Rows)
+		}
+	}
+}

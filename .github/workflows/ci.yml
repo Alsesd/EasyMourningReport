@@ -42,6 +42,7 @@ jobs:
           npm run lint
           npm run typecheck
           npm test
+          node ../scripts/test_worker.mjs
           npm run build
 
       # The package job embeds exactly the UI that was checked here.
@@ -68,6 +69,7 @@ jobs:
         run: |
           go vet ./cmd/... ./internal/...
           go test ./cmd/... ./internal/...
+          go test -race ./internal/web -run "TestOrderSigner|TestExpiryBetween|TestAuditFree|TestAuditExpired|TestQueuedWrite|TestADeviceHanded"
 
   package:
     name: Build and smoke
