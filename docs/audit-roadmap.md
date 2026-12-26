@@ -22,7 +22,7 @@ This branch targets dev. It grants no production approval. Keep the previous rel
 - Desk, dispatcher, reviewer, manager and admin each create, correct and cancel where allowed. Test cross-division denial, schedule-only access, revoked sessions and roles, locked reports and permission grid parity.
 - Exercise private provider, unique division numbers, overlapping time and hall, missing car, rebooking, every transport state, mixed fixed and free lines, cash/cashless changes with unchanged stock and transport, print and XLSX redaction. Compare daily, monthly, dashboard and export money and piece totals across two months, price edits and same-price conflicts.
 - A opens a draft, B presses «Готово», A corrects. Confirm B remains on the printed contract and XLSX «Договір» E82. Include legacy placed orders and two- and three-word names.
-- Test desktop keyboard, 390 px touch, minimum browsers, reduced motion, Kyiv midnight and DST, PWA offline and upgrades from stale lazy chunks. Next deliver a single retry with a draft-preserving reload prompt and retain previous assets for one release.
+- Test desktop keyboard, 390 px touch, minimum browsers, reduced motion, Kyiv midnight and DST, PWA offline and upgrades from stale lazy chunks. Verify the reload guard during editing and retention of the previous cached immutable assets for one release.
 - On consenting iPhone and Android devices test enrolment, shared-browser reassignment, logout, expiry, airplane mode and retries. An accepted push cannot be recalled. Next expose per-device test, confirmation, mute, removal and delivery failure in settings and coverage to authorized administrators. Require fresh registration for old unbound devices.
 
 ## Gate 3 • Review and promotion

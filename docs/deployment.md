@@ -9,12 +9,12 @@ Releases any more: the self-update of the single-file program is for copies run 
 ## The road to production
 
 ```
-branch ──pull request──▶ main ──CI tags Soup.V7.0.N──▶ legkyi-deploy on the server
+branch ──PR──▶ dev ──reviewed promotion──▶ main ──CI tags Soup.V7.0.N──▶ legkyi-deploy on the server
            CI must pass
 ```
 
 1. **Work on a branch** (`fix/...`, `feat/...`). `main` changes only through a pull request and is always deployable.
-2. **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, in parallel jobs:
+2. **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `dev` and `main`, in parallel jobs:
    *Frontend* (lint, typecheck, tests and build), *Go* (`go vet` and `go test`) and, with the UI the first job built,
    *Build and smoke* (the Linux binary built with `scripts/build.sh`, the bundled-build tests, local smoke checks and
    the browser end-to-end test). *Lint, test, build, smoke* succeeds only when all three did. The beta (`dev`) check also verifies that the local
@@ -28,40 +28,38 @@ branch ──pull request──▶ main ──CI tags Soup.V7.0.N──▶ legky
    set `SERIES` (major.minor) and `PREVIOUS_TAG` in `ci.yml`. The first 7.0 comparison uses `Soup.V6.8`, then each change increments the patch number. Nothing is published as a GitHub release.
    `scripts/build.sh` stamps the tag, commit and build time into the program when `LEGKYI_VERSION` is set; the deploy
    does that, so the version shows in «Адміністрування → Система» and in the bot.
-4. **Deploy** on the server, as the owner's user (it uses `sudo` only to install):
+4. **Prepare a reviewed release.** Follow [the acceptance record](audit-roadmap.md) and the paired NixOS
+   `EMR-OPERATIONS.md`. Review the actual dev merge and main promotion SHAs, compare the four allowed marker
+   files, verify CI on both and record the exact tag and commit. Check the live version in Admin → System first.
+   Require console recovery, confirmed off-site backup and an isolated restore rehearsal before changing a host.
 
-   | Command | What it does |
-   |---|---|
-   | `legkyi-deploy --latest` | the newest `Soup.V*` tag on `main` |
-   | `legkyi-deploy --tag Soup.V7.0.0` | that tag (refused unless it is on `origin/main`) |
-   | `legkyi-deploy --emergency --ref BRANCH` | a commit not on `main`, for an emergency; Telegram reminds daily until it is merged |
-   | `legkyi-deploy` | the checkout as it is (local work, marked `-dirty`) |
-   | `legkyi-rollback [ID]` · `legkyi-builds` | back to the previous build (or ID) · list builds |
+## Controlled deployment
 
-   The Telegram bot can do the same for the owner's chat. It keeps one pinned message (the card) with the live state and
-   edits it instead of posting new ones: 🚀 Release shows the newest tag and what changed since the live version, with
-   buttons to deploy it or roll back; both wait for a confirmation.
+1. Install the reviewed NixOS installer guard under a separate change approval. Keep ingress closed through validation.
+2. As the deploy user, run `legkyi-deploy --tag TAG` with the approved tag on `origin/main`. The tracked Git archive
+   builds under an isolated UID. The first attempt caches the timestamped binary under `~/.cache/legkyi-candidates`
+   and stops for independent approval. A bare command or arbitrary binary is refused.
+3. A separate authorized operator verifies provenance and the exact SHA-256 digest. The host approval file
+   `/run/legkyi-approvals/FULL_COMMIT` is root-managed. Never authorize a digest solely from the builder's output.
+   A Telegram or panel confirmation cannot replace this step. Repeat the same pinned command.
+4. The installer verifies the bytes and tests startup, health and data contract v1 with an empty database on private
+   loopback. Rehearse migrations separately on synthetic legacy data. Confirm local integrity and successful off-site
+   capture. The installer consumes the approval, swaps `app/current`, restarts and checks health.
+5. Check the actual link, checksum, commit, service journal, local health, authenticated workflow, alerts and backup
+   receipt. Stop on any mismatch. Reopen traffic only after the owner accepts the checks.
 
-## What a deploy does
+## Rollback and hotfixes
 
-1. Fetches the tag (read-only key: the server can read the repository, never change it) and checks it is on `main`.
-2. Builds it in a clean worktree with `scripts/build.sh`, stamped with the tag.
-3. **Staging check:** starts the new program on a spare local port, on a copy of the live database (`sqlite3 .backup`),
-   with the tunnel and push off, and requires `/healthz` to answer. Schema changes are applied to that copy first, so
-   a build that cannot open the real data never reaches production.
-4. **Backups:** a verified local copy of the database and an off-site (R2) snapshot.
-5. Installs the build as `app/<time>-<tag>-<commit>/`, swaps `app/current`, restarts, and checks `/healthz` for up to
-   a minute; on failure the previous build is put back automatically. The newest five builds are kept.
-6. Reports to Telegram: deployed, rolled back, or failed (with the step).
+An older writer can silently discard unknown order fields even with an additive schema. The first v1 deployment
+has no safe legacy fallback. Rehearse a second compatible build after new writes or agree on a forward-only plan.
+Automatic reversal requires a verified compatible previous executable. For manual reversal use
+`sudo legkyi-rollback VERIFIED_BUILD_ID` only after verifying the data contract and the target's checksum and
+rehearsal. Confirm the running version and repeat the health checks. If the guard refuses, keep traffic closed,
+preserve the database, WAL, sidecars and builds, and fix forward. Never bypass the guard or restore a stale
+snapshot to reverse a software release. Recovery requires a separate lost-write decision and owner approval.
 
-Going back is always safe because the database only ever gains tables and columns (see `docs/architecture.md`):
-an older build simply ignores what it does not know. Never ship a change an older build cannot run on.
-
-## Hotfix
-
-Branch `hotfix/...` from `main` → pull request (CI) → merge (CI tags the next `Soup.V7.0.N`) → `legkyi-deploy --latest` or 🚀 Deploy.
-When production is broken and CI cannot wait: `legkyi-deploy --emergency --ref hotfix/...`, then open the pull
-request; the daily reminder stops once that commit is on `main`.
+For a hotfix, branch from main, require a reviewed PR and green CI, then use the same pinned release procedure.
+Reconcile the fix with dev before the next promotion.
 
 ## Before a larger release
 
@@ -82,7 +80,7 @@ CI covers the automated checks. For a release that brings over a lot (for exampl
 - **Orders, transport, access.** Scheduling, status history, product loads, management totals, accounts and roles. Walk
   through the [Ukrainian manual](uk/posibnyk/00-zmist.md) and its
   [post-release check](uk/posibnyk/dodatok-perevirka.md).
-- **Way back.** A fresh backup exists and `legkyi-rollback` has a build to return to. Use synthetic data for every
+- **Way back.** Confirm a fresh backup and the rehearsed compatible fallback or forward-only plan. Use synthetic data for every
   check, and write down what was not checked.
 
 ## Launch checklist (once)
@@ -91,4 +89,4 @@ CI covers the automated checks. For a release that brings over a lot (for exampl
 - Tunnel and domain answer over HTTPS; the Cloudflare cache does not cache `/api`.
 - A full restore from the off-site backup has been tested.
 - On every iPhone the app is added to the Home Screen before notifications are turned on (iOS requires it).
-- The first deploy goes through `legkyi-deploy --latest` (the newest Soup tag), so every later one can be traced.
+- Record the exact authorized tag, commit, artifact digest, backup receipt and sign-off.
