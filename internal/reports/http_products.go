@@ -104,13 +104,8 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 			}
 			shown = FormatMoney(cents)
 		}
-		if id, err = insertProduct(r.Context(), tx, name, cents, kind); err != nil {
+		if id, err = insertProduct(r.Context(), tx, name, cents, kind, free); err != nil {
 			return err
-		}
-		if free {
-			if _, err := tx.ExecContext(r.Context(), "UPDATE products SET free_price = 1 WHERE id = ?", id); err != nil {
-				return err
-			}
 		}
 		return a.Audit(tx, ip, p, "додано товар", name+" · "+shown)
 	})
@@ -208,6 +203,9 @@ func (a *api) updateProductPrice(w http.ResponseWriter, r *http.Request, p *core
 		if err != nil {
 			return formErr(err)
 		}
+		if err := recordMode(r.Context(), tx, pr.ID, cents, false); err != nil {
+			return err
+		}
 		return a.changePrice(r.Context(), tx, pr, cents, ip, p)
 	})
 	if err != nil {
@@ -260,6 +258,9 @@ func (a *api) updateProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 		}
 		if free {
 			cents = FreeUnitCents
+		}
+		if err := recordMode(ctx, tx, pid, cents, free); err != nil {
+			return err
 		}
 		if err := a.changePrice(ctx, tx, pr, cents, ip, p); err != nil {
 			return err
@@ -400,4 +401,26 @@ func kindLabel(kind string) string {
 		return "послуга"
 	}
 	return "товар"
+}
+
+// The day editor identifies a cell by product and price. Never reuse that pair for another unit.
+func recordMode(ctx context.Context, tx *sql.Tx, id, cents int64, free bool) error {
+	if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO report_modes VALUES(?,?,?)", id, cents, core.BoolInt(free)); err != nil {
+		return err
+	}
+	var ambiguous bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM report_day_items WHERE product_id=? AND unit_price_cents=? AND price_mode=-1 UNION ALL SELECT 1 FROM report_items WHERE product_id=? AND unit_price_cents=? AND price_mode=-1)`, id, cents, id, cents).Scan(&ambiguous); err != nil {
+		return err
+	}
+	if ambiguous {
+		return core.HTTPError{Status: 409, Detail: "Спершу звірте одиниці історичних звітів."}
+	}
+	var stored bool
+	if err := tx.QueryRowContext(ctx, "SELECT mode FROM report_modes WHERE product_id=? AND cents=?", id, cents).Scan(&stored); err != nil {
+		return err
+	}
+	if stored != free {
+		return core.HTTPError{Status: 409, Detail: "Для іншої одиниці створіть окремий товар."}
+	}
+	return nil
 }

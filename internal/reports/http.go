@@ -105,6 +105,9 @@ func checkedQuantities(ctx context.Context, tx *sql.Tx, period string, items []I
 		if set, ok := allowed[it.ProductID]; ok && (it.Quantity > 0 || it.QuantityCalc > 0) {
 			set[it.UnitPrice] = true
 		}
+		if it.Mode < 0 {
+			return nil, nil, core.HTTPError{Status: 409, Detail: "Потрібно звірити одиниці історичного звіту."}
+		}
 		existingCalc[[2]int64{it.ProductID, it.UnitPrice}] += it.QuantityCalc
 	}
 	seen := map[[2]int64]bool{}

@@ -1720,6 +1720,7 @@ export interface components {
             calculation_quantity: number;
             /** Sum Cents */
             sum_cents: number;
+            unknown_unit?: boolean;
             /** The quantities are amounts in hryvnias, not pieces */
             free_price?: boolean;
         };

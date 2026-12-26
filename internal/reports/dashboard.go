@@ -106,21 +106,21 @@ func Dashboard(ctx context.Context, q core.Querier, period string, now time.Time
 	}
 
 	top := core.DashList{Title: "Найбільша виручка по товарах", Unit: core.UnitMoneyCents}
-	prows, err := q.QueryContext(ctx, `SELECT p.name, p.free_price, SUM(i.quantity), SUM(i.quantity * i.unit_price_cents) AS total
+	prows, err := q.QueryContext(ctx, `SELECT p.name, i.price_mode, SUM(i.quantity), SUM(i.quantity * i.unit_price_cents) AS total
 		FROM (`+statusItemsSQL+`) i JOIN products p ON p.id = i.product_id
-		WHERE i.period = ? AND i.status = 'submitted' GROUP BY p.id, p.name, p.free_price HAVING total > 0 ORDER BY total DESC, p.name LIMIT 8`, period)
+		WHERE i.period = ? AND i.status = 'submitted' GROUP BY p.id, p.name, i.price_mode HAVING total > 0 ORDER BY total DESC, p.name LIMIT 8`, period)
 	if err != nil {
 		return nil, err
 	}
 	for prows.Next() {
 		var r core.DashRow
 		var qty int64
-		var free bool
-		if err := prows.Scan(&r.Label, &free, &qty, &r.Value); err != nil {
+		var mode int
+		if err := prows.Scan(&r.Label, &mode, &qty, &r.Value); err != nil {
 			prows.Close()
 			return nil, err
 		}
-		if !free {
+		if mode == 0 {
 			r.Hint = fmt.Sprintf("%d шт.", qty)
 		}
 		top.Rows = append(top.Rows, r)

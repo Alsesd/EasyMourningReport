@@ -119,7 +119,7 @@ func (a *App) sessionUser(ctx context.Context, token string) (int64, bool) {
 func (a *App) requireCurrentSession(tx *sql.Tx, r *http.Request) error {
 	s := SessionFrom(r)
 	var active bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM user_sessions WHERE user_id = ? AND token_hash = ? AND expires_at > ?)",
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM user_sessions s JOIN session_devices d ON d.token_hash=s.token_hash WHERE s.user_id = ? AND s.token_hash = ? AND s.expires_at > ?)",
 		s.UID, hashToken(s.Token), a.now().Unix()).Scan(&active); err != nil {
 		return err
 	}

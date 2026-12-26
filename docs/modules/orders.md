@@ -50,7 +50,7 @@ division (`Member`): a platform account without a division cannot take orders.
 
 The order page (`/admin/orders/:id`, `new` for an empty form):
 
-- **Draft**, top to bottom: customer, deceased, death certificate and who issued it (one line on paper), then what only the desk needs and no contract prints (cause of death, phone, reserve contact, address), the number, the signer, military, notes; «Дата,
+- **Draft**, top to bottom: customer, deceased, death certificate and who issued it (one line on paper), then what only the desk needs and no contract prints (cause of death, phone, reserve contact, address), the number, who signs (shown, set at «Готово»), military, notes; «Дата,
   час і винос» (date, cemetery, burial time, п. 5), «Послуги», «Товари», «Зал і транспорт» (optional), then the contract's paperwork: the grave (the cemetery above is a registered one chosen from
   transport's places — the server checks it and keeps its name and address on the order; choosing it also fills the
   carrying-out's cemetery while that is empty —, street, row, sector, plot, grave size and kind of burial — empty prints the form's «стандартний» and
@@ -97,10 +97,11 @@ ever converted into something else.
 - **What «Готово» needs** (`problems` in `input.go`) is what the owner's example of a minimal valid contract has filled in: the
   number (given automatically or typed), customer, deceased, death certificate, cemetery and burial time (not for a
   cremation), where the transport and the organiser arrive (п. 5; a chosen hall is that address, an empty time prints as the
-  burial's), the executor's signer and one priced line. Row and plot, inscriptions, payment, hall and cars are not needed.
+  burial's), and one priced line. Row and plot, inscriptions, payment, hall and cars are not needed.
   There is one form: the needed fields fill its first three phone steps, the last step is optional. The bar says how many
-  are left («Для підпису ще: N»), and once there are none «Готово» is on every step. The last signer on the device is
-  filled in.
+  are left («Для підпису ще: N»), and once there are none «Готово» is on every step. Who signs for the executor is not typed: «Готово» writes the
+  placing employee's name from their account as initials («Люлько Тетяна Петрівна» → «Т.П.Люлько», «Ірина Коваль» →
+  «І.Коваль»; one word, a name with a dot or more than three words as they are), and corrections by anyone keep it.
 - **Reminders of the rest** (`short.go`): the server lists what is missing on the order's card, in «Потрібна дія» and once a
   day in a notification to those who take orders (orders without hall or cars within 7 days, unplaced bookings within 2; counts and the
   nearest date only, no names: it can show on a locked phone). «Призначити» needs no reason while it

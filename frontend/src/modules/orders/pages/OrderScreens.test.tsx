@@ -373,17 +373,17 @@ describe("contracts without transport, slots booked ahead and providers", () => 
   const later = [{ field: "booking", message: "Прощання й транспорт не обрано", later: true }];
 
   it("needs only the contract's own fields; the hall and the cars can follow", async () => {
-    localStorage.setItem("legkyi.orders.signers", JSON.stringify(["Т.П.Люлько"]));
     const calls = renderAt("/admin/orders/new", {
       "POST /api/v1/orders/drafts": [201, order({ problems: later })],
       "GET /api/v1/orders/5": order({ problems: later }),
       "POST /api/v1/orders/5/complete": order({ status: "placed", short: true, problems: later }),
     });
     expect(await screen.findByText(/Порожньо — буде № А-118/)).toBeDefined();
-    // Whoever signed last on this device is filled in.
-    expect((screen.getByRole("combobox", { name: /Підписує від виконавця/ }) as HTMLInputElement).value).toBe("Т.П.Люлько");
+    // Who signs is not typed: the server writes the name of whoever presses «Готово».
+    expect(screen.queryByRole("combobox", { name: /Підписує від виконавця/ })).toBeNull();
+    expect(screen.getByText("Олена — підставиться після «Готово»")).toBeDefined();
     fireEvent.change(screen.getByRole("combobox", { name: /Звідки винос/ }), { target: { value: "МОРГ СМЕ" } });
-    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "Т.П.Люлько" } }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ details: { service_address: "МОРГ СМЕ", signer: "" } }));
     expect(await screen.findByText("Досить для підпису")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Готово" }));
     await waitFor(() => expect(calls.find((c) => c.url.endsWith("/complete"))?.body).toEqual({ revision: 1 }));
@@ -567,7 +567,7 @@ describe("the contract", () => {
   it("prints the contract number, the grave, the signer and offers the Excel file", async () => {
     const placed = order({
       status: "placed",
-      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько" },
+      details: { ...emptyDetails(), contract_no: "1335", grave_size: "дитячий", burial_kind: "закопування урни з прахом", signer: "Т.П.Люлько", provider_id: 3, provider: "Служба «Спокій»" },
     });
     renderAt("/print/order/5", { "GET /api/v1/orders/5": placed });
     const doc = await screen.findByRole("article");
@@ -576,6 +576,8 @@ describe("the contract", () => {
     expect(text).toContain("Розмір могили: дитячий.");
     expect(text).toContain("Вид поховання: закопування урни з прахом.");
     expect(text).toContain("Т.П.Люлько");
+    // A private service's order is tagged with its name above everything else.
+    expect(doc.firstElementChild?.textContent).toBe("Служба «Спокій»");
     // Empty numbered lines of the services table to fill by hand.
     expect(within(doc).getAllByRole("row").map((r) => r.firstElementChild?.textContent)).toEqual(["№ з/п", "1", "2", "3", "4", "5", "Всього:"]);
     expect(screen.getByRole("link", { name: "Завантажити Excel" }).getAttribute("href")).toBe("/api/v1/orders/5/contract.xlsx");

@@ -34,7 +34,7 @@ func problemFields(d map[string]any) string {
 func (f *ordersFixture) minimal(rev any) map[string]any {
 	return map[string]any{"revision": rev, "service_date": day, "deceased": "Петренко Олена Іванівна",
 		"details": map[string]any{"customer": "Коваль Марина", "certificate": "1-СР №000000", "cemetery_id": testCemetery, "burial_time": "15:00",
-			"service_address": "МОРГ СМЕ", "signer": "Т.П.Люлько"},
+			"service_address": "МОРГ СМЕ"},
 		"items": []map[string]any{{"product_id": f.coffin, "quantity": 1}}}
 }
 
@@ -48,7 +48,7 @@ func TestMinimalContractIsPlacedAndTransportFollows(t *testing.T) {
 	d := f.call(f.desk, "POST", "/api/v1/orders/drafts", map[string]any{"service_date": day}, 201)
 	path := orderPath(d)
 	// Each of the example's fields is needed.
-	for _, field := range []string{"customer", "certificate", "cemetery_id", "burial_time", "service_address", "signer"} {
+	for _, field := range []string{"customer", "certificate", "cemetery_id", "burial_time", "service_address"} {
 		body := f.minimal(d["revision"])
 		delete(body["details"].(map[string]any), field)
 		d = f.call(f.desk, "PUT", path+"/draft", body, 200)

@@ -354,6 +354,10 @@ var goOwned = []string{
 // goOwnedColumns are columns added to tables after their first release. CREATE TABLE IF NOT EXISTS does
 // not touch an existing table, so each one is added once with ALTER TABLE (a constant default keeps old rows valid).
 var goOwnedColumns = []struct{ table, column, def string }{
+	{"report_items", "price_mode", "INTEGER NOT NULL DEFAULT -1 CHECK(price_mode IN (-1,0,1))"},
+	{"report_day_items", "price_mode", "INTEGER NOT NULL DEFAULT -1 CHECK(price_mode IN (-1,0,1))"},
+	{"order_items", "price_mode", "INTEGER NOT NULL DEFAULT -1 CHECK(price_mode IN (-1,0,1))"},
+
 	// Order desk: goods are prepared for an order, services are only listed. Every older product is goods.
 	{"products", "kind", "TEXT NOT NULL DEFAULT 'goods'"},
 	// A product without a fixed price («Доплата»): the desk types the amount on each order.
@@ -498,6 +502,19 @@ func (s *Store) EnsureSchema() error {
 		return err
 	}
 	defer tx.Rollback()
+	// Pre-contract executables must also be fenced by the installer.
+	if _, err := tx.Exec(`CREATE TABLE IF NOT EXISTS data_compat(id INTEGER PRIMARY KEY CHECK(id=1), min_read INTEGER NOT NULL,min_write INTEGER NOT NULL);
+ INSERT OR IGNORE INTO data_compat VALUES(1,1,1);
+ CREATE TABLE IF NOT EXISTS report_modes(product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE, cents INTEGER NOT NULL, mode INTEGER NOT NULL CHECK(mode IN (0,1)), PRIMARY KEY(product_id,cents))`); err != nil {
+		return err
+	}
+	var read, write int
+	if err := tx.QueryRow("SELECT min_read,min_write FROM data_compat WHERE id=1").Scan(&read, &write); err != nil {
+		return err
+	}
+	if read != 1 || write != 1 {
+		return fmt.Errorf("unsupported data contract read=%d write=%d", read, write)
+	}
 	tables, err := existingTables(tx)
 	if err != nil {
 		return err
@@ -538,6 +555,12 @@ func (s *Store) EnsureSchema() error {
 		if _, err := tx.Exec("DROP INDEX IF EXISTS " + name); err != nil {
 			return fmt.Errorf("drop index %s: %w", name, err)
 		}
+	}
+	// Only non-unit prices prove a legacy report line was fixed. Leave all ambiguous rows untouched.
+	if _, err := tx.Exec(`UPDATE report_items SET price_mode=0 WHERE price_mode=-1 AND unit_price_cents<>100;
+ UPDATE report_day_items SET price_mode=0 WHERE price_mode=-1 AND unit_price_cents<>100;
+ INSERT OR IGNORE INTO report_modes SELECT id,price_cents,free_price FROM products`); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

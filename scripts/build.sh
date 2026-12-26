@@ -54,9 +54,9 @@ mkdir -p dist
 stamp=""
 if [ -n "${LEGKYI_VERSION:-}" ]; then
   pkg=legkyi/internal/update
-  stamp="-X $pkg.Tag=$LEGKYI_VERSION -X $pkg.Commit=$(git rev-parse HEAD) -X $pkg.BuiltAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  stamp="-X $pkg.Tag=$LEGKYI_VERSION -X $pkg.Commit=${LEGKYI_COMMIT:-$(git rev-parse HEAD)} -X $pkg.BuiltAt=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 fi
-CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags="-s -w $stamp" -tags bundle -o dist/legkyi ./cmd/server
+CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -buildvcs=false -trimpath -ldflags="-s -w $stamp" -tags bundle -o dist/legkyi ./cmd/server
 echo
 echo "Built: $root/dist/legkyi ($(du -h dist/legkyi | cut -f1))"
 echo "Run:   ADMIN_PASSWORD=choose-a-password ./dist/legkyi     then open http://127.0.0.1:8000"

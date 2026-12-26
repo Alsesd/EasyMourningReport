@@ -294,6 +294,8 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request, c *core.Caller) e
 		if err := giveNumber(r.Context(), tx, &o); err != nil {
 			return err
 		}
+		// The employee who signs it: their account name as initials («Т.П.Люлько»), fixed from now on (apply never changes it).
+		o.Details.Signer = signerInitials(c.DisplayName())
 		o.Short = len(missing(o)) > 0
 		if !o.Booking.Empty() {
 			if a.Bookings == nil {
@@ -305,9 +307,9 @@ func (a *api) complete(w http.ResponseWriter, r *http.Request, c *core.Caller) e
 		} else if err := setReserved(r.Context(), tx, id, false, 0); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(r.Context(), `UPDATE orders SET status = ?, placed_at = ?, short = ?, details = json_set(details, '$.contract_no', ?),
+		if _, err := tx.ExecContext(r.Context(), `UPDATE orders SET status = ?, placed_at = ?, short = ?, details = json_set(details, '$.contract_no', ?, '$.signer', ?),
 			revision = revision + 1, updated_by_name = ?, updated_at = ? WHERE id = ?`, Placed, now.Unix(), core.BoolInt(o.Short), o.Details.ContractNo,
-			c.DisplayName(), now.Unix(), id); err != nil {
+			o.Details.Signer, c.DisplayName(), now.Unix(), id); err != nil {
 			return err
 		}
 		_, _, total := o.Sums()

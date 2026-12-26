@@ -4,7 +4,7 @@
  * other obligations (п. 8) and the payment. Times and addresses left empty are taken from the booking on print.
  */
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown, Plus, X } from "lucide-react";
 import { Button } from "@/ui/Button";
 import { DayPicker } from "@/ui/DayPicker";
@@ -15,8 +15,9 @@ import { cn } from "@/ui/utils";
 import { problemFor, withCemetery, type OrderForm } from "../draft";
 import { uk } from "../i18n";
 import type { Availability, Details, Problem } from "../types";
-import { recentSigners, rememberSigner } from "../signers";
+import { signerInitials } from "../signer";
 import { Section } from "./Section";
+import { useAuth } from "@/platform/auth/AuthContext";
 
 const t = uk.orders.contract;
 const o = uk.orders;
@@ -87,6 +88,7 @@ export function ContractFields({
   availability,
   nextNumber,
   disabled,
+  placed,
   part,
 }: {
   form: OrderForm;
@@ -96,6 +98,8 @@ export function ContractFields({
   /** The number an order without one gets when it is placed; "" when numbers are typed by hand. */
   nextNumber?: string;
   disabled?: boolean;
+  /** A placed order (a correction): who signs is already fixed. */
+  placed?: boolean;
   /**
    * "people": who signs and who is buried; "burial": the cemetery, the hour and where the organiser comes; "paper": the
    * parts a contract is valid without.
@@ -103,7 +107,9 @@ export function ContractFields({
   part: "people" | "burial" | "paper";
 }) {
   const d = form.details;
-  const [signers] = useState(recentSigners);
+  const { session } = useAuth();
+  // Who signs for the executor is set by the server at «Готово»: the placing employee's name, fixed from then on.
+  const signer = d.signer || (placed ? "—" : t.signerWillBe(signerInitials(session?.full_name || session?.login || "")));
   const set = (patch: Partial<Details>, mode: "text" | "now" = "text") => update((f) => ({ ...f, details: { ...f.details, ...patch } }), mode);
   const text = (key: keyof Details, max: number, extra: Record<string, unknown> = {}) => ({
     value: d[key] as string,
@@ -159,14 +165,11 @@ export function ContractFields({
         <Field label={t.contractNo} required={!nextNumber} hint={nextNumber && !d.contract_no ? t.contractNoAuto(nextNumber) : t.contractNoHint} error={problemFor(problems, "details.contract_no")}>
           <Input id="field-contract_no" {...text("contract_no", 20)} />
         </Field>
-        <Field label={t.signer} required hint={t.signerHint} error={problemFor(problems, "details.signer")}>
-          <Input id="field-signer" {...text("signer", 100, { list: "orders-signers", onBlur: () => rememberSigner(d.signer) })} aria-required="true" />
-          <datalist id="orders-signers">
-            {signers.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
-        </Field>
+        <div>
+          <p className="mb-1.5 text-sm font-medium text-text-main">{t.signer}</p>
+          <p className="min-h-touch py-2.5 text-text-main">{signer}</p>
+          <p className="mt-1 text-xs text-text-muted">{t.signerHint}</p>
+        </div>
         <label className="flex min-h-touch items-center gap-2 text-sm text-text-main sm:col-span-2">
           <input
             type="checkbox"

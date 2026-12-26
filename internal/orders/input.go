@@ -72,6 +72,9 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 	}
 	n.Military = in.Military
 	n.Details = in.Details.clean(&errs)
+	// Who signs for the executor is not the desk's to type: «Готово» sets it to the employee who places the order
+	// and it stays theirs, through corrections too.
+	n.Details.Signer = old.Details.Signer
 	b := in.Booking
 	if r := b.Ritual; r != nil && !optTime(r.Start) {
 		errs.add("Час має мати вигляд 09:30", "booking", "ritual", "start")
@@ -130,11 +133,15 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 		p, inCatalog := catalog[li.ProductID]
 		switch {
 		case had && prev.ProductID == li.ProductID && !li.RefreshPrice:
+			it.PriceMode = prev.PriceMode
 			it.Kind, it.Name, it.UnitPriceCents = prev.Kind, prev.Name, prev.UnitPriceCents
 		case !inCatalog:
 			errs.add("Такого товару чи послуги немає в каталозі", "items", i, "product_id")
 			continue
 		default:
+			if p.FreePrice {
+				it.PriceMode = 1
+			}
 			it.Kind, it.Name = p.Kind, p.Name
 			if it.Kind == "" {
 				it.Kind = core.ProductGoods
@@ -143,7 +150,7 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 				it.UnitPriceCents = *p.PriceCents
 			}
 		}
-		if inCatalog && p.FreePrice && li.UnitPrice != nil {
+		if it.PriceMode == 1 && li.UnitPrice != nil {
 			if *li.UnitPrice < 0 || *li.UnitPrice > maxFreePriceCents {
 				errs.add("Сума — від 0 до 10 000 000 грн", "items", i, "unit_price_cents")
 			}
@@ -189,7 +196,6 @@ func problems(o Order) []Problem {
 	// п. 5; a chosen hall is that address.
 	need(d.ServiceAddress != "" || (b.Ritual != nil && b.Ritual.PlaceID != 0), "details.service_address", "Вкажіть, куди прибути транспорту й організатору")
 	need(len(o.Items) > 0, "items", "Додайте товари або послуги")
-	need(d.Signer != "", "details.signer", "Вкажіть, хто підписує від виконавця")
 	for i, it := range o.Items {
 		if it.UnitPriceCents <= 0 {
 			out = append(out, Problem{"items." + strconv.Itoa(i), "«" + it.Name + "»: не вказано ціни", false})

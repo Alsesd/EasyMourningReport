@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 
@@ -151,6 +152,8 @@ func (a *App) principal(r *http.Request) (*platform.Principal, error) {
 	return platform.PrincipalFor(u, a.Registry.Codes), nil
 }
 
+type writeGuardKey struct{}
+
 type authedHandler func(w http.ResponseWriter, r *http.Request, p *platform.Principal) error
 
 // authed requires a signed-in user holding at least one of codes (none = any signed-in user).
@@ -161,7 +164,22 @@ func (a *App) authed(codes []string, h authedHandler) http.HandlerFunc {
 			err = HTTPError{Status: 403, Detail: "Недостатньо прав для цієї дії."}
 		}
 		if err == nil {
-			err = h(w, r, p)
+			// The writer queue can outlive a session or role grant. Check the same
+			// identity and complete scope inside the immediate transaction.
+			guard := func(tx *sql.Tx) error {
+				if err := a.requireCurrentSession(tx, r); err != nil {
+					return err
+				}
+				u, err := platform.LoadUserByID(r.Context(), tx, p.User.ID)
+				if err != nil {
+					return err
+				}
+				if u == nil || !u.CanSignIn() || !reflect.DeepEqual(platform.PrincipalFor(u, a.Registry.Codes), p) {
+					return HTTPError{Status: 403, Detail: "Права змінилися. Оновіть сторінку."}
+				}
+				return nil
+			}
+			err = h(w, r.WithContext(context.WithValue(r.Context(), writeGuardKey{}, guard)), p)
 		}
 		a.done(w, r, err)
 	}
@@ -217,6 +235,11 @@ func (a *App) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 		return err
 	}
 	defer tx.Rollback()
+	if guard, ok := ctx.Value(writeGuardKey{}).(func(*sql.Tx) error); ok {
+		if err := guard(tx); err != nil {
+			return err
+		}
+	}
 	if err := fn(tx); err != nil {
 		return err
 	}

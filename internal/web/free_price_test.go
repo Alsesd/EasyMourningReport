@@ -38,6 +38,8 @@ func TestFreePriceProduct(t *testing.T) {
 	if w := f.post(f.desk, "POST", url+"/complete", map[string]any{"revision": d["revision"]}); w.Code < 400 || !strings.Contains(w.Body.String(), "Доплата") {
 		t.Fatalf("an amount is needed: %d %s", w.Code, w.Body)
 	}
+	// A catalogue change must not lock an amount already typed on this order.
+	f.call(admin, "PUT", path, map[string]any{"name": "Доплата", "price": "2", "active": true, "free_price": false}, 200)
 	line := map[string]any{"id": num(free["id"]), "product_id": pid, "quantity": 1, "unit_price_cents": 125050}
 	body["items"], body["revision"] = []map[string]any{line}, d["revision"]
 	if d = f.call(f.desk, "PUT", url+"/draft", body, 200); num(d["sum_cents"]) != 125050 {

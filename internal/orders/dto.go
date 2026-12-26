@@ -131,9 +131,9 @@ func (a *api) dto(o Order, st *core.BookingState, catalog map[int64]core.Catalog
 		}
 	}
 	for _, it := range o.Items {
-		x := itemDTO{Item: it, SumCents: it.Sum(), Due: it.ReadyBy}
+		x := itemDTO{Item: it, FreePrice: it.PriceMode == 1, SumCents: it.Sum(), Due: it.ReadyBy}
 		if p, ok := catalog[it.ProductID]; ok {
-			x.CatalogPriceCents, x.FreePrice = p.PriceCents, p.FreePrice
+			x.CatalogPriceCents = p.PriceCents
 		}
 		if it.Kind != core.ProductService {
 			d.GoodsCount++

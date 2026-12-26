@@ -30,6 +30,7 @@ export function OrderFields({
   holdSlot,
   step,
   disabled,
+  placed,
 }: {
   form: OrderForm;
   update: Update;
@@ -40,13 +41,15 @@ export function OrderFields({
   /** Phones: the step (0–3) to show; unset shows everything. From `sm` up the form is always one page. */
   step?: number;
   disabled?: boolean;
+  /** A placed order (a correction): who signs is already fixed. */
+  placed?: boolean;
 }) {
   // On phones one step shows at a time (`step` set); the others stay mounted but hidden, so nothing is lost between steps.
   const pane = (i: number) => cn("flex flex-col gap-6", step !== undefined && step !== i && "hidden sm:flex");
   return (
     <div className="flex flex-col gap-6">
       <div className={pane(0)}>
-        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} nextNumber={catalog?.next_number} disabled={disabled} />
+        <ContractFields part="people" form={form} update={update} problems={problems} availability={availability} nextNumber={catalog?.next_number} disabled={disabled} placed={placed} />
       </div>
 
       <div className={pane(1)}>

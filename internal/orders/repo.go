@@ -28,7 +28,9 @@ func scanOrder(r scanner) (Order, error) {
 	}
 	o.Military = mil != 0
 	_ = json.Unmarshal([]byte(booking), &o.Booking)
-	_ = json.Unmarshal([]byte(details), &o.Details)
+	if err := json.Unmarshal([]byte(details), &o.Details); err != nil {
+		return o, err
+	}
 	if o.Details.Ribbons == nil {
 		o.Details.Ribbons = []string{}
 	}
@@ -60,7 +62,7 @@ func listOrders(ctx context.Context, q core.Querier, where string, args ...any) 
 	for _, o := range out {
 		ids = append(ids, o.ID)
 	}
-	irows, err := q.QueryContext(ctx, `SELECT order_id, id, kind, product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by_name
+	irows, err := q.QueryContext(ctx, `SELECT order_id, price_mode,id, kind, product_id, name, unit_price_cents, quantity, ready_by, prepared_at, prepared_by_name
 		FROM order_items WHERE order_id IN (`+core.Placeholders(len(ids))+`) ORDER BY order_id, position, id`, ids...)
 	if err != nil {
 		return nil, err
@@ -69,7 +71,7 @@ func listOrders(ctx context.Context, q core.Querier, where string, args ...any) 
 	for irows.Next() {
 		var oid int64
 		var it Item
-		if err := irows.Scan(&oid, &it.ID, &it.Kind, &it.ProductID, &it.Name, &it.UnitPriceCents, &it.Quantity, &it.ReadyBy, &it.PreparedAt, &it.PreparedBy); err != nil {
+		if err := irows.Scan(&oid, &it.PriceMode, &it.ID, &it.Kind, &it.ProductID, &it.Name, &it.UnitPriceCents, &it.Quantity, &it.ReadyBy, &it.PreparedAt, &it.PreparedBy); err != nil {
 			return nil, err
 		}
 		o := &out[idx[oid]]
@@ -93,7 +95,14 @@ func loadOrder(ctx context.Context, q core.Querier, id int64) (Order, error) {
 // deleted), bumps the revision and returns it.
 func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now time.Time) error {
 	booking, _ := json.Marshal(o.Booking)
-	details, _ := json.Marshal(o.Details)
+	var raw string
+	if err := tx.QueryRowContext(ctx, "SELECT details FROM orders WHERE id=?", o.ID).Scan(&raw); err != nil {
+		return err
+	}
+	details, err := mergeDetails(raw, o.Details)
+	if err != nil {
+		return err
+	}
 	o.Revision++
 	if _, err := tx.ExecContext(ctx, `UPDATE orders SET service_date = ?, deceased = ?, notes = ?, military = ?, booking = ?, details = ?, revision = ?,
 		updated_by_name = ?, updated_at = ? WHERE id = ?`, o.ServiceDate, o.Deceased, o.Notes, core.BoolInt(o.Military), string(booking), string(details), o.Revision,
@@ -104,14 +113,14 @@ func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now t
 	for i := range o.Items {
 		it := &o.Items[i]
 		if it.ID != 0 {
-			if _, err := tx.ExecContext(ctx, `UPDATE order_items SET position = ?, kind = ?, product_id = ?, name = ?, unit_price_cents = ?, quantity = ?,
-				ready_by = ?, prepared_at = ?, prepared_by_name = ? WHERE id = ? AND order_id = ?`, i, it.Kind, it.ProductID, it.Name, it.UnitPriceCents,
+			if _, err := tx.ExecContext(ctx, `UPDATE order_items SET position = ?, price_mode=?, kind = ?, product_id = ?, name = ?, unit_price_cents = ?, quantity = ?,
+				ready_by = ?, prepared_at = ?, prepared_by_name = ? WHERE id = ? AND order_id = ?`, i, it.PriceMode, it.Kind, it.ProductID, it.Name, it.UnitPriceCents,
 				it.Quantity, it.ReadyBy, it.PreparedAt, it.PreparedBy, it.ID, o.ID); err != nil {
 				return err
 			}
 		} else {
-			res, err := tx.ExecContext(ctx, `INSERT INTO order_items (order_id, position, kind, product_id, name, unit_price_cents, quantity, ready_by,
-				prepared_at, prepared_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.ID, i, it.Kind, it.ProductID, it.Name, it.UnitPriceCents,
+			res, err := tx.ExecContext(ctx, `INSERT INTO order_items (order_id, position,price_mode, kind, product_id, name, unit_price_cents, quantity, ready_by,
+				prepared_at, prepared_by_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`, o.ID, i, it.PriceMode, it.Kind, it.ProductID, it.Name, it.UnitPriceCents,
 				it.Quantity, it.ReadyBy, it.PreparedAt, it.PreparedBy)
 			if err != nil {
 				return err
@@ -124,7 +133,7 @@ func saveOrder(ctx context.Context, tx *sql.Tx, o *Order, userName string, now t
 	if len(keep) > 1 {
 		q += ` AND id NOT IN (` + core.Placeholders(len(keep)-1) + `)`
 	}
-	_, err := tx.ExecContext(ctx, q, keep...)
+	_, err = tx.ExecContext(ctx, q, keep...)
 	return err
 }
 
@@ -167,4 +176,23 @@ func loadEvents(ctx context.Context, q core.Querier, orderID int64) ([]Event, er
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// Keep unknown top-level values byte-precise across edits, including large numbers and nulls.
+func mergeDetails(raw string, d Details) ([]byte, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+		return nil, err
+	}
+	if fields == nil {
+		return nil, errors.New("invalid order details")
+	}
+	known, err := json.Marshal(d)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(known, &fields); err != nil {
+		return nil, err
+	}
+	return json.Marshal(fields)
 }

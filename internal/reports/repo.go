@@ -24,8 +24,23 @@ type Product struct {
 // quantity is the amount in whole hryvnias and every sum stays right.
 const FreeUnitCents int64 = 100
 
-// amountLine: the line's quantity is an amount of money, not a count (it is left out of the totals of pieces).
-func (p Product) amountLine(price int64) bool { return p.FreePrice && price == FreeUnitCents }
+func loadModes(ctx context.Context, q core.Querier) (map[[2]int64]int, error) {
+	rows, err := q.QueryContext(ctx, "SELECT product_id,cents,mode FROM report_modes")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[[2]int64]int{}
+	for rows.Next() {
+		var k [2]int64
+		var m int
+		if err := rows.Scan(&k[0], &k[1], &m); err != nil {
+			return nil, err
+		}
+		out[k] = m
+	}
+	return out, rows.Err()
+}
 
 // InForm: products that appear in new report forms.
 func (p Product) InForm() bool { return p.Active && !p.Archived }
@@ -38,6 +53,7 @@ type Report struct {
 }
 
 type Item struct {
+	Mode         int
 	ID           int64
 	ProductID    int64
 	Quantity     int64
@@ -66,17 +82,20 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 }
 
 // insertProduct adds an active product with its base price (BasePeriod) and returns its id.
-func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string) (int64, error) {
+func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string, free bool) (int64, error) {
 	if kind == "" {
 		kind = core.ProductGoods
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind) VALUES (?, ?, 1, 0, ?)", name, cents, kind)
+	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind, free_price) VALUES (?, ?, 1, 0, ?, ?)", name, cents, kind, core.BoolInt(free))
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
 	_, err = tx.ExecContext(ctx, "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, cents)
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return id, recordMode(ctx, tx, id, cents, free)
 }
 
 func LoadProduct(ctx context.Context, q core.Querier, id int64) (*Product, error) {
@@ -255,7 +274,7 @@ func ensureReport(ctx context.Context, tx *sql.Tx, store int64, period string) (
 }
 
 func LoadItems(ctx context.Context, q core.Querier, reportID int64) ([]Item, error) {
-	rows, err := q.QueryContext(ctx, "SELECT id, product_id, quantity, quantity_calc, unit_price_cents FROM report_items WHERE report_id = ? ORDER BY id", reportID)
+	rows, err := q.QueryContext(ctx, "SELECT id, product_id, quantity, quantity_calc, unit_price_cents,price_mode FROM report_items WHERE report_id = ? ORDER BY id", reportID)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +287,7 @@ func scanItems(rows *sql.Rows) ([]Item, error) {
 	var out []Item
 	for rows.Next() {
 		var it Item
-		if err := rows.Scan(&it.ID, &it.ProductID, &it.Quantity, &it.QuantityCalc, &it.UnitPrice); err != nil {
+		if err := rows.Scan(&it.ID, &it.ProductID, &it.Quantity, &it.QuantityCalc, &it.UnitPrice, &it.Mode); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -290,7 +309,7 @@ func ReportTotal(items []Item) int64 {
 type InputRow struct {
 	Price, Qty, QtyCalc int64
 	Label               string
-	Free                bool // the quantity is an amount in hryvnias (Product.amountLine)
+	Free                bool // the quantity is an amount in hryvnias
 }
 
 type LineRow struct {
@@ -320,11 +339,16 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	modes, err := loadModes(ctx, q)
+	if err != nil {
+		return nil, nil, 0, err
+	}
 	saved := map[int64]map[int64]quantities{} // product -> price -> quantities
 	for _, it := range items {
 		if saved[it.ProductID] == nil {
 			saved[it.ProductID] = map[int64]quantities{}
 		}
+		modes[[2]int64{it.ProductID, it.UnitPrice}] = it.Mode
 		cell := saved[it.ProductID][it.UnitPrice]
 		cell.regular += it.Quantity
 		cell.calc += it.QuantityCalc
@@ -346,7 +370,10 @@ func BuildLines(ctx context.Context, q core.Querier, period string, items []Item
 			row := LineRow{ID: p.ID, Name: p.Name, Repriced: len(derived) > 1, Inputs: []InputRow{}}
 			for _, l := range LineLabels(derived, prices) {
 				qty := byPrice[l.Price]
-				in := InputRow{Price: l.Price, Qty: qty.regular, QtyCalc: qty.calc, Label: l.Label, Free: p.amountLine(l.Price)}
+				in := InputRow{Price: l.Price, Qty: qty.regular, QtyCalc: qty.calc, Label: l.Label, Free: modes[[2]int64{p.ID, l.Price}] == 1}
+				if modes[[2]int64{p.ID, l.Price}] < 0 {
+					row.Name = p.Name + " (одиницю не звірено)"
+				}
 				row.Inputs = append(row.Inputs, in)
 				row.Sum += in.Price * in.Qty
 			}
@@ -383,6 +410,7 @@ type SummaryStore struct {
 }
 
 type SummaryRow struct {
+	Unknown          bool
 	Name             string
 	Note             string
 	Price            int64
@@ -391,7 +419,7 @@ type SummaryRow struct {
 	CalculationCells []int64
 	Qty, CalcQty     int64
 	Sum              int64
-	Free             bool // Qty is an amount in hryvnias (Product.amountLine)
+	Free             bool // Qty is an amount in hryvnias
 }
 
 type Summary struct {
@@ -401,16 +429,16 @@ type Summary struct {
 	Grand       int64
 }
 
-type cellKey struct{ pid, price, sid int64 }
+type cellKey struct{ pid, price, sid, mode int64 }
 
 // BuildSummaryFor aggregates saved quantities per product, price and store for the whole month (day "") or one day
 // (YYYY-MM-DD) of it. Submitted only counts the days the stores submitted.
 func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, submittedOnly bool) (*Summary, error) {
-	query := `SELECT r.store_id, i.product_id, i.quantity, i.quantity_calc, i.unit_price_cents
+	query := `SELECT r.store_id, i.product_id, i.quantity, i.quantity_calc, i.unit_price_cents,i.price_mode
 		FROM report_items i JOIN reports r ON i.report_id = r.id WHERE r.period = ?`
 	args := []any{period}
 	if submittedOnly || day != "" {
-		query = "SELECT s.store_id, s.product_id, s.quantity, s.quantity_calc, s.unit_price_cents FROM (" + statusItemsSQL + ") s WHERE s.period = ?"
+		query = "SELECT s.store_id, s.product_id, s.quantity, s.quantity_calc, s.unit_price_cents,s.price_mode FROM (" + statusItemsSQL + ") s WHERE s.period = ?"
 		if day != "" {
 			query += " AND s.day = ?"
 			args = append(args, day)
@@ -429,12 +457,13 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 	if err != nil {
 		return nil, err
 	}
+	units := map[[2]int64]map[int64]bool{}
 	cells := map[cellKey]quantities{}
 	dataSids := map[int64]bool{}
 	dataPrices := map[int64]map[int64]bool{}
 	for rs.Next() {
-		var sid, pid, n, cn, price int64
-		if err := rs.Scan(&sid, &pid, &n, &cn, &price); err != nil {
+		var sid, pid, n, cn, price, mode int64
+		if err := rs.Scan(&sid, &pid, &n, &cn, &price, &mode); err != nil {
 			rs.Close()
 			return nil, err
 		}
@@ -444,7 +473,12 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		if n == 0 && cn == 0 {
 			continue
 		}
-		k := cellKey{pid, price, sid}
+		pair := [2]int64{pid, price}
+		if units[pair] == nil {
+			units[pair] = map[int64]bool{}
+		}
+		units[pair][mode] = true
+		k := cellKey{pid, price, sid, mode}
 		cell := cells[k]
 		cell.regular += n
 		cell.calc += cn
@@ -489,6 +523,10 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 	if err != nil {
 		return nil, err
 	}
+	registered, err := loadModes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for _, p := range all {
 		if !p.InForm() && len(dataPrices[p.ID]) == 0 {
 			continue
@@ -496,26 +534,35 @@ func BuildSummaryFor(ctx context.Context, q core.Querier, period, day string, su
 		offered := OfferedPrices(HistoryOf(history, p), period)
 		saved := slices.Sorted(maps.Keys(dataPrices[p.ID]))
 		for _, line := range LineLabels(offered, saved) {
-			row := SummaryRow{Name: p.Name, Price: line.Price, Label: line.Label, Free: p.amountLine(line.Price),
-				Cells: make([]int64, len(sum.Stores)), CalculationCells: make([]int64, len(sum.Stores))}
-			for i, s := range sum.Stores {
-				cell := cells[cellKey{p.ID, line.Price, s.ID}]
-				row.Cells[i], row.CalculationCells[i] = cell.regular, cell.calc
-				row.Qty += cell.regular
-				row.CalcQty += cell.calc
-				sum.StoreTotals[i] += cell.regular * line.Price
+			modes := slices.Sorted(maps.Keys(units[[2]int64{p.ID, line.Price}]))
+			if len(modes) == 0 {
+				modes = []int64{int64(registered[[2]int64{p.ID, line.Price}])}
 			}
-			row.Sum = row.Qty * line.Price
-			sum.Grand += row.Sum
-			if len(offered) >= 2 || row.Label == "saved" {
-				names := map[string]string{"old": "стара ціна", "new": "нова ціна", "saved": "раніше збережена"}
-				n := names[row.Label]
-				if n == "" {
-					n = "ціна"
+			for _, mode := range modes {
+				row := SummaryRow{Name: p.Name, Price: line.Price, Label: line.Label, Free: mode == 1, Unknown: mode < 0,
+					Cells: make([]int64, len(sum.Stores)), CalculationCells: make([]int64, len(sum.Stores))}
+				for i, s := range sum.Stores {
+					cell := cells[cellKey{p.ID, line.Price, s.ID, mode}]
+					row.Cells[i], row.CalculationCells[i] = cell.regular, cell.calc
+					row.Qty += cell.regular
+					row.CalcQty += cell.calc
+					sum.StoreTotals[i] += cell.regular * line.Price
 				}
-				row.Note = FormatMoney(row.Price) + " · " + n
+				row.Sum = row.Qty * line.Price
+				sum.Grand += row.Sum
+				if len(offered) >= 2 || row.Label == "saved" {
+					names := map[string]string{"old": "стара ціна", "new": "нова ціна", "saved": "раніше збережена"}
+					n := names[row.Label]
+					if n == "" {
+						n = "ціна"
+					}
+					row.Note = FormatMoney(row.Price) + " · " + n
+				}
+				if row.Unknown {
+					row.Name += " (одиницю не звірено)"
+				}
+				sum.Rows = append(sum.Rows, row)
 			}
-			sum.Rows = append(sum.Rows, row)
 		}
 	}
 	return sum, nil
