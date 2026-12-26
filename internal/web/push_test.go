@@ -274,7 +274,7 @@ func TestDispatcherDeliversNewNotificationsToTheRecipientsBrowsersOnly(t *testin
 	d.device(disp, dispBrowser, svc.srv.URL+"/disp", nil)
 	d.device(d.b, otherBrowser, svc.srv.URL+"/other", nil)
 
-	o := d.create(d.a, order(day, "Іваненко І. І.", "d09:30")) // notifies the dispatcher
+	d.create(d.a, order(day, "Іваненко І. І.", "d09:30")) // notifies the dispatcher
 	if n, err := a.pushPass(context.Background()); err != nil || n == 0 {
 		t.Fatalf("pass: %d %v", n, err)
 	}
@@ -288,7 +288,7 @@ func TestDispatcherDeliversNewNotificationsToTheRecipientsBrowsersOnly(t *testin
 		Body        string
 	}
 	json.Unmarshal(dispBrowser.decrypt(t, bodies[0]), &p)
-	if p.Title != "Нове замовлення транспорту" || p.Link != "/admin/transport?tab=orders&order="+itoa(int(o.ID)) || !strings.Contains(p.Body, "Філія А") || p.ID == 0 {
+	if p.Title != "Нове сповіщення" || p.Link != "/" || strings.Contains(p.Body, "Філія А") || p.ID == 0 {
 		t.Fatalf("decrypted payload %+v", p)
 	}
 	h := svc.headers("/disp")[0]
@@ -529,7 +529,7 @@ func TestTestNotificationsExpireAfterTenMinutes(t *testing.T) {
 	}
 }
 
-func TestRowsFromBeforeThisReleaseKeepReceiving(t *testing.T) {
+func TestUntiedRowsRequireRegistration(t *testing.T) {
 	svc := newPushService(t)
 	d := newDesksWith(t, pushDeps)
 	br := newBrowser(t)
@@ -540,23 +540,23 @@ func TestRowsFromBeforeThisReleaseKeepReceiving(t *testing.T) {
 	}
 	d.notification("desk_a", "x", "Привіт", d.e.now)
 	d.pass(d.app())
-	if len(svc.bodies("/old")) != 1 {
-		t.Fatal("a subscription from before the upgrade stopped receiving")
+	if len(svc.bodies("/old")) != 0 {
+		t.Fatal("untied subscription received a push")
 	}
-	if list := d.devices(d.a); len(list) != 1 || list[0].State != "unconfirmed" || list[0].Current {
+	if list := d.devices(d.a); len(list) != 0 {
 		t.Fatalf("old row listed as %+v", list)
 	}
 }
 
-func TestSessionExpiryAloneDoesNotStopPushes(t *testing.T) {
+func TestSessionExpiryStopsPushes(t *testing.T) {
 	svc := newPushService(t)
 	d := newDesksWith(t, pushDeps)
 	d.device(d.a, newBrowser(t), svc.srv.URL+"/a", nil)
 	d.e.now = d.e.now.Add(30 * 24 * time.Hour) // far past the 7-day session
 	d.notification("desk_a", "x", "Привіт", d.e.now)
 	d.pass(d.app())
-	if len(svc.bodies("/a")) != 1 || d.ownedSubscriptions() != 1 {
-		t.Fatal("an expired session stopped the pushes")
+	if len(svc.bodies("/a")) != 0 || d.ownedSubscriptions() != 0 {
+		t.Fatal("expired subscription retained or delivered")
 	}
 }
 

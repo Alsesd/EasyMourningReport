@@ -28,7 +28,7 @@ func reportStore(t *testing.T) *store.Store {
 		INSERT INTO reports (id, store_id, period, status) VALUES
 			(1, 1, '2026-11', 'submitted'), (2, 2, '2026-11', 'draft'), (3, 2, '2026-10', 'submitted');
 		INSERT INTO report_items (report_id, product_id, quantity, quantity_calc, unit_price_cents) VALUES
-			(1, 1, 2, 3, 100), (1, 1, 1, 0, 90), (2, 1, 4, 6, 100), (2, 2, 1, 0, 200), (3, 1, 5, 0, 100);`)
+			(1, 1, 2, 3, 100), (1, 1, 1, 0, 90), (2, 1, 4, 6, 100), (2, 2, 1, 0, 200), (3, 1, 5, 0, 100); UPDATE report_items SET price_mode=0;`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,5 +83,25 @@ func TestOverviewCounts(t *testing.T) {
 	if len(stats) != 2 || stats[0].Value != "1 / 2" || stats[0].Hint != "чернеток: 1" ||
 		stats[1].Value != "1" || stats[1].Hint != "в архіві: 1" {
 		t.Fatalf("unexpected overview %+v", stats)
+	}
+}
+
+func TestLegacyModeAndCompatibility(t *testing.T) {
+	db := reportStore(t)
+	if _, err := db.W.Exec("UPDATE report_items SET price_mode=-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.EnsureSchema(); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.R.QueryRow("SELECT count(*) FROM report_items WHERE price_mode=-1").Scan(&n); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	if _, err := db.W.Exec("UPDATE data_compat SET min_write=2"); err != nil {
+		t.Fatal(err)
+	}
+	if db.EnsureSchema() == nil {
+		t.Fatal("future writer accepted")
 	}
 }

@@ -127,6 +127,7 @@ type summaryRowDTO struct {
 	Quantity            int64   `json:"quantity"`
 	CalculationQuantity int64   `json:"calculation_quantity"`
 	SumCents            int64   `json:"sum_cents"`
+	Unknown             bool    `json:"unknown_unit,omitempty"`
 	FreePrice           bool    `json:"free_price,omitempty"` // the quantities are amounts in hryvnias
 }
 

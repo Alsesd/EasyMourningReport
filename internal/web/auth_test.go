@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -579,5 +580,28 @@ func TestPasswordResetWinsAgainstPendingSignInAndPasswordChange(t *testing.T) {
 	}
 	if w := e.login("boss", "New-pass1"); w.Code != 200 {
 		t.Fatalf("new password must still work: %d", w.Code)
+	}
+}
+
+func TestQueuedWriteRechecksAuthority(t *testing.T) {
+	e := newEnv(t, nil)
+	a := &App{Deps: e.deps}
+	c := e.as("boss", "Boss-pass1").c
+	token, ok := (Signer{Secret: a.Secret}).Verify(c.Value)
+	if !ok {
+		t.Fatal("invalid session")
+	}
+	s := &Session{UID: e.userID("boss"), Token: token}
+	req := httptest.NewRequest("POST", "/", nil)
+	req = req.WithContext(context.WithValue(req.Context(), sessionKey{}, s))
+	w := httptest.NewRecorder()
+	a.authed(nil, func(_ http.ResponseWriter, r *http.Request, _ *platform.Principal) error {
+		if _, err := e.st.W.Exec("UPDATE users SET active=0 WHERE id=?", s.UID); err != nil {
+			t.Fatal(err)
+		}
+		return a.write(r.Context(), func(*sql.Tx) error { t.Fatal("stale authorization allowed"); return nil })
+	})(w, req)
+	if w.Code != 403 {
+		t.Fatalf("got %d: %s", w.Code, w.Body)
 	}
 }
