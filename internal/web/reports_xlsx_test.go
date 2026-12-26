@@ -61,6 +61,9 @@ func TestImportEndpoint(t *testing.T) {
 	if n := count(e, "SELECT COUNT(*) FROM product_prices p JOIN products x ON x.id = p.product_id WHERE x.name IN ('Bread','Milk') AND p.period = '0000-00'"); n != 2 {
 		t.Fatalf("base prices: %d", n)
 	}
+	if n := count(e, "SELECT COUNT(*) FROM report_modes m JOIN products x ON x.id = m.product_id AND x.price_cents = m.cents WHERE x.name IN ('Bread','Milk') AND m.mode = 0"); n != 2 {
+		t.Fatalf("fixed price modes immediately after import: %d", n)
+	}
 	if n := count(e, "SELECT COUNT(*) FROM audit_log WHERE action = 'масово додано товари' AND detail = 'створено: 2, пропущено дублікатів: 1'"); n != 1 {
 		t.Fatalf("audit rows: %d", n)
 	}

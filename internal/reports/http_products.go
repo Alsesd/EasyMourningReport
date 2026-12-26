@@ -104,15 +104,7 @@ func (a *api) createProduct(w http.ResponseWriter, r *http.Request, p *core.Call
 			}
 			shown = FormatMoney(cents)
 		}
-		if id, err = insertProduct(r.Context(), tx, name, cents, kind); err != nil {
-			return err
-		}
-		if free {
-			if _, err := tx.ExecContext(r.Context(), "UPDATE products SET free_price = 1 WHERE id = ?", id); err != nil {
-				return err
-			}
-		}
-		if err := recordMode(r.Context(), tx, id, cents, free); err != nil {
+		if id, err = insertProduct(r.Context(), tx, name, cents, kind, free); err != nil {
 			return err
 		}
 		return a.Audit(tx, ip, p, "додано товар", name+" · "+shown)

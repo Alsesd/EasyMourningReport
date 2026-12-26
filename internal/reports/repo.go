@@ -82,17 +82,20 @@ func LoadProducts(ctx context.Context, q core.Querier, where string, args ...any
 }
 
 // insertProduct adds an active product with its base price (BasePeriod) and returns its id.
-func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string) (int64, error) {
+func insertProduct(ctx context.Context, tx *sql.Tx, name string, cents int64, kind string, free bool) (int64, error) {
 	if kind == "" {
 		kind = core.ProductGoods
 	}
-	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind) VALUES (?, ?, 1, 0, ?)", name, cents, kind)
+	res, err := tx.ExecContext(ctx, "INSERT INTO products (name, price_cents, active, archived, kind, free_price) VALUES (?, ?, 1, 0, ?, ?)", name, cents, kind, core.BoolInt(free))
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
 	_, err = tx.ExecContext(ctx, "INSERT INTO product_prices (product_id, period, price_cents) VALUES (?, ?, ?)", id, BasePeriod, cents)
-	return id, err
+	if err != nil {
+		return 0, err
+	}
+	return id, recordMode(ctx, tx, id, cents, free)
 }
 
 func LoadProduct(ctx context.Context, q core.Querier, id int64) (*Product, error) {
