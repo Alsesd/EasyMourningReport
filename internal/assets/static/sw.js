@@ -2,7 +2,7 @@
 // The server writes `self.LEGKYI_BUILD = {id, files}` in front of this file: the entry files of the current interface.
 // Every new interface is therefore a new worker with a cache of its own.
 const BUILD = self.LEGKYI_BUILD || { id: "", files: [] };
-const CACHE = "legkyi-zvit-v27" + (BUILD.id ? "-" + BUILD.id : "");
+const CACHE = "legkyi-zvit-v28" + (BUILD.id ? "-" + BUILD.id : "");
 const HASHED = "/static/app/assets/"; // names with a content hash: a file never changes under its name
 const PRECACHE = [
   "/static/favicon.svg?v=7.1",
@@ -25,7 +25,18 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(async keys => {
+        // Open tabs may still request the last build. Retain only immutable assets,
+        // never old manifests, offline pages or another application's caches.
+        const old = keys.filter(k => k.startsWith("legkyi-zvit-v") && k !== CACHE);
+        const previous = old.pop();
+        await Promise.all(old.map(k => caches.delete(k)));
+        if (previous) {
+          const cache = await caches.open(previous);
+          const requests = await cache.keys();
+          await Promise.all(requests.filter(r => !new URL(r.url).pathname.startsWith(HASHED)).map(r => cache.delete(r)));
+        }
+      })
       .then(() => self.clients.claim())
   );
 });

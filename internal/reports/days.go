@@ -164,7 +164,7 @@ func DayOfStores(ctx context.Context, q core.Querier, day string) (map[int64]Day
 
 // LoadDayItems returns the quantities of one day.
 func LoadDayItems(ctx context.Context, q core.Querier, reportID int64, day string) ([]Item, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, product_id, quantity, quantity_calc, unit_price_cents
+	rows, err := q.QueryContext(ctx, `SELECT id, product_id, quantity, quantity_calc, unit_price_cents, price_mode
 		FROM report_day_items WHERE report_id = ? AND day = ? ORDER BY id`, reportID, day)
 	if err != nil {
 		return nil, err
@@ -224,8 +224,8 @@ func ReplaceDayItems(ctx context.Context, tx *sql.Tx, reportID int64, day string
 			if qty[0] == 0 && qty[1] == 0 {
 				continue
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO report_day_items (report_id, day, product_id, unit_price_cents, quantity, quantity_calc)
-				VALUES (?, ?, ?, ?, ?, ?)`, reportID, day, pid, price, qty[0], qty[1]); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO report_day_items (report_id, day, product_id, unit_price_cents, quantity, quantity_calc,price_mode)
+ VALUES (?, ?, ?, ?, ?, ?,COALESCE((SELECT mode FROM report_modes WHERE product_id=? AND cents=?),0))`, reportID, day, pid, price, qty[0], qty[1], pid, price); err != nil {
 				return err
 			}
 		}
@@ -247,16 +247,16 @@ func RebuildAggregate(ctx context.Context, tx *sql.Tx, reportID int64, editable 
 			}
 		}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT product_id, unit_price_cents, SUM(quantity), SUM(quantity_calc)
-		FROM report_day_items WHERE report_id = ? GROUP BY product_id, unit_price_cents ORDER BY product_id, unit_price_cents`, reportID)
+	rows, err := tx.QueryContext(ctx, `SELECT product_id, unit_price_cents,price_mode, SUM(quantity), SUM(quantity_calc)
+		FROM report_day_items WHERE report_id = ? GROUP BY product_id, unit_price_cents,price_mode ORDER BY product_id, unit_price_cents`, reportID)
 	if err != nil {
 		return err
 	}
-	type agg struct{ pid, price, qty, calc int64 }
+	type agg struct{ pid, price, mode, qty, calc int64 }
 	var sums []agg
 	for rows.Next() {
 		var a agg
-		if err := rows.Scan(&a.pid, &a.price, &a.qty, &a.calc); err != nil {
+		if err := rows.Scan(&a.pid, &a.price, &a.mode, &a.qty, &a.calc); err != nil {
 			rows.Close()
 			return err
 		}
@@ -270,8 +270,8 @@ func RebuildAggregate(ctx context.Context, tx *sql.Tx, reportID int64, editable 
 		if !editable[s.pid] || (s.qty == 0 && s.calc == 0) {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO report_items (report_id, product_id, quantity, quantity_calc, unit_price_cents) VALUES (?, ?, ?, ?, ?)",
-			reportID, s.pid, s.qty, s.calc, s.price); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO report_items (report_id, product_id, quantity, quantity_calc, unit_price_cents,price_mode) VALUES (?, ?, ?, ?, ?,?)",
+			reportID, s.pid, s.qty, s.calc, s.price, s.mode); err != nil {
 			return err
 		}
 	}
@@ -309,6 +309,6 @@ const submittedByStore = `d.status = 'submitted' AND d.submitted_at > 0`
 // (submittedByStore) and "draft" otherwise. Columns: report_id, store_id, period, day, product_id, quantity,
 // quantity_calc, unit_price_cents, status.
 const statusItemsSQL = `SELECT r.id AS report_id, r.store_id AS store_id, r.period AS period, x.day AS day, x.product_id AS product_id,
-		x.quantity AS quantity, x.quantity_calc AS quantity_calc, x.unit_price_cents AS unit_price_cents,
+		x.quantity AS quantity, x.quantity_calc AS quantity_calc, x.unit_price_cents AS unit_price_cents,x.price_mode AS price_mode,
 		CASE WHEN ` + submittedByStore + ` THEN 'submitted' ELSE 'draft' END AS status
 	FROM report_day_items x JOIN report_days d ON d.report_id = x.report_id AND d.day = x.day JOIN reports r ON r.id = x.report_id`

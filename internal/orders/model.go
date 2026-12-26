@@ -44,6 +44,7 @@ func (b Booking) Empty() bool { return b.Ritual == nil && b.Delivery == nil && b
 
 // Item is a goods or services line.
 type Item struct {
+	PriceMode      int    `json:"-"`
 	ID             int64  `json:"id"`
 	Kind           string `json:"kind"`
 	ProductID      int64  `json:"product_id"`

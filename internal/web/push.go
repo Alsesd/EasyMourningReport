@@ -306,13 +306,15 @@ type pushCoverageDTO struct {
 
 // pushCoverage lists the active users without a working device (not muted, confirmed, no failures): they would
 // miss a notification while the app is closed. devices counts their devices that are not muted.
+const livePushSession = `EXISTS (SELECT 1 FROM user_sessions us JOIN session_devices dev ON dev.token_hash=us.token_hash WHERE us.token_hash=s.session_hash AND us.user_id=s.user_id AND us.expires_at>?)`
+
 func (a *App) pushCoverage(w http.ResponseWriter, r *http.Request, p *platform.Principal) error {
 	rows, err := a.Store.R.QueryContext(r.Context(), `SELECT u.id, u.login, u.full_name, org.id, org.name,
-			(SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id AND s.muted = 0)
+			(SELECT COUNT(*) FROM push_subscriptions s WHERE s.user_id = u.id AND `+livePushSession+` AND s.muted = 0)
 		FROM users u LEFT JOIN organisations org ON org.id = u.organisation_id
 		WHERE u.active != 0 AND (org.id IS NULL OR org.archived = 0)
-			AND NOT EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id AND s.muted = 0 AND s.confirmed_at > 0 AND s.fails = 0)
-		ORDER BY u.login COLLATE NOCASE`)
+			AND NOT EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id AND `+livePushSession+` AND s.muted = 0 AND s.confirmed_at > 0 AND s.fails = 0)
+		ORDER BY u.login COLLATE NOCASE`, a.now().Unix(), a.now().Unix())
 	if err != nil {
 		return err
 	}
@@ -430,7 +432,7 @@ func (a *App) pushFanOut(ctx context.Context) (int, error) {
 			if it.read == 0 && now.Before(exp) {
 				if _, err := tx.Exec(`INSERT OR IGNORE INTO push_deliveries (notification_id, subscription_id, next_at, expires_at)
 					SELECT ?, s.id, ?, ? FROM push_subscriptions s JOIN users u ON u.id = s.user_id LEFT JOIN organisations o ON o.id = u.organisation_id
-					WHERE s.user_id = ? AND s.muted = 0 AND u.active != 0 AND COALESCE(o.archived, 0) = 0`, it.id, now.Unix(), exp.Unix(), it.user); err != nil {
+					WHERE s.user_id = ? AND s.muted = 0 AND u.active != 0 AND COALESCE(o.archived, 0) = 0 AND `+livePushSession, it.id, now.Unix(), exp.Unix(), it.user, now.Unix()); err != nil {
 					return err
 				}
 			}
@@ -454,6 +456,17 @@ func (a *App) pushCleanup(ctx context.Context) error {
 		LEFT JOIN organisations o ON o.id = u.organisation_id
 		WHERE d.expires_at <= ? OR n.read_at != 0 OR s.muted != 0 OR s.user_id != n.user_id OR u.active = 0 OR COALESCE(o.archived, 0) != 0`
 	now := a.now().Unix()
+	const orphan = "SELECT s.id FROM push_subscriptions s WHERE NOT " + livePushSession
+	if any, err := a.pushAny(ctx, orphan, now); err != nil {
+		return err
+	} else if any {
+		if err := a.write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec("DELETE FROM push_subscriptions WHERE id IN ("+orphan+")", now)
+			return err
+		}); err != nil {
+			return err
+		}
+	}
 	if any, err := a.pushAny(ctx, dead, now); err != nil || !any {
 		return err
 	}
@@ -492,14 +505,15 @@ func (a *App) claimDelivery(ctx context.Context, id int64) (*pushClaim, error) {
 			JOIN notifications n ON n.id = d.notification_id
 			JOIN users u ON u.id = n.user_id
 			LEFT JOIN organisations o ON o.id = u.organisation_id
-			WHERE d.id = ? AND d.next_at <= ? AND d.expires_at > ? AND s.user_id = n.user_id AND s.muted = 0 AND n.read_at = 0 AND u.active != 0 AND COALESCE(o.archived, 0) = 0`,
-			id, now.Unix(), now.Unix()).Scan(&cl.attempts, &expires, &cl.subID, &cl.sub.Endpoint, &cl.sub.P256dh, &cl.sub.Auth, &nid, &cl.userID, &kind, &title, &body, &link)
+			WHERE d.id = ? AND d.next_at <= ? AND d.expires_at > ? AND s.user_id = n.user_id AND s.muted = 0 AND n.read_at = 0 AND u.active != 0 AND COALESCE(o.archived, 0) = 0 AND `+livePushSession,
+			id, now.Unix(), now.Unix(), now.Unix()).Scan(&cl.attempts, &expires, &cl.subID, &cl.sub.Endpoint, &cl.sub.P256dh, &cl.sub.Auth, &nid, &cl.userID, &kind, &title, &body, &link)
 		if err == sql.ErrNoRows {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
+		title, body, link = "Нове сповіщення", "Відкрийте застосунок", "/"
 		if kind == "test" {
 			link = pushConfirmTo
 		}
@@ -550,6 +564,13 @@ func (a *App) deliver(ctx context.Context, id int64) {
 	if c == nil {
 		return
 	}
+	const owned = `SELECT 1 FROM push_deliveries d JOIN push_subscriptions s ON s.id=d.subscription_id
+ JOIN users u ON u.id=s.user_id LEFT JOIN organisations o ON o.id=u.organisation_id
+ WHERE d.id=? AND s.id=? AND s.user_id=? AND s.endpoint=? AND s.p256dh=? AND s.auth=? AND s.muted=0 AND u.active!=0 AND COALESCE(o.archived,0)=0 AND ` + livePushSession
+	args := []any{c.id, c.subID, c.userID, c.sub.Endpoint, c.sub.P256dh, c.sub.Auth, a.now().Unix()}
+	if ok, err := a.pushAny(ctx, owned, args...); err != nil || !ok {
+		return
+	}
 	sendErr := a.Push.Send(ctx, c.sub, c.payload, c.ttl, c.urgency)
 	if ctx.Err() != nil { // shutting down: the lease runs out and the delivery is tried again
 		return
@@ -557,6 +578,13 @@ func (a *App) deliver(ctx context.Context, id int64) {
 	pushCounts.record(sendErr)
 	now := a.now()
 	werr := a.write(ctx, func(tx *sql.Tx) error {
+		var ok int
+		args[len(args)-1] = now.Unix()
+		if err := tx.QueryRow(owned, args...).Scan(&ok); err == sql.ErrNoRows {
+			return nil
+		} else if err != nil {
+			return err
+		}
 		switch {
 		case sendErr == nil:
 			if _, err := tx.Exec("DELETE FROM push_deliveries WHERE id = ?", c.id); err != nil {

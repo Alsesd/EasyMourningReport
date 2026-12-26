@@ -41,6 +41,8 @@ function start({ build = { id: "b1", files: [ENTRY] }, windows = [] as unknown[]
     if (!stores.has(name)) stores.set(name, new Map());
     const store = stores.get(name)!;
     return Promise.resolve({
+      keys: () => Promise.resolve([...store.keys()].map(url => ({ url }))),
+      delete: (r: unknown) => Promise.resolve(store.delete(keyOf(r))),
       addAll: (urls: string[]) => Promise.resolve(urls.forEach((u) => store.set(keyOf(u), { from: "cache", url: u }))),
       put: (r: unknown, v: unknown) => Promise.resolve(void store.set(keyOf(r), v)),
     });
@@ -93,10 +95,13 @@ describe("sw.js", () => {
   it("keeps the entry files and drops older caches, but waits to take over", async () => {
     const sw = start();
     await sw.caches.open("legkyi-zvit-v26");
+    const previous = await sw.caches.open("legkyi-zvit-v27");
+    await previous.addAll(["/static/app/assets/old.js", "/offline"]);
     await sw.fire("install");
     expect(sw.scope.skipWaiting).not.toHaveBeenCalled();
     await sw.fire("activate");
-    expect([...sw.stores.keys()]).toEqual(["legkyi-zvit-v27-b1"]);
+    expect([...sw.stores.keys()]).toEqual(["legkyi-zvit-v27", "legkyi-zvit-v28-b1"]);
+    expect(await previous.keys()).toEqual([{ url: ORIGIN + "/static/app/assets/old.js" }]);
     expect((await sw.get(ENTRY)).answer?.from).toBe("cache");
     expect(sw.fetched).toEqual([]); // a hashed file is never asked for again
     await sw.fire("message", { data: { type: "legkyi:activate" }, ports: [] });

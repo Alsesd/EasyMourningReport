@@ -133,11 +133,15 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 		p, inCatalog := catalog[li.ProductID]
 		switch {
 		case had && prev.ProductID == li.ProductID && !li.RefreshPrice:
+			it.PriceMode = prev.PriceMode
 			it.Kind, it.Name, it.UnitPriceCents = prev.Kind, prev.Name, prev.UnitPriceCents
 		case !inCatalog:
 			errs.add("Такого товару чи послуги немає в каталозі", "items", i, "product_id")
 			continue
 		default:
+			if p.FreePrice {
+				it.PriceMode = 1
+			}
 			it.Kind, it.Name = p.Kind, p.Name
 			if it.Kind == "" {
 				it.Kind = core.ProductGoods
@@ -146,7 +150,7 @@ func apply(old Order, in Input, catalog map[int64]core.CatalogProduct) (Order, e
 				it.UnitPriceCents = *p.PriceCents
 			}
 		}
-		if inCatalog && p.FreePrice && li.UnitPrice != nil {
+		if it.PriceMode == 1 && li.UnitPrice != nil {
 			if *li.UnitPrice < 0 || *li.UnitPrice > maxFreePriceCents {
 				errs.add("Сума — від 0 до 10 000 000 грн", "items", i, "unit_price_cents")
 			}
